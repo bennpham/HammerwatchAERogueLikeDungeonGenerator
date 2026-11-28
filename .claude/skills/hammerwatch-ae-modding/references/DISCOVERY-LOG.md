@@ -1723,3 +1723,6 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   reach and durations stay at the stock top. A new key, `player.<chain>.hold.<field>=1`, keeps one number of a
   chain's added tiers at its last stock value (the ladder's step for it is 0), so the bow's damage climbs while its
   arrow speed and lifetime don't. The Endgame preset patches 60 player files, ~2 MB.
+- `[VERIFIED]` (in game, 2026-11-28, `dungeon_11260017`) On the HW2 level-1 preset each class starts with its
+  skills 2 and 3, and the lobby shop sells health, mana, armor and damage past tier 5 while chances, projectile
+  counts and move speed stop at stock.
