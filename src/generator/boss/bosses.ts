@@ -262,8 +262,25 @@ export const BOSS_CAMPAIGNS: readonly { id: string; label: string; bosses: reado
     label: 'Shaftlocke Tower',
     bosses: ['boss_golem', 'boss_warden', 'boss_wraith', 'boss_eye', 'boss_vampire', 'boss_dragon_hwr', 'boss_seeress']
   },
-  // offered only while Hammerwatch 2 is loaded (renderer/customContent.tsx)
-  { id: 'hw2', label: 'Hammerwatch 2', bosses: HW2_BOSS_DEFS.map((d) => d.id) }
+  // offered only while Hammerwatch 2 is loaded (renderer/customContent.tsx). Weakest to
+  // strongest by HW2's health (asked 2026-11-28): Sinkage 1 200, Barrington 6 000, Shock Widow
+  // and Dace Arden 15 000, Malgar 18 000, Judge Supreme 35 000, Blight 50 000, Doombringer
+  // 60 000; Archibald (offered nowhere) last. The pickers' order only: BOSS_IDS keeps its own.
+  {
+    id: 'hw2',
+    label: 'Hammerwatch 2',
+    bosses: [
+      'hw2_sinkage',
+      'hw2_barrington',
+      'hw2_shock_widow',
+      'hw2_dace_arden',
+      'hw2_malgar',
+      'hw2_judge_supreme',
+      'hw2_blight',
+      'hw2_doombringer',
+      'hw2_archibald'
+    ]
+  }
 ]
 
 /** A boss that stands still (the dragons, the queen, Blight): not `mobile`, not chasing, and not kept off floors. */
