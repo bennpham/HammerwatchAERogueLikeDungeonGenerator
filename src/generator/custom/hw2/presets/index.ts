@@ -14,13 +14,18 @@ import { CLASSIC_TIERS, TIER_LABELS, classicTier } from './classic'
 import { TIER_PLAYER_PRESET } from './common'
 import type { Hw2Tier } from './common'
 import { TWISTS, TWIST_BLURBS, TWIST_LABELS, twist } from './twists'
+import { HW2_CAMPAIGN_MODE } from './campaign'
+import { HW2_CLAUDE_PRESETS } from './claude'
 
 /** The group's subsections, in the order the dialog shows them. */
-export type Hw2PresetSectionId = 'classicTiers' | 'classicTwists'
+export type Hw2PresetSectionId = 'classicTiers' | 'classicTwists' | 'campaign' | 'claude' | 'claudeWorld'
 
 export const HW2_PRESET_SECTIONS: readonly { id: Hw2PresetSectionId; label: string }[] = [
   { id: 'classicTiers', label: 'Classic: Tiers' },
-  { id: 'classicTwists', label: 'Classic: HW2 twists' }
+  { id: 'classicTwists', label: 'Classic: HW2 twists' },
+  { id: 'campaign', label: 'Campaign Mode' },
+  { id: 'claude', label: 'Claude Generated' },
+  { id: 'claudeWorld', label: 'Claude Generated Open World' }
 ]
 
 /** The tier a preset starts on, for its description. */
@@ -55,4 +60,21 @@ const TWISTED: readonly CampaignPreset[] = TWISTS.map((def) => ({
   build: () => twist(def)
 }))
 
-export const HW2_CAMPAIGN_PRESETS: readonly CampaignPreset[] = [...CLASSIC, ...TWISTED]
+const CAMPAIGN_MODE: readonly CampaignPreset[] = HW2_CAMPAIGN_MODE.map((def) => ({
+  ...def,
+  group: 'hw2' as const,
+  source: 'hw2' as const,
+  section: 'campaign' as const
+}))
+
+const CLAUDE: readonly CampaignPreset[] = HW2_CLAUDE_PRESETS.map((def) => ({
+  id: def.id,
+  label: def.label,
+  description: `${def.description} ${startsOn(def.tier)}`,
+  group: 'hw2' as const,
+  source: 'hw2' as const,
+  section: def.world ? ('claudeWorld' as const) : ('claude' as const),
+  build: def.build
+}))
+
+export const HW2_CAMPAIGN_PRESETS: readonly CampaignPreset[] = [...CLASSIC, ...TWISTED, ...CAMPAIGN_MODE, ...CLAUDE]

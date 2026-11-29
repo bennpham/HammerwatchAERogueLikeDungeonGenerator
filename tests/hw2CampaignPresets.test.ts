@@ -17,6 +17,10 @@ import { floorBoss } from '../src/generator/config/parameters'
 import { isKnownFloorPoolKey, isKnownMonsterKey, monsterCap, parseMonsterKey } from '../src/generator/objects/monsterTypes'
 import { TIER_PLAYER_PRESET, tierPlayerTweaks } from '../src/generator/custom/hw2/presets/common'
 import type { Hw2Tier } from '../src/generator/custom/hw2/presets/common'
+import { HW2_TOWN_GOLD } from '../src/generator/custom/hw2/presets/campaign'
+import { castleDef, desertDef, shaftlockeDef } from '../src/generator/config/campaignModePresets'
+import type { CampaignModeDef } from '../src/generator/config/campaignModePresets'
+import { CHAIN_BY_KEY, PLAYER_STOCK, addedTiers, skillKey } from '../src/generator/players'
 import { levelsOf, scriptsOf, stemOfPath, strParam } from './ae'
 import { HW2_CONTENT } from './hw2Install'
 
@@ -110,6 +114,112 @@ describe('the Hammerwatch 2 campaign presets', () => {
       for (const id of stockFight.arena.bossPool) expect(fight.arena.bossPool, preset.id).toContain(id)
       expect(fight.arena.bossPool.some((id) => id.startsWith('hw2_')), preset.id).toBe(true)
     }
+  })
+
+  describe('Campaign Mode', () => {
+    const MODE = HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'campaign')
+    const STOCK: Record<string, () => CampaignModeDef> = {
+      'hw2-campaign-castle': castleDef,
+      'hw2-campaign-shaftlocke': shaftlockeDef,
+      'hw2-campaign-desert': desertDef
+    }
+
+    it('starts all four on the level-1 party, four floors an act, with the HW2 towns’ gold', () => {
+      expect(MODE.map((p) => p.id)).toEqual(['hw2-campaign', 'hw2-campaign-castle', 'hw2-campaign-shaftlocke', 'hw2-campaign-desert'])
+      for (const preset of MODE) {
+        const params = preset.build()
+        const fights = bossFights(params.boss).length
+        expect(tierOf(params), preset.id).toBe(1)
+        expect(params.levels, preset.id).toBe(fights * 4)
+        expect(params.lobbies.map((l) => l.startingGold), preset.id).toEqual(HW2_TOWN_GOLD.slice(0, fights + 1))
+      }
+    })
+
+    it('keeps each throwback’s stock floors and bosses, HW2 on top', () => {
+      for (const [id, def] of Object.entries(STOCK)) {
+        const params = campaignPresetById(id)!.build()
+        const fights = bossFights(params.boss)
+        def().acts.forEach((act, a) => {
+          act.monsters.forEach((pool, f) => {
+            const floor = params.levelMonsters[a * 4 + f]
+            for (const key of pool) expect(floor, `${id} act ${a + 1} floor ${f + 1}`).toContain(key)
+            expect(params.themes[a * 4 + f]).toBe(act.themes[f])
+          })
+          expect(params.levelMonsters[a * 4 + 3].some((k) => k.startsWith('hw2_')), `${id} act ${a + 1}`).toBe(true)
+          for (const boss of act.bossPool) expect(fights[a].arena.bossPool).toContain(boss)
+          if (a > 0) expect(fights[a].arena.bossPool.some((b) => b.startsWith('hw2_')), `${id} act ${a + 1}`).toBe(true)
+        })
+      }
+    })
+
+    it('climbs the Hammerwatch 2 Campaign from Sinkage to Blight or Doombringer', () => {
+      const fights = bossFights(campaignPresetById('hw2-campaign')!.build().boss)
+      expect(fights.map((f) => f.arena.bossPool)).toEqual([
+        ['hw2_sinkage'],
+        ['hw2_barrington'],
+        ['hw2_dace_arden', 'hw2_shock_widow'],
+        ['hw2_malgar', 'hw2_judge_supreme'],
+        ['hw2_blight', 'hw2_doombringer']
+      ])
+    })
+
+    // the HW2 shop's prices climb to tier 99 (players/hw2Shop.ts)
+    it('pays enough by each town to buy a class’s health, mana, armor and main attack well past stock', () => {
+      const tweaks = tierPlayerTweaks(1)
+      const costTo = (tier: number): number =>
+        Math.max(
+          ...PLAYER_STOCK.classes.map((c) => {
+            const prefix = c.skills[0].path.split('/').pop()!.split('_')[0]
+            const main = [...CHAIN_BY_KEY.keys()].find((k) => k.startsWith(`${c.skills[0].path.split('/').pop()!.replace('.sval', '')}:`) && /dmg|damage/.test(k))!
+            return [`${prefix}_misc_health`, `${prefix}_misc_mana`, `${prefix}_misc_armor:1`, main].reduce((sum, key) => {
+              const stock = CHAIN_BY_KEY.get(key)!.chain.tiers
+              for (let t = 0; t < Math.min(tier, stock.length); t++) sum += tweaks[skillKey(key, t + 1, 'cost')] ?? stock[t].cost?.stock ?? 0
+              for (const added of addedTiers(key, tweaks)) if (added.tier <= tier) sum += added.values.cost ?? 0
+              return sum
+            }, 0)
+          })
+        )
+      const TARGET = [6, 10, 13, 16, 20, 25]
+      let total = 0
+      HW2_TOWN_GOLD.forEach((gold, t) => {
+        total += gold
+        expect(total, `town ${t + 1}`).toBeGreaterThanOrEqual(costTo(TARGET[t]))
+      })
+    })
+  })
+
+  describe('Claude Generated', () => {
+    it('lists each subsection alphabetically', () => {
+      for (const section of ['claude', 'claudeWorld']) {
+        const labels = HW2_CAMPAIGN_PRESETS.filter((p) => p.section === section).map((p) => p.label)
+        expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)))
+      }
+    })
+
+    it('Boss Hunt: a boss on every floor, AE’s first, Blight last, Doombringer in the arena', () => {
+      const params = campaignPresetById('hw2-claude-boss-hunt')!.build()
+      const bosses = Array.from({ length: params.levels }, (_, i) => Object.keys(floorBoss(params, i)?.bossLineup ?? {}))
+      expect(bosses.every((b) => b.length === 1)).toBe(true)
+      expect(bosses.slice(0, 4).flat().every((b) => b.startsWith('boss_'))).toBe(true)
+      expect(bosses.slice(4).flat().every((b) => b.startsWith('hw2_'))).toBe(true)
+      expect(bosses.at(-1)).toEqual(['hw2_blight'])
+      expect(bossFights(params.boss)[0].arena.bossPool).toEqual(['hw2_doombringer'])
+      expect(tierOf(params)).toBe(4)
+    })
+
+    it('keeps the open-world islands to the family’s safe limits, on HW2 biomes', () => {
+      for (const preset of HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'claudeWorld')) {
+        const worlds = worldList(preset.build().world)
+        expect(worlds.length, preset.id).toBeGreaterThan(0)
+        for (const w of worlds) {
+          expect(w.biome.startsWith('hw2_'), preset.id).toBe(true)
+          expect(Math.max(w.maxWidth, w.maxHeight), preset.id).toBeLessThanOrEqual(256)
+          expect(w.bossCount ?? 1, preset.id).toBeLessThanOrEqual(1)
+          expect(w.hub, preset.id).toBe('camp')
+          expect(w.plateaus ?? 0, preset.id).toBe(0)
+        }
+      }
+    })
   })
 
   for (const preset of HW2_CAMPAIGN_PRESETS) {
