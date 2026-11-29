@@ -1733,3 +1733,13 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   the 99-tier shop: one class's health, mana, armor and main attack cost ~75 000 to tier 6, ~200 000 to tier 10,
   ~800 000 to tier 20. Stock Campaign Mode's `acts()` takes any number of floors an act now, with the stock three
   byte-identical. Spikes `dungeon_11260018`–`023` (`hw2-spikes.ts --presets`).
+- `[EMITTED]` (2026-11-29) Hammerwatch 2 rooms as lobbies (`custom/hw2/lobbies.ts`, `scripts/import-hw2-lobbies.ts`):
+  HW2's campaign is `scenarios/hammerwatch2.hsc`, an `HW2S` pack in AE's `.h1c` layout (146 levels; the
+  extract's `levels/` holds only 11). An HW2 level reads with our level reader as it is. Its towns are built
+  from prefabs (`prefabs/houses/*.pfb`, binary SVAL in `assets.bin` except two logs only the extract reads),
+  which the importer lays out as plain units and tiles, scripts dropped and `RandomChance` variants settled
+  one way. Every HW2 path ships under `hw2/`; HW2's `env_mask_*` indoor masks are dropped (material
+  `effects/env/env.mats:inside`, not AE's), as are crops and mushrooms (`GiveItem`, HW2's items). The plain oak
+  carries `WeatherEffect` (HW2's weather globals): a file patch removes it on copy, so neither room ships an HW2
+  script. Spikes `dungeon_11290001` (Restored Throne Room) and `002` (Hammer Island's village), installed with
+  their source in `editor/generated/`.
