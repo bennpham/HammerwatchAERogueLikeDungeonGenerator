@@ -127,7 +127,9 @@ interface ThrowbackAct {
 
 /**
  * A stock campaign, an act at a time, with a fourth floor an act, HW2 monsters
- * by depth on top of the stock ones, and HW2 bosses from act 2 on.
+ * by depth on top of the stock ones, and HW2 bosses from act 2 on. The floors
+ * keep their stock music, the throwback; the towns and every boss fight play
+ * HW2's, as the Hammerwatch 2 Campaign does (asked 2026-11-28).
  */
 function throwback(stock: CampaignModeDef, extra: readonly ThrowbackAct[], tiers: readonly Hw2Tier[]): DungeonParameters {
   if (extra.length !== stock.acts.length) throw new Error(`${extra.length} HW2 acts for ${stock.acts.length}`)
@@ -139,11 +141,21 @@ function throwback(stock: CampaignModeDef, extra: readonly ThrowbackAct[], tiers
       themes: [...act.themes, act.themes[act.themes.length - 1]],
       monsters: [...act.monsters.map((pool) => [...pool, ...x.adds]), [...x.fourth]],
       bossPool: x.boss === undefined ? [...act.bossPool] : [...act.bossPool, x.boss],
-      threats
+      threats,
+      arenaMusic: 'hw2_boss'
     }
   })
   const opening = stock.opening && { ...stock.opening, monsters: [...stock.opening.monsters, 'hw2_beetle_green', 'hw2_snake_asp'] }
-  return hw2Campaign({ ...stock, acts: acted, ...(opening === undefined ? {} : { opening }) }, tiers)
+  return hw2Campaign(
+    {
+      ...stock,
+      acts: acted,
+      townMusic: 'hw2_town_day',
+      bossPrepMusic: 'hw2_at_the_gates',
+      ...(opening === undefined ? {} : { opening })
+    },
+    tiers
+  )
 }
 
 function castleThrowback(): DungeonParameters {

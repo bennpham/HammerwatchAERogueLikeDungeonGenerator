@@ -100,7 +100,8 @@ function bossHunt(): DungeonParameters {
         ['mb_wizard', 'hw2_empire_templar', 'hw2_rotten_templar', 'hw2_troll_ruler_rotten'],
         ['mb_doomspawner', 'hw2_archon_advocate', 'hw2_troll_ruler_rotten', 'hw2_rotten_warlock']
       ],
-      floorMusic: ['act2', 'act3', 'act3', 'shaftlocke_20', 'hw2_sewers', 'hw2_caves_dark', 'hw2_thieves_tower', 'hw2_crypt', 'hw2_superbia_dungeon', 'hw2_boss'],
+      // HW2's soundtrack throughout, the AE-themed floors too (armory, archives, crystal cave, crypt)
+      floorMusic: ['hw2_castle_city_night', 'hw2_church', 'hw2_cave_variant', 'hw2_corrupted_maze', 'hw2_sewers', 'hw2_caves_dark', 'hw2_thieves_tower', 'hw2_crypt', 'hw2_superbia_dungeon', 'hw2_boss'],
       levelBoss: levelBosses(hunt),
       // a button on every floor too, so the way on needs the boss dead and the floor searched
       levelLock: buttonLocks(Array.from({ length: levels }, () => 1))

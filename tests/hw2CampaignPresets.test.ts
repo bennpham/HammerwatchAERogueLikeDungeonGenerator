@@ -163,6 +163,15 @@ describe('the Hammerwatch 2 campaign presets', () => {
       ])
     })
 
+    it('keeps the throwbacks’ stock floor music, with HW2 towns and boss fights', () => {
+      for (const id of Object.keys(STOCK)) {
+        const params = campaignPresetById(id)!.build()
+        expect((params.floorMusic ?? []).some((m) => m.startsWith('hw2_')), id).toBe(false)
+        expect(params.lobbies.map((l) => l.music), id).toEqual(['hw2_town_day', ...params.lobbies.slice(1).map(() => 'hw2_at_the_gates')])
+        for (const f of bossFights(params.boss)) expect(f.arena.music, id).toBe('hw2_boss')
+      }
+    })
+
     // the HW2 shop's prices climb to tier 99 (players/hw2Shop.ts)
     it('pays enough by each town to buy a class’s health, mana, armor and main attack well past stock', () => {
       const tweaks = tierPlayerTweaks(1)
@@ -189,6 +198,20 @@ describe('the Hammerwatch 2 campaign presets', () => {
   })
 
   describe('Claude Generated', () => {
+    // HW2's soundtrack throughout (asked 2026-11-28), on AE-themed floors too
+    it('plays only Hammerwatch 2 music: floors, islands, towns and boss fights', () => {
+      for (const preset of HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'claude' || p.section === 'claudeWorld')) {
+        const params = preset.build()
+        const tracks = [
+          ...(params.floorMusic ?? []),
+          ...params.lobbies.map((l) => l.music),
+          ...bossFights(params.boss).map((f) => f.arena.music),
+          ...(preset.section === 'claudeWorld' ? (params.world?.worlds ?? []).map((w) => w.music) : [])
+        ]
+        for (const m of tracks) expect(m, preset.id).toMatch(/^hw2_/)
+      }
+    })
+
     it('lists each subsection alphabetically', () => {
       for (const section of ['claude', 'claudeWorld']) {
         const labels = HW2_CAMPAIGN_PRESETS.filter((p) => p.section === section).map((p) => p.label)
