@@ -783,6 +783,38 @@ input.pool-weight {
   color: var(--error);
 }
 
+/* A monster's threat, I to V on its own game's ladder (generator/objects/
+   monsterThreat.ts): right of the name, or of the "any tier" badge before the
+   tier toggle. Coloured by the strongest actor the row can spawn. */
+.threat-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.threat-badge.threat-1 {
+  color: #43a047;
+}
+
+.threat-badge.threat-2 {
+  color: #9ccc65;
+}
+
+.threat-badge.threat-3 {
+  color: #fdd835;
+}
+
+.threat-badge.threat-4 {
+  color: #fb8c00;
+}
+
+.threat-badge.threat-5 {
+  color: #e53935;
+}
+
 /* The per-type tier disclosure (issue #58 follow-up): sits inside the rolled
    row's label, between the "any tier" badge and the weight spinner. Same
    caret idiom as .pool-group-title::before, but a real button since it's

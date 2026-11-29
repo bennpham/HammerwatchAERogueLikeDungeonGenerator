@@ -301,6 +301,8 @@ export type {
   MonsterVariant,
   MonsterVariantGroup
 } from './objects/monsterTypes'
+export { MONSTER_THREAT, actorThreat, floorPoolThreat, romanNumeral, threatLabel } from './objects/monsterThreat'
+export type { ThreatRange, ThreatTier } from './objects/monsterThreat'
 export { corpseCollision, corpseCollisionPaths } from './objects/actorCollision'
 export type { CorpseCollision } from './objects/actorCollision'
 export * from './players'

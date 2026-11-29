@@ -1,5 +1,12 @@
 import React from 'react'
-import { MONSTER_VARIANT_GROUPS, floorPoolBucketId, floorPoolEntriesInGroup, monsterNote } from '../../generator'
+import {
+  MONSTER_VARIANT_GROUPS,
+  floorPoolBucketId,
+  floorPoolEntriesInGroup,
+  floorPoolThreat,
+  monsterNote,
+  threatLabel
+} from '../../generator'
 import { holdsCustom, useOfferedGroups } from '../customContent'
 import type { FloorPoolEntry, MonsterTypeDef } from '../../generator'
 import type { MonsterFilter } from './MonsterFilterBar'
@@ -39,6 +46,24 @@ function tooltip(entry: FloorPoolEntry): string {
   return `${entry.actorPath} — tier ${entry.tier} of ${entry.type.id}, ${
     entry.role === 'spawner' ? 'a spawner building' : 'a creature'
   }${noteSuffix(entry.key)}`
+}
+
+/**
+ * How dangerous a row's monster is, I (green) to V (red), on its own game's
+ * ladder (generator/objects/monsterThreat.ts); a range on a rolled or family
+ * row, coloured by its strongest. Nothing for an unrated monster.
+ */
+function ThreatBadge({ entry }: { entry: FloorPoolEntry }) {
+  const range = floorPoolThreat(entry)
+  if (range === undefined) return null
+  const label = threatLabel(range)
+  const ladder = entry.type.source === 'hw2' ? 'Hammerwatch 2' : 'Hammerwatch AE'
+  const what = range.min === range.max ? `Threat ${label}` : `Threat ${label}, by the actor it rolls`
+  return (
+    <span className={`threat-badge threat-${range.max}`} title={`${what}, on ${ladder}'s own I–V ladder`}>
+      {label}
+    </span>
+  )
 }
 
 interface FloorPoolBucket {
@@ -156,6 +181,7 @@ export function MonsterPoolPicker({ pool, onCommit, filter, hint }: MonsterPoolP
             </span>
           )
         )}
+        <ThreatBadge entry={e} />
         {extra}
         {weight > 0 && (
           <input
