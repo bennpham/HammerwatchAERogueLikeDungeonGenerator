@@ -34,6 +34,7 @@ function kindOf(field: string): string {
   const f = field.toLowerCase()
   // a boss fight's own fields (`boss.fights.0.arena.bossPool`), not its monster waves
   if (/(^|\.)boss(pool|lineup)/.test(f)) return 'boss'
+  if (/^lobbies\.\d+\.preset$/.test(field)) return 'lobby'
   if (f.includes('biome')) return 'biome'
   if (f.includes('theme')) return 'theme'
   if (f.includes('music')) return 'track'

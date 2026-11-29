@@ -27,6 +27,8 @@ import { readLevel } from '../src/generator/ae/levelReader'
 import { renderLevel } from '../src/generator/ae/levelWriter'
 import { aeAssetExists } from '../src/generator/catalog/assets'
 import type { AeLevel, StateValue } from '../src/generator/ae/model'
+import { AE_ONLY, sourceOfId } from '../src/generator/custom/sources'
+import type { ContentContext } from '../src/generator/custom/sources'
 import { VENDOR_STAND } from '../src/generator/lobby/shops'
 import { allIds, idsParam, levelsOf, placements, scriptById, scriptsOf, stemsOf, strParam, unitById } from './ae'
 import { plainParameters } from './params'
@@ -37,8 +39,13 @@ function optionsFor(preset: LobbyPresetDef, patch: Partial<LobbyOptions> = {}): 
   return { ...defaultLobby(preset.id), ...patch }
 }
 
+/** Hammerwatch 2 loaded when a lobby is one of its rooms (custom/hw2/lobbies.ts), as the app would need it. */
+function contentFor(params: DungeonParameters): ContentContext {
+  return params.lobbies.some((l) => sourceOfId(l.preset) !== null) ? { sources: ['hw2'] } : AE_ONLY
+}
+
 function generateOk(params: DungeonParameters, seed = SEED): DungeonResult {
-  const result = generateDungeon(params, seed)
+  const result = generateDungeon(params, seed, contentFor(params))
   expect(result.ok, `generation failed: ${result.ok ? '' : result.errors.join(' ')}`).toBe(true)
   return result as DungeonResult
 }

@@ -13,7 +13,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { decodePng, encodePng, blankImage, blit, fillRect } from './lib/png.mjs'
-import { findAeAssets, loadUnit } from './lib/aeunit.mjs'
+import { assetFile, findAeAssets, loadUnit } from './lib/aeunit.mjs'
 
 const args = process.argv.slice(2)
 const [lvlPath, outPath] = args
@@ -62,7 +62,7 @@ const sizeCache = new Map()
 const tsSize = (ts) => {
   if (!sizeCache.has(ts)) {
     let s = 16
-    try { const m = /size="(\d+)"/.exec(fs.readFileSync(path.join(assets, ts), 'utf8')); if (m) s = +m[1] } catch {}
+    try { const m = /size="(\d+)"/.exec(fs.readFileSync(assetFile(assets, ts), 'utf8')); if (m) s = +m[1] } catch {}
     sizeCache.set(ts, s)
   }
   return sizeCache.get(ts)
@@ -101,7 +101,7 @@ for (const t of tiles) fillRect(img, t.x - x0, t.y - y0, t.size, t.size, color(t
 const texCache = new Map()
 const tex = (p) => {
   if (!texCache.has(p)) {
-    try { texCache.set(p, decodePng(fs.readFileSync(path.join(assets, p)))) } catch { texCache.set(p, null) }
+    try { texCache.set(p, decodePng(fs.readFileSync(assetFile(assets, p)))) } catch { texCache.set(p, null) }
   }
   return texCache.get(p)
 }

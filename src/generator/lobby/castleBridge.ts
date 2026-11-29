@@ -249,11 +249,11 @@ function setScene(u: AeUnit, scene: string): void {
   u.state = { ...u.state, start: { kind: 'string', value: scene } }
 }
 
-function inside(b: Box, x: number, y: number): boolean {
+export function inside(b: Box, x: number, y: number): boolean {
   return x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1
 }
 
-function grow(b: Box, byX: number, byY: number): Box {
+export function grow(b: Box, byX: number, byY: number): Box {
   return { x0: b.x0 - byX, y0: b.y0 - byY, x1: b.x1 + byX, y1: b.y1 + byY }
 }
 
@@ -268,7 +268,7 @@ function plugDoorway(level: AeLevel, x0: number, x1: number): void {
 }
 
 /** A solid, invisible rectangle, flagged as level_1's own fences are. */
-function solid(level: AeLevel, b: Box): AeUnit {
+export function solid(level: AeLevel, b: Box): AeUnit {
   return level.addUnit(':Physics_Rectangle', (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, {
     active: { kind: 'bool', value: true },
     'jam-through': { kind: 'bool', value: true },
@@ -280,7 +280,7 @@ function solid(level: AeLevel, b: Box): AeUnit {
 }
 
 /** Clear every tile not wholly inside `crop`, dropping datasets and cells left empty. */
-function cropTiles(level: AeLevel, crop: Box): void {
+export function cropTiles(level: AeLevel, crop: Box): void {
   const half = CELL / 2
   level.tileCells = level.tileCells
     .map((cell) => {

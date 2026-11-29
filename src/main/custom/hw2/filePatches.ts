@@ -8,6 +8,15 @@ import type { FilePatch } from '../copyPlan'
  */
 export const HW2_FILE_PATCHES: readonly FilePatch[] = [
   {
+    path: 'doodads/terrain/tree_oak.unit',
+    find: '<behavior class="WeatherEffect" />',
+    replace: '',
+    why:
+      "HW2's plain oak sways with its weather system (WeatherEffect reads GetWeatherManager and g_timeOfDay), " +
+      "which AE doesn't have, and one carried script that doesn't compile stops every script of a scenario. " +
+      "Without it the oak stands still. Hammer Island's village lobby (custom/hw2/lobbies.ts) is full of them."
+  },
+  {
     path: 'actors/bosses/blight_the_horrible/_boss_blight_states.inc',
     find: '<bool name="immortal">true</bool>',
     replace: '<bool name="immortal">false</bool>',

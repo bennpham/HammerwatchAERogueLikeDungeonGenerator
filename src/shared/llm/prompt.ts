@@ -226,7 +226,7 @@ export function buildSystemPrompt(current: DungeonParameters): string {
     ...bossLines(),
     idList('Floor bosses (bossFloorN)', MOBILE_BOSS_IDS),
     idList('Player presets (playerPreset)', PLAYER_PRESETS.map((p) => p.id)),
-    idList('Lobby presets', LOBBY_PRESETS.map((p) => p.id)),
+    idList('Lobby presets', LOBBY_PRESETS.filter((p) => p.source === undefined).map((p) => p.id)),
     // stock tracks only: custom content (Hammerwatch 2) needs its source loaded
     idList('Music tracks', MUSIC_TRACKS.filter((t) => t.source === undefined).map((t) => t.id)),
     idList('Buffs', BUFF_DEFS.map((b) => b.id)),

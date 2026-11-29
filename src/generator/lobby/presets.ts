@@ -10,6 +10,7 @@
 import { LOBBY_TEMPLATES } from './templates.generated'
 import { payoutDiagramSlots } from './layout'
 import type { UpgradeKind } from './payout'
+import type { ContentSource } from '../custom/sources'
 
 export interface LobbyPresetDef {
   /** stable id stored in `LobbyOptions.preset` */
@@ -18,6 +19,8 @@ export interface LobbyPresetDef {
   description: string
   /** the imported AE level text */
   lvl: string
+  /** custom content: a room built from another game's files, offered only while it's loaded (custom/hw2/lobbies.ts) */
+  source?: ContentSource
   /** where diamonds and upgrades lie, for the Lobby tab diagram */
   diamondSlots: ReadonlyArray<readonly [number, number]>
   upgradeSlots: Readonly<Record<UpgradeKind, readonly [number, number]>>
@@ -30,6 +33,7 @@ export const LOBBY_PRESETS: readonly LobbyPresetDef[] = LOBBY_TEMPLATES.map((t) 
   label: t.label,
   description: t.description,
   lvl: t.lvl,
+  ...(t.source === undefined ? {} : { source: t.source }),
   ...payoutDiagramSlots()
 }))
 

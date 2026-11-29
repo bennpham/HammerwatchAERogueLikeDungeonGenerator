@@ -12,6 +12,28 @@ export function findAeAssets() {
   return { root, assets: dirs.length > 0 ? path.join(root, dirs[0]) : null }
 }
 
+/**
+ * Hammerwatch 2's newest `unpacked_assets_*` (HW2_ROOT, or the default Steam
+ * path), for the `hw2/` paths a scenario ships HW2 files under; null without it.
+ */
+export function findHw2Assets() {
+  const root = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
+  const dirs = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => /^unpacked_assets_\d+$/.test(d)) : []
+  dirs.sort((a, b) => Number(b.split('_').pop()) - Number(a.split('_').pop()))
+  return dirs.length > 0 ? path.join(root, dirs[0]) : null
+}
+
+const HW2 = 'hw2/'
+
+/** The file an asset path names: AE's under `assets`, an `hw2/` one in Hammerwatch 2's extract. */
+export function assetFile(assets, rel) {
+  if (rel.startsWith(HW2)) {
+    const hw2 = findHw2Assets()
+    return hw2 === null ? path.join(assets, rel) : path.join(hw2, rel.slice(HW2.length))
+  }
+  return path.join(assets, rel)
+}
+
 function evalCond(expr, defs) {
   // symbols, !, &&, || — no parentheses in practice
   return expr.split('||').some((orPart) =>
@@ -104,7 +126,15 @@ const cache = new Map()
  * the unit has no such scene, the default scene.
  */
 export function loadUnit(assets, unitPath, scene) {
-  const key = scene === undefined ? unitPath : `${unitPath}#${scene}`
+  if (unitPath.startsWith(HW2)) {
+    // a Hammerwatch 2 unit shipped under `hw2/`: read from HW2's extract, its
+    // textures named under the prefix again so assetFile finds them there
+    const hw2 = findHw2Assets()
+    if (hw2 === null) return loadUnit(assets, unitPath.slice(HW2.length), scene)
+    const u = loadUnit(hw2, unitPath.slice(HW2.length), scene)
+    return { ...u, sprites: u.sprites.map((s) => ({ ...s, texture: HW2 + s.texture })) }
+  }
+  const key = `${assets}|${scene === undefined ? unitPath : `${unitPath}#${scene}`}`
   if (cache.has(key)) return cache.get(key)
   const xml = preprocess(assets, unitPath)
   const unitTag = /<unit\b([^>]*)>/.exec(xml)
