@@ -1,6 +1,6 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findFsb5, fsbSampleToOgg, readFsb5, setupModeBlockflags } from '../src/main/custom/vorbis/fsbVorbis'
 import { FSB_VORBIS_SETUPS } from '../src/main/custom/vorbis/setups'
 import { HW2_MUSIC } from '../src/generator/catalog/hw2Assets.generated'
@@ -46,16 +46,25 @@ describe('the vendored Vorbis setups', () => {
 })
 
 describe.skipIf(!HAS_HW2)("Hammerwatch 2's music bank", () => {
-  const bank = join(HW2_ROOT, 'res', 'assets', 'sound', 'music.bank')
-  const fd = openSync(bank, 'r')
+  // Opened in beforeAll, never in the describe body: vitest still runs a skipped
+  // suite's body to collect its tests, so a machine without HW2 would hit ENOENT.
+  let fd = -1
+  let base = 0
+  let samples: ReturnType<typeof readFsb5> = []
   const readAt = (offset: number, length: number) => {
     const b = Buffer.alloc(length)
     readSync(fd, b, 0, length, offset)
     return b
   }
-  const size = statSync(bank).size
-  const base = findFsb5(readAt, size)
-  const samples = readFsb5(readAt, base)
+  beforeAll(() => {
+    const bank = join(HW2_ROOT, 'res', 'assets', 'sound', 'music.bank')
+    fd = openSync(bank, 'r')
+    base = findFsb5(readAt, statSync(bank).size)
+    samples = readFsb5(readAt, base)
+  })
+  afterAll(() => {
+    if (fd >= 0) closeSync(fd)
+  })
 
   it('lists the snapshot\'s tracks, all Vorbis', () => {
     expect(base).toBeGreaterThan(0)
