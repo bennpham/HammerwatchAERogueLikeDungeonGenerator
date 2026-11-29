@@ -13,12 +13,14 @@ import type { CampaignPreset } from '../../../config/presets'
 import { CLASSIC_TIERS, TIER_LABELS, classicTier } from './classic'
 import { TIER_PLAYER_PRESET } from './common'
 import type { Hw2Tier } from './common'
+import { TWISTS, TWIST_BLURBS, TWIST_LABELS, twist } from './twists'
 
 /** The group's subsections, in the order the dialog shows them. */
-export type Hw2PresetSectionId = 'classicTiers'
+export type Hw2PresetSectionId = 'classicTiers' | 'classicTwists'
 
 export const HW2_PRESET_SECTIONS: readonly { id: Hw2PresetSectionId; label: string }[] = [
-  { id: 'classicTiers', label: 'Classic: Tiers' }
+  { id: 'classicTiers', label: 'Classic: Tiers' },
+  { id: 'classicTwists', label: 'Classic: HW2 twists' }
 ]
 
 /** The tier a preset starts on, for its description. */
@@ -33,7 +35,7 @@ const TIER_BLURB: Readonly<Record<Hw2Tier, string>> = {
   4: 'The rotten, templars and archon advocates, with AE mini-bosses as packs and five AE bosses holding floors 2–6. Judge Supreme, Blight or Doombringer in the arena.'
 }
 
-export const HW2_CAMPAIGN_PRESETS: readonly CampaignPreset[] = CLASSIC_TIERS.map((def) => ({
+const CLASSIC: readonly CampaignPreset[] = CLASSIC_TIERS.map((def) => ({
   id: `hw2-classic-tier-${def.tier}`,
   label: TIER_LABELS[def.tier],
   description: `Seven floors down Hammerwatch 2’s dungeon, from the prison to the obsidian spire, then the boss in the throne room and an escape floor. ${TIER_BLURB[def.tier]} ${startsOn(def.tier)}`,
@@ -42,3 +44,15 @@ export const HW2_CAMPAIGN_PRESETS: readonly CampaignPreset[] = CLASSIC_TIERS.map
   section: 'classicTiers' as const,
   build: () => classicTier(def)
 }))
+
+const TWISTED: readonly CampaignPreset[] = TWISTS.map((def) => ({
+  id: `hw2-twist-${def.stock}`,
+  label: TWIST_LABELS[def.stock],
+  description: `${TWIST_BLURBS[def.stock]} ${startsOn(def.tier)}`,
+  group: 'hw2' as const,
+  source: 'hw2' as const,
+  section: 'classicTwists' as const,
+  build: () => twist(def)
+}))
+
+export const HW2_CAMPAIGN_PRESETS: readonly CampaignPreset[] = [...CLASSIC, ...TWISTED]

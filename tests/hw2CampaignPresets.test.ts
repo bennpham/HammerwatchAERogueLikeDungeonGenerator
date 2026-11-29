@@ -31,13 +31,15 @@ function sorted(o: Record<string, number>): [string, number][] {
   return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
 }
 
-/** Every monster key a preset names: floor pools, waves, floor bosses' waves, islands. */
-function monsterKeys(params: DungeonParameters): string[] {
+/**
+ * Every monster key a preset spawns up to a cap: floor pools, waves, floor
+ * bosses' waves, islands. (A mystery button spawns its own counts.)
+ */
+function cappedKeys(params: DungeonParameters): string[] {
   const keys = params.levelMonsters.flat()
   for (const fight of bossFights(params.boss)) for (const w of fight.arena.waves) keys.push(...w.monsters)
   for (let i = 0; i < params.levels; i++) for (const w of floorBoss(params, i)?.waves ?? []) keys.push(...w.monsters)
   for (const world of worldList(params.world)) keys.push(...world.monsters)
-  for (const button of params.mysteryButtons ?? []) keys.push(...button.monsters.map((m) => m.monster))
   return keys
 }
 
@@ -87,6 +89,29 @@ describe('the Hammerwatch 2 campaign presets', () => {
     expect(Object.values(TIER_PLAYER_PRESET)).toEqual(['hw2-level-1', 'hw2-level-10', 'hw2-level-25', 'hw2-level-50'])
   })
 
+  it('twist each stock classic: its floors and rooms as they ship, plus HW2 monsters and bosses, one tier each', () => {
+    const twists = HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'classicTwists')
+    expect(twists.map((p) => p.id)).toEqual(['hw2-twist-castle', 'hw2-twist-desert', 'hw2-twist-shaftlocke', 'hw2-twist-bonus'])
+    expect(twists.map((p) => tierOf(p.build()))).toEqual([...TIERS])
+    for (const preset of twists) {
+      const params = preset.build()
+      const stock = campaignPresetById(preset.id.replace('hw2-twist-', ''))!.build()
+      expect(params.themes, preset.id).toEqual(stock.themes)
+      expect(params.floorMusic, preset.id).toEqual(stock.floorMusic)
+      expect(params.levelOrder, preset.id).toEqual(stock.levelOrder)
+      expect(params.mysteryButtons, preset.id).toEqual(stock.mysteryButtons)
+      expect(params.lobbies.map((l) => l.preset), preset.id).toEqual(stock.lobbies.map((l) => l.preset))
+      params.levelMonsters.forEach((pool, i) => {
+        for (const key of stock.levelMonsters[i]) expect(pool, `${preset.id} floor ${i + 1}`).toContain(key)
+        expect(pool.some((k) => k.startsWith('hw2_')), `${preset.id} floor ${i + 1}`).toBe(true)
+      })
+      const [fight] = bossFights(params.boss)
+      const [stockFight] = bossFights(stock.boss)
+      for (const id of stockFight.arena.bossPool) expect(fight.arena.bossPool, preset.id).toContain(id)
+      expect(fight.arena.bossPool.some((id) => id.startsWith('hw2_')), preset.id).toBe(true)
+    }
+  })
+
   for (const preset of HW2_CAMPAIGN_PRESETS) {
     describe(preset.id, () => {
       const params = preset.build()
@@ -108,9 +133,12 @@ describe('the Hammerwatch 2 campaign presets', () => {
 
       it('names only known monsters, each with a cap, and offers bosses only where they may stand', () => {
         for (const key of params.levelMonsters.flat()) expect(isKnownFloorPoolKey(key), key).toBe(true)
-        for (const key of monsterKeys(params)) {
+        for (const key of cappedKeys(params)) {
           expect(isKnownMonsterKey(key) || isKnownFloorPoolKey(key), key).toBe(true)
           expect(monsterCap(params.monsterMax, parseMonsterKey(key).id), key).toBeGreaterThan(0)
+        }
+        for (const button of params.mysteryButtons ?? []) {
+          for (const m of button.monsters) expect(isKnownMonsterKey(m.monster), `${button.name}: ${m.monster}`).toBe(true)
         }
         // Doombringer perches in arenas (and on islands' ends), Archibald fights nowhere
         expect(JSON.stringify(params)).not.toContain('hw2_archibald')
