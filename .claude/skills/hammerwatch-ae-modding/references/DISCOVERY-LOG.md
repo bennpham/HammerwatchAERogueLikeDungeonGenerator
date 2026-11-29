@@ -1726,3 +1726,10 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
 - `[VERIFIED]` (in game, 2026-11-28, `dungeon_11260017`) On the HW2 level-1 preset each class starts with its
   skills 2 and 3, and the lobby shop sells health, mana, armor and damage past tier 5 while chances, projectile
   counts and move speed stop at stock.
+- `[EMITTED]` (2026-11-28) Hammerwatch 2 campaign presets (`custom/hw2/presets/`, plan
+  `docs/plans/hammerwatch-2-presets.md`): 19 presets in the dialog's Hammerwatch 2 group, offered only with HW2
+  loaded and kept out of the stock `CAMPAIGN_PRESETS`. Each loads its tier's HW2 player preset (level 1, 10, 25,
+  50) and mixes AE monsters in. HW2 monsters are banded by HW2's health (B1 ≤130 to B4 1400–3000). Gold follows
+  the 99-tier shop: one class's health, mana, armor and main attack cost ~75 000 to tier 6, ~200 000 to tier 10,
+  ~800 000 to tier 20. Stock Campaign Mode's `acts()` takes any number of floors an act now, with the stock three
+  byte-identical. Spikes `dungeon_11260018`–`023` (`hw2-spikes.ts --presets`).
