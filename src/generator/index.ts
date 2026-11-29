@@ -216,6 +216,8 @@ export {
 export type { CampaignCounts, CampaignSlot, Gateway } from './campaign'
 export { CAMPAIGN_PRESETS, DEFAULT_PRESET_ID, PRESET_GROUPS, campaignPresetById } from './config/presets'
 export type { CampaignPreset, PresetGroupId } from './config/presets'
+export { HW2_CAMPAIGN_PRESETS, HW2_PRESET_SECTIONS } from './custom/hw2/presets'
+export type { Hw2PresetSectionId } from './custom/hw2/presets'
 export { validateParameters } from './config/validation'
 export type { ValidationResult, ValidationIssue } from './config/validation'
 export { GOLD_SAFETY_MAX, UPGRADE_COUNT_MAX } from './config/validation'

@@ -247,6 +247,20 @@ body {
   padding-bottom: 8px;
 }
 
+/* a custom source's subsections, nested in its group (Hammerwatch 2) */
+.preset-subgroup {
+  margin-left: 16px;
+}
+
+.preset-subgroup:first-of-type {
+  margin-top: 0;
+}
+
+.preset-subgroup > summary {
+  font-size: 11px;
+  padding: 8px 0;
+}
+
 .preset-guide-row {
   display: flex;
   align-items: center;
