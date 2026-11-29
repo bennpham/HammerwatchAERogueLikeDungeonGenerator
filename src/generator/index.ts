@@ -3,6 +3,9 @@ import { Level } from './map/level'
 import { defaultParameters, bossFights, arenaMode, campaignCounts, defaultSurvivalOptions, floorBoss, floorBossCount, floorLockButtons, floorLockDisguised } from './config/parameters'
 import type { DungeonParameters } from './config/parameters'
 import { validateParameters, ValidationResult } from './config/validation'
+import { AE_ONLY } from './custom/sources'
+import type { ContentContext } from './custom/sources'
+import { HW2_MUSIC_BANK, HW2_TRACKS, hw2MusicBank, hw2TrackOgg } from './custom/hw2/music'
 import { DEFAULT_LOBBY_PRESET_ID, buildLobby, lobbyPresetById } from './lobby'
 import { buildBossArena } from './boss'
 import { WORLD_STEP_ADVICE, buildWorld } from './world/build'
@@ -153,6 +156,8 @@ export { BIOME_DEFS, BIOME_IDS, biomeById } from './world/biomes'
 export { PREVIEW_MAX_SIDE, downsamplePreview } from './world/previewScale'
 export { MONSTER_THEMES, matchingTheme } from './world/monsterThemes'
 export { WORLD_PRESETS } from './world/presets'
+export { AE_ONLY, CONTENT_SOURCES, SOURCE_LABELS, isAvailable, sourceOfId, sourceOfPath, unavailableMessage } from './custom/sources'
+export type { ContentContext, ContentSource } from './custom/sources'
 export type { WorldPreset } from './world/presets'
 export type { MonsterTheme } from './world/monsterThemes'
 export type { BiomeDef } from './world/biomes'
@@ -211,6 +216,8 @@ export {
 export type { CampaignCounts, CampaignSlot, Gateway } from './campaign'
 export { CAMPAIGN_PRESETS, DEFAULT_PRESET_ID, PRESET_GROUPS, campaignPresetById } from './config/presets'
 export type { CampaignPreset, PresetGroupId } from './config/presets'
+export { HW2_CAMPAIGN_PRESETS, HW2_PRESET_SECTIONS } from './custom/hw2/presets'
+export type { Hw2PresetSectionId } from './custom/hw2/presets'
 export { validateParameters } from './config/validation'
 export type { ValidationResult, ValidationIssue } from './config/validation'
 export { GOLD_SAFETY_MAX, UPGRADE_COUNT_MAX } from './config/validation'
@@ -220,11 +227,14 @@ export type { BossDef, BossId, BossPlacement } from './boss'
 export {
   BOSS_CAMPAIGNS,
   BOSS_DEF_LIST,
+  FLOOR_BOSS_IDS,
   UNIQUE_BOSS_IDS,
+  WORLD_BOSS_IDS,
   ARENA_LAYOUT_SLOTS,
   BOSS_LAYOUT_GAP,
   arenaBossLayout,
   expandLineup,
+  isFloorBoss,
   isMobileBoss,
   pickBosses
 } from './boss'
@@ -270,6 +280,7 @@ export {
   monsterNote,
   monsterTypeById,
   monsterTypesInGroup,
+  monsterCap,
   monsterVariants,
   monsterVariantsInGroup,
   parseMonsterKey,
@@ -290,6 +301,8 @@ export type {
   MonsterVariant,
   MonsterVariantGroup
 } from './objects/monsterTypes'
+export { MONSTER_THREAT, actorThreat, floorPoolThreat, romanNumeral, threatLabel } from './objects/monsterThreat'
+export type { ThreatRange, ThreatTier } from './objects/monsterThreat'
 export { corpseCollision, corpseCollisionPaths } from './objects/actorCollision'
 export type { CorpseCollision } from './objects/actorCollision'
 export * from './players'
@@ -304,6 +317,12 @@ export interface GeneratedFile {
    * The generator still returns strings only — no `fs`, no `Buffer`.
    */
   encoding?: 'utf-8' | 'base64'
+  /**
+   * 3 for a file already compiled for a pack (a texture copied from a game's
+   * `assets.bin`, main/custom): packed as is under that flag, never recompiled.
+   * The generator itself never sets it.
+   */
+  packFlag?: 3
 }
 
 export interface PreviewSegment {
@@ -361,6 +380,13 @@ export interface DungeonResult {
    * from the user's own unpacked assets and applies the edits.
    */
   assetOverrides: PlayerFileOverride[]
+  /**
+   * The custom-source files the scenario uses (custom/sources.ts), sorted and
+   * unique: every `hw2/…` path the generated files name. The install copies
+   * each from the user's own Hammerwatch 2 install, with what it references;
+   * the generator never holds those files. Empty for a stock-only campaign.
+   */
+  customAssets: string[]
   levels: LevelPreview[]
 }
 
@@ -380,8 +406,13 @@ const MAX_LEVEL_ATTEMPTS = 60
  * `logos.png` — exactly the folder AE's PACKAGER.exe packs into a `.h1c`, and
  * which the game also loads as-is from `<AE>/scenarios/`.
  */
-export function generateDungeon(params: DungeonParameters, seed?: number): DungeonResult | DungeonError {
-  const validation = validateParameters(params)
+export function generateDungeon(
+  params: DungeonParameters,
+  seed?: number,
+  content: ContentContext = AE_ONLY
+): DungeonResult | DungeonError {
+  // `content` only gates validity (custom/sources.ts): generation never reads it
+  const validation = validateParameters(params, content)
   if (!validation.valid) {
     return {
       ok: false,
@@ -545,6 +576,13 @@ export function generateDungeon(params: DungeonParameters, seed?: number): Dunge
     if (p !== undefined) previews.push({ ...p, label: label(slot) })
   }
 
+  // Hammerwatch 2 music: the bank listing the tracks the levels loop (custom/hw2/music.ts)
+  const hw2Tracks = new Set<string>()
+  for (const f of files) {
+    for (const m of f.content.matchAll(/hw2\/music\/music\.sbnk:(\w+)/g)) hw2Tracks.add(m[1])
+  }
+  if (hw2Tracks.size > 0) files.push({ path: HW2_MUSIC_BANK, content: hw2MusicBank(hw2Tracks) })
+
   const startStem = order.length > 0 ? slotEntryId(order[0]) : floorId(0)
   files.push({
     path: 'info.xml',
@@ -565,8 +603,34 @@ export function generateDungeon(params: DungeonParameters, seed?: number): Dunge
       ...playerOverrides(params.playerTweaks ?? {}),
       ...environmentOverrides(environments, params.brightness ?? 'brighter')
     ],
+    customAssets: customAssetPaths(files),
     levels: previews
   }
+}
+
+/**
+ * Every custom-source path (`hw2/…`) the generated text files name, sorted and
+ * unique. Paths sit in quoted attributes and element text in the SVAL levels,
+ * so a scan of the text finds units, tilesets, environments and sound banks
+ * alike; a path is the run up to a quote, `<` or a `:` that names a bank entry.
+ */
+export function customAssetPaths(files: readonly GeneratedFile[]): string[] {
+  const found = new Set<string>()
+  for (const f of files) {
+    if (f.encoding === 'base64') continue
+    for (const m of f.content.matchAll(/(?<![\w/])hw2\/[^"<>:\s]+/g)) found.add(m[0])
+  }
+  // a generated file is no install's to copy; the HW2 tracks its bank lists are
+  for (const f of files) found.delete(f.path)
+  const byName = new Map(HW2_TRACKS.map((t) => [t.name, t]))
+  for (const f of files) {
+    if (f.path !== HW2_MUSIC_BANK) continue
+    for (const m of f.content.matchAll(/name="(\w+)"/g)) {
+      const t = byName.get(m[1])
+      if (t !== undefined) found.add(hw2TrackOgg(t))
+    }
+  }
+  return [...found].sort()
 }
 
 function buildPreview(ctx: GenerationContext, level: Level): LevelPreview {

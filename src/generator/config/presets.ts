@@ -24,6 +24,11 @@ import { WORLD_CAMPAIGN_PRESETS } from './worldCampaignPresets'
 import { COLOSSEUM_PRESETS } from './colosseumPreset'
 import { deepLoot, escapePicks, midLoot, mysteryButton, mysteryKit, shallowLoot } from './presetMystery'
 import type { MysteryPicks } from './presetMystery'
+import type { ContentSource } from '../custom/sources'
+// Read only inside campaignPresetById, never while this module loads, so the
+// HW2 presets may build on the stock ones here (custom/hw2/presets/twists.ts).
+import { HW2_CAMPAIGN_PRESETS } from '../custom/hw2/presets'
+import type { Hw2PresetSectionId } from '../custom/hw2/presets'
 
 /**
  * The headers the preset dialog groups presets under — each rendered as a
@@ -31,7 +36,7 @@ import type { MysteryPicks } from './presetMystery'
  * campaign style first). `label` is the only user-visible text; the id is what
  * a preset's `group` field carries and is never shown.
  */
-export type PresetGroupId = 'preAlpha' | 'classic' | 'campaign' | 'colosseum' | 'claude' | 'claudeWorld'
+export type PresetGroupId = 'preAlpha' | 'classic' | 'campaign' | 'colosseum' | 'claude' | 'claudeWorld' | 'hw2'
 
 export const PRESET_GROUPS: readonly { id: PresetGroupId; label: string }[] = [
   { id: 'preAlpha', label: 'Pre-Alpha' },
@@ -59,8 +64,15 @@ export interface CampaignPreset {
   label: string
   /** one-line description of what the preset is for */
   description: string
-  /** which `PRESET_GROUPS` section of the preset dialog this preset sits under */
+  /**
+   * which `PRESET_GROUPS` section of the preset dialog this preset sits under,
+   * or `hw2` for the Hammerwatch 2 group (custom/hw2/presets), which isn't one
+   */
   group: PresetGroupId
+  /** the custom content source the preset needs loaded (custom/sources.ts); absent for stock */
+  source?: ContentSource
+  /** its subsection of a custom source's group (`HW2_PRESET_SECTIONS`) */
+  section?: Hw2PresetSectionId
   /** a fresh parameter object every call — never a shared mutable one */
   build(): DungeonParameters
 }
@@ -901,6 +913,7 @@ export const CAMPAIGN_PRESETS: readonly CampaignPreset[] = [
 /** The preset the app opens with — `defaultParameters()` by another name. */
 export const DEFAULT_PRESET_ID = 'castle'
 
+/** A stock preset, or a custom source's (the dialog offers those only with their source loaded). */
 export function campaignPresetById(id: string): CampaignPreset | undefined {
-  return CAMPAIGN_PRESETS.find((p) => p.id === id)
+  return CAMPAIGN_PRESETS.find((p) => p.id === id) ?? HW2_CAMPAIGN_PRESETS.find((p) => p.id === id)
 }

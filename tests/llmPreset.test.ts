@@ -137,7 +137,12 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toMatch(/Castle Hammerwatch monsters: [^\n]*skeleton_warrior/)
     expect(prompt).toMatch(/Temple of the Sun monsters: [^\n]*mummy/)
     expect(prompt).toMatch(/Castle Hammerwatch themes: prison, armory, archives, chambers/)
+    // stock bosses only: custom ones (Hammerwatch 2's) need their source loaded
     for (const id of BOSS_IDS) {
+      if (id.startsWith('hw2_')) {
+        expect(prompt).not.toContain(id)
+        continue
+      }
       const line = prompt.split('\n').find((l) => l.startsWith(`- ${id}:`))
       expect(line, id).toBeDefined()
       expect(line!.includes('ARENA ONLY'), id).toBe(!(MOBILE_BOSS_IDS as readonly string[]).includes(id))
@@ -152,7 +157,9 @@ describe('buildSystemPrompt', () => {
         .filter((l) => /monsters[^:]*: |Towers|Mini-bosses|bodyguards|Bonus hordes/.test(l))
         .flatMap((l) => l.slice(l.indexOf(': ') + 2).split(', '))
     )
-    for (const m of MONSTER_TYPES.filter((t) => t.deprecated !== true)) expect(listed.has(m.id), m.id).toBe(true)
+    // stock monsters: custom content (Hammerwatch 2) is never offered to the model
+    for (const m of MONSTER_TYPES.filter((t) => t.deprecated !== true && t.source === undefined)) expect(listed.has(m.id), m.id).toBe(true)
+    for (const m of MONSTER_TYPES.filter((t) => t.source !== undefined)) expect(listed.has(m.id), m.id).toBe(false)
   })
 
   it('the act-by-act example parses and validates cleanly', () => {

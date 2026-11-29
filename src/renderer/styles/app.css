@@ -247,6 +247,20 @@ body {
   padding-bottom: 8px;
 }
 
+/* a custom source's subsections, nested in its group (Hammerwatch 2) */
+.preset-subgroup {
+  margin-left: 16px;
+}
+
+.preset-subgroup:first-of-type {
+  margin-top: 0;
+}
+
+.preset-subgroup > summary {
+  font-size: 11px;
+  padding: 8px 0;
+}
+
 .preset-guide-row {
   display: flex;
   align-items: center;
@@ -769,6 +783,38 @@ input.pool-weight {
   color: var(--error);
 }
 
+/* A monster's threat, I to V on its own game's ladder (generator/objects/
+   monsterThreat.ts): right of the name, or of the "any tier" badge before the
+   tier toggle. Coloured by the strongest actor the row can spawn. */
+.threat-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.threat-badge.threat-1 {
+  color: #43a047;
+}
+
+.threat-badge.threat-2 {
+  color: #9ccc65;
+}
+
+.threat-badge.threat-3 {
+  color: #fdd835;
+}
+
+.threat-badge.threat-4 {
+  color: #fb8c00;
+}
+
+.threat-badge.threat-5 {
+  color: #e53935;
+}
+
 /* The per-type tier disclosure (issue #58 follow-up): sits inside the rolled
    row's label, between the "any tier" badge and the weight spinner. Same
    caret idiom as .pool-group-title::before, but a real button since it's
@@ -991,6 +1037,55 @@ button.warning {
 button.warning:hover:not(:disabled) {
   background: #cf7526;
   border-color: #f2a65e;
+}
+
+/* Load custom (experimental) — blue, so it reads apart from the gold Generate */
+button.custom {
+  background: #2f6fbf;
+  border-color: var(--q-rare);
+  color: #fff;
+  font-weight: 600;
+  font-size: 16px;
+  padding: 10px 22px;
+}
+
+button.custom:hover:not(:disabled) {
+  background: #3b80d6;
+  border-color: #8ab8f0;
+}
+
+.load-custom-source {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.load-custom-source h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.load-custom-path {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.load-custom-path input {
+  flex: 1;
+}
+
+.load-custom-status {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.load-custom-status.ok {
+  color: #8fd18f;
+}
+
+.load-custom-status.bad {
+  color: var(--error);
 }
 
 /* destructive actions — Reset all and its confirm */
@@ -2102,6 +2197,14 @@ button.danger:hover:not(:disabled) {
 
 .player-chain-head .player-chain-title {
   margin-bottom: 0;
+}
+
+/* the numbers kept flat on tiers past stock, as a row of checkboxes */
+.player-chain-holds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-bottom: 6px;
 }
 
 /* quick setup: the count and its buttons on one baseline */

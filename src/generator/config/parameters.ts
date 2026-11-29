@@ -1522,7 +1522,18 @@ export const BOSS_IDS = [
   'boss_eye',
   'boss_vampire',
   'boss_dragon_hwr',
-  'boss_seeress'
+  'boss_seeress',
+  // Hammerwatch 2 (experimental "Load custom"; custom/hw2/bosses.ts): offered only
+  // while HW2 is loaded, never in a default or a floor's pool
+  'hw2_sinkage',
+  'hw2_shock_widow',
+  'hw2_malgar',
+  'hw2_blight',
+  'hw2_doombringer',
+  'hw2_dace_arden',
+  'hw2_judge_supreme',
+  'hw2_barrington',
+  'hw2_archibald'
 ] as const
 
 /**
@@ -2188,7 +2199,8 @@ export function defaultParameters(): DungeonParameters {
     // last slot — verified in game.
     levelOrder: shippedOrder(8),
     monsterMax: {
-      ...Object.fromEntries(MONSTER_TYPES.map((t) => [t.id, t.defaultMax])),
+      // custom content's caps are left out: monsterCap falls back to their defaults
+      ...Object.fromEntries(MONSTER_TYPES.filter((t) => t.source === undefined).map((t) => [t.id, t.defaultMax])),
       // Families are pooled entries in their own right, so each carries its own
       // cap beside the types'. They are in no default pool, so these keys reach
       // no seed until someone opts in.

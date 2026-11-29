@@ -1,5 +1,7 @@
 import { BOSS_IDS, MOBILE_BOSS_IDS } from '../config/parameters'
 import type { Rand } from '../core/rand'
+import type { ContentSource } from '../custom/sources'
+import { HW2_BOSS_DEFS } from '../custom/hw2/bosses'
 
 /**
  * Which walls of the arena's sealed reward alcove a boss's presence rules out.
@@ -10,6 +12,12 @@ import type { Rand } from '../core/rand'
 export type AlcoveWall = 'N' | 'E' | 'W'
 
 export type BossId = (typeof BOSS_IDS)[number]
+
+/** Which wall a `sideWall` boss stands against. */
+export type BossSide = 'W' | 'E'
+
+/** What a boss's own arena tells it as the fight starts: an event, or a level flag. */
+export type StartSignal = { event: string } | { flag: string }
 
 export interface BossDef {
   id: BossId
@@ -35,8 +43,13 @@ export interface BossDef {
    * body 121 px, far past the one circle `footprint` describes.
    */
   hitCircles?: ReadonlyArray<readonly [number, number, number]>
-  /** where the arena places this boss */
-  placement: 'centre' | 'topWall'
+  /**
+   * where the arena places this boss: the centre, against the north wall (the
+   * dragons), or against the west or east wall, facing in (`sideWall`: HW2's
+   * Doombringer, a perched dragon whose every attack faces one way; the exit
+   * never opens on his side, and he fights alone)
+   */
+  placement: 'centre' | 'topWall' | 'sideWall'
   /**
    * For a `topWall` boss, tiles to move the emitted actor past the spot
    * `topWallBossY` computes (negative = up). Art only: the layout and the
@@ -96,13 +109,56 @@ export interface BossDef {
    * statue's static collision rect, in tiles.
    */
   statue?: { actorPath: string; footprint: number }
+  /**
+   * Kept off dungeon floors: Hammerwatch 2's Doombringer (a perched dragon) and
+   * Archibald. Such a boss isn't `mobile` (the floor pool), and isn't
+   * stationary either: see `isStationary`.
+   */
+  arenaOnly?: boolean
+  /**
+   * Moves on its own, like a `MOBILE_BOSS_IDS` boss, so it may hold a dungeon
+   * floor (`FLOOR_BOSS_IDS`) or a World island: Hammerwatch 2's bosses (asked
+   * 2026-11-28). Custom content, so never in a default pool. Not stationary:
+   * arena traps may aim at it.
+   */
+  chases?: boolean
+  /**
+   * Stands still, yet is offered on dungeon floors and World islands: small
+   * enough to wait in a floor's room or at a site, where the party walks up to
+   * it (Hammerwatch 2's Blight, asked 2026-11-27). Unlike the dragons and the
+   * queen, it takes the space of an ordinary monster. See `FLOOR_BOSS_IDS`.
+   */
+  waitsForParty?: boolean
+  /**
+   * What the boss's own arena tells it as the fight starts, which a generated
+   * arena sends on arrival instead: an event (to the boss's `events` list) or a
+   * level flag (its state conditions). HW2's bosses are built around their
+   * arenas; without these some never leave an immortal opening (Blight waits on
+   * `event_intro`, Doombringer on the flag `doombringer_introduced`).
+   */
+  startSignals?: ReadonlyArray<StartSignal>
+  /**
+   * A `sideWall` boss's start signals for the side it stands on: `W` on the
+   * west, facing east. Doombringer's attacks all need the flag for his perch.
+   */
+  sideSignals?: Readonly<Record<BossSide, ReadonlyArray<StartSignal>>>
+  /**
+   * Why the boss isn't offered: it can't be fought yet. Pickers leave it out,
+   * and a campaign naming it gets a warning (Archibald, whose fight is his HW2
+   * arena's formations).
+   */
+  hidden?: string
+  /** What pickers call it, when its id doesn't read as a name (`hw2_sinkage`) */
+  label?: string
+  /** Custom content's source; stock bosses have none (custom/sources.ts) */
+  source?: ContentSource
 }
 
 /**
  * Bosses a campaign may only roll ONE of: the two dragons (static, welded to
  * the top wall) and the queen (static, by far the largest footprint).
  */
-export const UNIQUE_BOSS_IDS: readonly BossId[] = ['boss_dragon', 'boss_dragon_hwr', 'boss_queen']
+export const UNIQUE_BOSS_IDS: readonly BossId[] = ['boss_dragon', 'boss_dragon_hwr', 'boss_queen', 'hw2_doombringer']
 
 /**
  * Every AE end boss and its real footprint, measured from the actor's own
@@ -145,7 +201,8 @@ const BOSS_DEFS_LIST: Omit<BossDef, 'mobile' | 'unique'>[] = [
   // <circle offset="0 -10" radius="35"> static, Shaftlocke's frost dragon
   { id: 'boss_dragon_hwr', actorPath: 'actors/bosses/boss_dragon_hwr/dragon.unit', footprintWidth: 70 / 16, footprintHeight: 70 / 16, collisionOffsetY: -10 / 16, placement: 'topWall', artNudgeY: -16 / 16, forbiddenAlcoveWalls: ['N'], barName: '.ig.hwr.boss6' },
   // the seeress is the giant bat Shaftlocke fights as a boss
-  { id: 'boss_seeress', actorPath: 'actors/beasts/bats/bat_mb_boss.unit', footprintWidth: 16 / 16, footprintHeight: 16 / 16, placement: 'centre', forbiddenAlcoveWalls: [], barName: '.ig.hwr.boss_seeress' }
+  { id: 'boss_seeress', actorPath: 'actors/beasts/bats/bat_mb_boss.unit', footprintWidth: 16 / 16, footprintHeight: 16 / 16, placement: 'centre', forbiddenAlcoveWalls: [], barName: '.ig.hwr.boss_seeress' },
+  ...HW2_BOSS_DEFS
 ]
 
 /**
@@ -167,6 +224,11 @@ const HIT_CIRCLES: Partial<Record<BossId, ReadonlyArray<readonly [number, number
   boss_queen: [
     [-15, 9, 58],
     [20, -35, 50]
+  ],
+  // _boss_blight_scenes.inc, the same in every scene
+  hw2_blight: [
+    [0, -10, 12],
+    [0, 0, 8]
   ]
 }
 
@@ -199,8 +261,57 @@ export const BOSS_CAMPAIGNS: readonly { id: string; label: string; bosses: reado
     id: 'shaftlocke',
     label: 'Shaftlocke Tower',
     bosses: ['boss_golem', 'boss_warden', 'boss_wraith', 'boss_eye', 'boss_vampire', 'boss_dragon_hwr', 'boss_seeress']
+  },
+  // offered only while Hammerwatch 2 is loaded (renderer/customContent.tsx). Weakest to
+  // strongest by HW2's health (asked 2026-11-28): Sinkage 1 200, Barrington 6 000, Shock Widow
+  // and Dace Arden 15 000, Malgar 18 000, Judge Supreme 35 000, Blight 50 000, Doombringer
+  // 60 000; Archibald (offered nowhere) last. The pickers' order only: BOSS_IDS keeps its own.
+  {
+    id: 'hw2',
+    label: 'Hammerwatch 2',
+    bosses: [
+      'hw2_sinkage',
+      'hw2_barrington',
+      'hw2_shock_widow',
+      'hw2_dace_arden',
+      'hw2_malgar',
+      'hw2_judge_supreme',
+      'hw2_blight',
+      'hw2_doombringer',
+      'hw2_archibald'
+    ]
   }
 ]
+
+/** A boss that stands still (the dragons, the queen, Blight): not `mobile`, not chasing, and not kept off floors. */
+export function isStationary(def: BossDef): boolean {
+  return !def.mobile && def.arenaOnly !== true && def.chases !== true
+}
+
+/**
+ * The bosses a dungeon floor may host: those that chase (`MOBILE_BOSS_IDS`, and
+ * custom ones marked `chases`), and a small one that waits in its room for the
+ * party (`waitsForParty`). A floor's default pool stays `MOBILE_BOSS_IDS`,
+ * Anniversary Edition's own.
+ */
+export const FLOOR_BOSS_IDS: readonly BossId[] = BOSS_IDS.filter(
+  (id) => (MOBILE_BOSS_IDS as readonly string[]).includes(id) || BOSS_DEFS[id].chases === true || BOSS_DEFS[id].waitsForParty === true
+)
+
+/**
+ * The bosses a World island may host: a floor's (`FLOOR_BOSS_IDS`), and a
+ * `sideWall` boss, which perches on the island's west or east end
+ * (world/objectives.ts).
+ */
+export const WORLD_BOSS_IDS: readonly BossId[] = BOSS_IDS.filter(
+  (id) => (FLOOR_BOSS_IDS as readonly string[]).includes(id) || BOSS_DEFS[id].placement === 'sideWall'
+)
+
+/** How far a boss's start event reaches, in px: the boss itself, where it stands (HW2's default is 75). */
+export const START_SIGNAL_RADIUS = 64
+
+/** When a boss's start signals go again, after the level loads. */
+export const START_SIGNAL_RESEND_MS = 3000
 
 /** `BOSS_DEFS` as a `BOSS_IDS`-ordered array, for callers that want to iterate. */
 export const BOSS_DEF_LIST: readonly BossDef[] = BOSS_IDS.map((id) => BOSS_DEFS[id])
@@ -237,9 +348,28 @@ export function topWallBossClearance(def: BossDef, bossY: number): number {
   return Math.ceil(bossY + def.footprintHeight / 2 + (def.collisionOffsetY ?? 0)) + 1
 }
 
-/** Whether `id` names a boss a dungeon floor may host — see MOBILE_BOSS_IDS. */
+/**
+ * The column a `sideWall` boss stands on: its collider flush with the inside
+ * of the west or east wall band, never in it.
+ */
+export function sideWallBossX(def: BossDef, side: BossSide, width: number): number {
+  const half = Math.ceil(def.footprintWidth / 2)
+  return side === 'W' ? half : width - half
+}
+
+/** A boss's start signals for where it stands (its side, for a `sideWall` boss). */
+export function startSignalsFor(def: BossDef, side?: BossSide): StartSignal[] {
+  return [...(def.startSignals ?? []), ...(side === undefined ? [] : (def.sideSignals?.[side] ?? []))]
+}
+
+/** Whether `id` names a boss that chases the party — see MOBILE_BOSS_IDS. */
 export function isMobileBoss(id: string): boolean {
   return (MOBILE_BOSS_IDS as readonly string[]).includes(id)
+}
+
+/** Whether `id` names a boss a dungeon floor may host — see FLOOR_BOSS_IDS. */
+export function isFloorBoss(id: string): boolean {
+  return (FLOOR_BOSS_IDS as readonly string[]).includes(id)
 }
 
 /**

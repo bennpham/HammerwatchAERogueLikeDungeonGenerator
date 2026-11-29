@@ -364,6 +364,20 @@ describe('boss campaigns and the dragon seat', () => {
     expect(new Set(listed).size).toBe(listed.length)
   })
 
+  it('lists Hammerwatch 2 bosses weakest to strongest', () => {
+    expect(BOSS_CAMPAIGNS.find((c) => c.id === 'hw2')!.bosses).toEqual([
+      'hw2_sinkage',
+      'hw2_barrington',
+      'hw2_shock_widow',
+      'hw2_dace_arden',
+      'hw2_malgar',
+      'hw2_judge_supreme',
+      'hw2_blight',
+      'hw2_doombringer',
+      'hw2_archibald'
+    ])
+  })
+
   it('seats the dragon 24 px above its collider-safe row, as the user placed it by hand', () => {
     const { level } = arena(7, { bossSelection: 'lineup', bossLineup: { boss_dragon: 1 } })
     const dragon = level.units.find((u) => u.path === BOSS_DEFS.boss_dragon.actorPath)!

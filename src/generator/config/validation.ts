@@ -29,7 +29,6 @@ import {
   SURVIVAL_COUNTDOWN_STYLES,
   SURVIVAL_SECONDS_MAX,
   SURVIVAL_COUNTDOWN_NODE_WARN,
-  MOBILE_BOSS_IDS,
   MAX_BOSS_COUNT,
   BOSS_COUNT_WARN,
   BOSS_SELECTIONS,
@@ -55,6 +54,9 @@ import {
 import { mysteryLootById } from '../objects/mysteryLoot'
 import { mysteryCapacity } from '../mystery/placement'
 import { MUSIC_DEFAULT, MUSIC_TRACKS, isKnownMusicId } from '../music/tracks'
+import { AE_ONLY } from '../custom/sources'
+import type { ContentContext } from '../custom/sources'
+import { validateContentSources } from '../custom/validate'
 import type { BossTrapDirection, TrapDirection } from './parameters'
 import type { BossFight, BossOptions } from './parameters'
 import type { CampaignSlot } from '../campaign'
@@ -103,9 +105,20 @@ import {
   monsterFamilyById,
   monsterTypeById,
   parseMonsterKey,
-  resolveActorPath
+  resolveActorPath,
+  monsterCap
 } from '../objects/monsterTypes'
-import { BOSS_DEFS, expandLineup, isMobileBoss, topWallBossClearance, topWallBossY, UNIQUE_BOSS_IDS } from '../boss/bosses'
+import {
+  BOSS_DEFS,
+  expandLineup,
+  FLOOR_BOSS_IDS,
+  isFloorBoss,
+  isStationary,
+  topWallBossClearance,
+  topWallBossY,
+  UNIQUE_BOSS_IDS,
+  WORLD_BOSS_IDS
+} from '../boss/bosses'
 import type { BossDef } from '../boss/bosses'
 import { arenaBossLayout } from '../boss/geometry'
 import { anchors as computeAnchors, ENTRANCE_DEPTH, ENTRANCE_WIDTH } from '../boss/anchors'
@@ -148,7 +161,12 @@ export interface ValidationResult {
  * rooms when passages are wider than rooms, entrances that can never fit,
  * and impossible room layouts that made it retry forever.
  */
-export function validateParameters(p: DungeonParameters): ValidationResult {
+/**
+ * `content` says which custom sources (custom/sources.ts) the run has loaded;
+ * parameters naming content from any other source are invalid. It never
+ * changes what a valid parameter set generates.
+ */
+export function validateParameters(p: DungeonParameters, content: ContentContext = AE_ONLY): ValidationResult {
   const errors: ValidationIssue[] = []
   const warnings: ValidationIssue[] = []
 
@@ -320,7 +338,7 @@ export function validateParameters(p: DungeonParameters): ValidationResult {
     // never by its members' — pooling `tower_flower` with a cap of 6 is not
     // silent just because `tower_flower1` ships at 0.
     const silent = [...new Set(pool.map((key) => parseMonsterKey(key).id))].filter(
-      (id) => (isKnownMonsterId(id) || isKnownFamilyId(id)) && (p.monsterMax[id] ?? 0) === 0
+      (id) => (isKnownMonsterId(id) || isKnownFamilyId(id)) && monsterCap(p.monsterMax, id) === 0
     )
     if (silent.length > 0) {
       warnings.push({
@@ -421,6 +439,7 @@ export function validateParameters(p: DungeonParameters): ValidationResult {
   validateBoss(p, errors, warnings)
   validateWorlds(p, errors, warnings)
   validateLevelOrder(p, errors)
+  validateContentSources(p, content, errors)
 
   return { errors, warnings, valid: errors.length === 0 }
 }
@@ -592,17 +611,17 @@ function validateWorld(w: WorldDef, index: number, poolSize: number, errors: Val
   }
   const bosses = worldBossCount(w)
   if (bossSelection(w) === 'lineup') {
-    validateBossLineup(w.bossLineup, at('bossLineup'), MOBILE_BOSS_IDS, errors, subject)
+    validateBossLineup(w.bossLineup, at('bossLineup'), WORLD_BOSS_IDS, errors, subject)
   } else {
     if (w.bossCount !== undefined) whole('bossCount', 'the boss count', 0, MAX_BOSS_COUNT)
     if (bosses > 0 && bossPool.length === 0) {
       errors.push({ field: at('bossPool'), message: `${subject}: pick at least one boss for the pool.` })
     }
     for (const id of bossPool) {
-      if (!(MOBILE_BOSS_IDS as readonly string[]).includes(id)) {
+      if (!(WORLD_BOSS_IDS as readonly string[]).includes(id)) {
         errors.push({
           field: at('bossPool'),
-          message: `${subject}: "${id}" can't roam a world. Pick from: ${MOBILE_BOSS_IDS.join(', ')}.`
+          message: `${subject}: "${id}" can't roam a world. Pick from: ${WORLD_BOSS_IDS.join(', ')}.`
         })
       }
     }
@@ -998,7 +1017,7 @@ function bossLayoutFitsEveryCombo(minWidth: number, minHeight: number, pool: rea
  * shared by the arena and the dungeon floor so the two grammars cannot drift.
  *
  * `allowedIds` is `BOSS_IDS` for an arena (any end boss may be lined up) or
- * `MOBILE_BOSS_IDS` for a floor — a stationary boss can never reach the party
+ * `FLOOR_BOSS_IDS` for a floor — a boss that neither chases nor waits can never reach the party
  * there, the same restriction `bossPool` already carries for a floor. An id
  * that IS a real boss but outside `allowedIds` gets the floor's "cannot move"
  * message (the only way that combination happens); anything else is simply
@@ -1020,7 +1039,7 @@ function validateBossLineup(
       if ((BOSS_IDS as readonly string[]).includes(id)) {
         errors.push({
           field,
-          message: `${subject}: "${id}" cannot move, so it can never reach the party on a dungeon floor. Pick one of: ${MOBILE_BOSS_IDS.join(', ')}.`
+          message: `${subject}: "${id}" cannot move, so it can never reach the party on a dungeon floor. Pick one of: ${allowedIds.join(', ')}.`
         })
       } else {
         errors.push({ field, message: `${subject}: unknown boss "${id}" in the lineup.` })
@@ -1180,6 +1199,28 @@ function validateBossFight(
   // arenaBossCount() already applies the lineup-aware rule, so both modes
   // share this one read.
   const bossCount = arenaBossCount(arena)
+
+  // a sideWall boss (Doombringer) fights alone: the level flags that turn him to face the
+  // arena are shared by the whole level, and he takes a whole wall
+  const sideWall = (selection === 'lineup' ? Object.keys(arena.bossLineup ?? {}) : arena.bossPool).find(
+    (id) => (BOSS_IDS as readonly string[]).includes(id) && BOSS_DEFS[id as (typeof BOSS_IDS)[number]].placement === 'sideWall'
+  )
+  if (sideWall !== undefined && bossCount > 1) {
+    bossErrors.push({
+      field: af(selection === 'lineup' ? 'bossLineup' : 'bossCount'),
+      message: `Fight ${index + 1}: ${BOSS_DEFS[sideWall as (typeof BOSS_IDS)[number]].label ?? sideWall} fights alone. Set 1 boss.`
+    })
+  }
+
+  // a boss pickers leave out because it can't be fought yet (BossDef.hidden): still
+  // generated, for whoever imported it, but said
+  const named = selection === 'lineup' ? Object.keys(arena.bossLineup ?? {}) : arena.bossPool
+  for (const id of new Set(named)) {
+    const hidden = (BOSS_IDS as readonly string[]).includes(id) ? BOSS_DEFS[id as (typeof BOSS_IDS)[number]].hidden : undefined
+    if (hidden !== undefined) {
+      bossWarnings.push({ field: af(selection === 'lineup' ? 'bossLineup' : 'bossPool'), message: `${BOSS_DEFS[id as (typeof BOSS_IDS)[number]].label ?? id}: ${hidden}` })
+    }
+  }
 
   if (selection === 'lineup') {
     // Lineup mode does not read bossPool at all, so it gets none of the pool
@@ -1674,10 +1715,12 @@ function validateBossFight(
           .filter(([, n]) => (n ?? 0) > 0)
           .map(([id]) => id)
       : arena.bossPool
-  const stationary = possibleBosses.filter((id) => id in BOSS_DEFS && !isMobileBoss(id))
+  const stationary = possibleBosses.filter((id) => id in BOSS_DEFS && isStationary((BOSS_DEFS as Record<string, BossDef>)[id]))
+  const stationaryName = (id: string): string =>
+    id === 'boss_queen' ? 'the queen' : ((BOSS_DEFS as Record<string, BossDef>)[id].label ?? 'a dragon')
   const blockedNote =
     stationary.length > 0
-      ? ` No trap is ever aimed straight at ${stationary.some((id) => id === 'boss_queen') ? 'the queen' : 'a dragon'}${stationary.length > 1 ? ' or the other stationary bosses' : ''}, so even fewer may fit.`
+      ? ` No trap is ever aimed straight at ${stationary.includes('boss_queen') ? 'the queen' : stationaryName(stationary[0])}${stationary.length > 1 ? ' or the other stationary bosses' : ''}, so even fewer may fit.`
       : ''
   for (const [direction, wanted] of perWall) {
     const capacity = wallCapacity(arena.minWidth, arena.minHeight, direction)
@@ -2264,10 +2307,10 @@ function validateLevelBoss(p: DungeonParameters, errors: ValidationIssue[], warn
 
     if (floorSelection === 'lineup') {
       // Lineup mode does not read bossPool at all — restricted to
-      // MOBILE_BOSS_IDS, same reason bossPool is. No layout-fit check: a
+      // FLOOR_BOSS_IDS, same reason bossPool is. No layout-fit check: a
       // floor boss is placed on an ordinary interior room tile, not laid out
       // by arenaBossLayout, so there is nothing geometric to check here.
-      validateBossLineup(boss.bossLineup, bf('bossLineup'), MOBILE_BOSS_IDS, errors, `Floor ${i + 1}`)
+      validateBossLineup(boss.bossLineup, bf('bossLineup'), FLOOR_BOSS_IDS, errors, `Floor ${i + 1}`)
 
       if (!Number.isInteger(floorBossCountValue) || floorBossCountValue < 1 || floorBossCountValue > MAX_BOSS_COUNT) {
         errors.push({
@@ -2283,13 +2326,14 @@ function validateLevelBoss(p: DungeonParameters, errors: ValidationIssue[], warn
       for (const id of boss.bossPool) {
         if (!BOSS_IDS.includes(id as (typeof BOSS_IDS)[number])) {
           errors.push({ field: bf('bossPool'), message: `Floor ${i + 1}: unknown boss "${id}".` })
-        } else if (!isMobileBoss(id)) {
+        } else if (!isFloorBoss(id)) {
           // The floor's way out is sealed until the boss dies, so a boss that
           // cannot cross the floor to reach the party is a floor that can never
           // be finished. An arena confines the fight; a dungeon floor does not.
+          // (A small one that waits in its room, Blight, is walked up to.)
           errors.push({
             field: bf('bossPool'),
-            message: `Floor ${i + 1}: "${id}" cannot move, so it can never reach the party on a dungeon floor. Pick one of: ${MOBILE_BOSS_IDS.join(', ')}.`
+            message: `Floor ${i + 1}: "${id}" cannot move, so it can never reach the party on a dungeon floor. Pick one of: ${FLOOR_BOSS_IDS.join(', ')}.`
           })
         } else {
           knownFloorPoolIds.push(id)
@@ -2298,7 +2342,7 @@ function validateLevelBoss(p: DungeonParameters, errors: ValidationIssue[], warn
 
       // bossCount (issue #64 part 1): a whole number 1..MAX_BOSS_COUNT, and — if
       // the pool holds only unique bosses — never more than the pool can
-      // actually supply. In practice MOBILE_BOSS_IDS has none, but the rule is
+      // actually supply. In practice FLOOR_BOSS_IDS has none, but the rule is
       // the same one an arena's pool follows, not a floor-specific exemption.
       if (!Number.isInteger(floorBossCountValue) || floorBossCountValue < 1 || floorBossCountValue > MAX_BOSS_COUNT) {
         errors.push({

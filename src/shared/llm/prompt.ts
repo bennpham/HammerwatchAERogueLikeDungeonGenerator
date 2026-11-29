@@ -106,7 +106,8 @@ const ROLE_GROUPS: Partial<Record<MonsterGroup, string>> = {
  * instead of guess. A type in several campaigns is listed under each.
  */
 function monsterLines(): string[] {
-  const live = MONSTER_TYPES.filter((m) => m.deprecated !== true)
+  // stock monsters only: custom content (Hammerwatch 2) needs its source loaded
+  const live = MONSTER_TYPES.filter((m) => m.deprecated !== true && m.source === undefined)
   const ordinary = live.filter((m) => ROLE_GROUPS[m.group] === undefined)
   const lines: string[] = []
   for (const campaign of Object.keys(CAMPAIGN_LABELS) as MonsterCampaign[]) {
@@ -124,12 +125,18 @@ function monsterLines(): string[] {
 /** Themes by look, in THEME_DEFS order, so the model can pick "desert" or "castle" without guessing. */
 function themeLines(): string[] {
   const groups: string[] = []
-  for (const t of THEME_DEFS) if (!groups.includes(t.group)) groups.push(t.group)
+  // stock themes only: custom content (Hammerwatch 2) needs its source loaded
+  for (const t of THEME_DEFS) if (t.source === undefined && !groups.includes(t.group)) groups.push(t.group)
   return groups.map((group) => idList(`${group} themes`, THEME_DEFS.filter((t) => t.group === group).map((t) => t.id)))
 }
 
-/** Which boss is whose: typed against BossId so a new boss cannot ship without a line here. */
-const BOSS_NOTES: Record<BossId, string> = {
+/** The stock bosses: custom content (Hammerwatch 2, `hw2_`) needs its source loaded, so the assistant isn't told of it. */
+type StockBossId = Exclude<BossId, `hw2_${string}`>
+
+const isStockBoss = (id: BossId): id is StockBossId => !id.startsWith('hw2_')
+
+/** Which boss is whose: typed against the stock bosses so a new one cannot ship without a line here. */
+const BOSS_NOTES: Record<StockBossId, string> = {
   boss_queen: 'Castle Hammerwatch Act 1 boss, the Queen',
   boss_knight: 'Castle Hammerwatch Act 2 boss, the Knight',
   boss_lich: 'Castle Hammerwatch Act 3 boss, the Lich',
@@ -147,7 +154,7 @@ const BOSS_NOTES: Record<BossId, string> = {
 }
 
 function bossLines(): string[] {
-  return BOSS_IDS.map((id) => {
+  return BOSS_IDS.filter(isStockBoss).map((id) => {
     const mobile = (MOBILE_BOSS_IDS as readonly string[]).includes(id)
     return `- ${id}: ${BOSS_NOTES[id]}${mobile ? '' : '. Cannot move: ARENA ONLY, never on a floor'}`
   })
@@ -220,7 +227,8 @@ export function buildSystemPrompt(current: DungeonParameters): string {
     idList('Floor bosses (bossFloorN)', MOBILE_BOSS_IDS),
     idList('Player presets (playerPreset)', PLAYER_PRESETS.map((p) => p.id)),
     idList('Lobby presets', LOBBY_PRESETS.map((p) => p.id)),
-    idList('Music tracks', MUSIC_TRACKS.map((t) => t.id)),
+    // stock tracks only: custom content (Hammerwatch 2) needs its source loaded
+    idList('Music tracks', MUSIC_TRACKS.filter((t) => t.source === undefined).map((t) => t.id)),
     idList('Buffs', BUFF_DEFS.map((b) => b.id)),
     idList('Trap projectiles', PROJECTILE_DEFS.map((p) => p.id)),
     idList('Wave pickups', PICKUP_DEFS.map((p) => p.id)),

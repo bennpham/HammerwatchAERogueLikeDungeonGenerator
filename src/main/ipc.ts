@@ -35,6 +35,10 @@ import { isProviderId } from '../shared/llm/providers'
 import type { ChatMessage, LlmChatRequest, LlmChatResult, LlmKeyResult, LlmModelsResult, LlmProviderId, LlmSettings } from '../shared/llm/types'
 import { cancelChat, chatCompletion, checkBaseUrl, endpointFor, listModels } from './llm/client'
 import * as llmStore from './llm/store'
+import { detectHw2 } from './custom/hw2/detect'
+import { customFiles } from './custom/hw2/files'
+import type { ContentSource } from '../generator/custom/sources'
+import type { Hw2Status } from '../shared/ipc'
 
 /** The last successful generation, kept in main so exports don't re-send MBs over IPC. */
 let lastResult: DungeonResult | null = null
@@ -52,8 +56,9 @@ const CANCELLED = 'Generation cancelled.'
  */
 function generateInWorker(params: DungeonParameters, seed?: number): Promise<DungeonResult | DungeonError> {
   running?.cancel()
+  const sources = loadedSources()
   return new Promise((resolve) => {
-    const worker = new Worker(generateWorkerPath, { workerData: { params, seed } })
+    const worker = new Worker(generateWorkerPath, { workerData: { params, seed, sources } })
     let settled = false
     const settle = (result: DungeonResult | DungeonError) => {
       if (settled) return
@@ -72,6 +77,20 @@ function generateInWorker(params: DungeonParameters, seed?: number): Promise<Dun
       }
     }
   })
+}
+
+/** The Hammerwatch 2 folder's status, or null when none is set. */
+function hw2Status(): Hw2Status | null {
+  const dir = loadSettings().hw2Path
+  return dir === '' ? null : detectHw2(dir)
+}
+
+/**
+ * The custom sources this run may use (generator/custom/sources.ts): HW2 when
+ * its folder is set and usable. Generation only validates against them.
+ */
+function loadedSources(): ContentSource[] {
+  return hw2Status()?.ok === true ? ['hw2'] : []
 }
 
 /** The description text when the setting asks for one, else undefined. */
@@ -109,10 +128,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         params: parsed.params,
         settings,
         paramsSource: 'parameters.txt override',
-        unknownKeys: parsed.unknownKeys
+        unknownKeys: parsed.unknownKeys,
+        custom: { hw2: hw2Status() }
       }
     }
-    return { params: defaultParameters(), settings, paramsSource: 'defaults', unknownKeys: [] }
+    return { params: defaultParameters(), settings, paramsSource: 'defaults', unknownKeys: [], custom: { hw2: hw2Status() } }
   })
 
   ipcMain.handle('dungeon:generate', async (_event, params: DungeonParameters, seed?: number) => {
@@ -135,14 +155,18 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     const result = requireResult()
     if (!('files' in result)) return result
     const settings = loadSettings()
-    return installScenario(
+    // the Hammerwatch 2 files the campaign uses (Load custom), copied from the user's HW2
+    const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install')
+    if (custom.error !== undefined) return { ok: false, message: custom.error }
+    const installed = await installScenario(
       settings.hammerwatchPath,
       result.campaignName,
-      result.files,
+      [...result.files, ...custom.files],
       !settings.cleanupFiles,
       result.assetOverrides,
       descriptionFor(result)
     )
+    return installed.ok && custom.note !== '' ? { ...installed, message: `${installed.message}${custom.note}` } : installed
   })
 
   /**
@@ -150,19 +174,22 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
    * folder is set (they are read from it); without it, the player settings
    * and the power-shop fix are left out and the message says so.
    */
-  const exportFiles = (result: { files: GeneratedFile[]; assetOverrides: PlayerFileOverride[] }) => {
-    const aePath = loadSettings().hammerwatchPath
+  const exportFiles = (result: { files: GeneratedFile[]; assetOverrides: PlayerFileOverride[]; customAssets: string[] }) => {
+    const settings = loadSettings()
+    const aePath = settings.hammerwatchPath
+    const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export')
+    if (custom.error !== undefined) return { error: custom.error, files: [], note: '' }
     if (!aePath) {
       const lost = result.assetOverrides.length > 0 ? ' and the player settings' : ''
       return {
-        files: result.files,
-        note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.`
+        files: [...result.files, ...custom.files],
+        note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.${custom.note}`
       }
     }
     const patched = assetOverrideFiles(aePath, result.assetOverrides)
     return {
-      files: [...result.files, ...patched.files],
-      note: patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : ''
+      files: [...result.files, ...custom.files, ...patched.files],
+      note: (patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : '') + custom.note
     }
   }
 
@@ -182,6 +209,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
     const targetDir = join(picked.filePaths[0], result.campaignName)
     const exported = exportFiles(result)
+    if (exported.error !== undefined) return { ok: false, message: exported.error }
     await writeCampaign(targetDir, exported.files)
     // beside the scenario folder, never in it, so it is never packed
     const description = descriptionFor(result)
@@ -215,6 +243,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
     const zip = new JSZip()
     const exported = exportFiles(result)
+    if (exported.error !== undefined) return { ok: false, message: exported.error }
     for (const file of exported.files) {
       zip.file(`${result.campaignName}/${file.path}`, file.content, {
         base64: file.encoding === 'base64'
@@ -261,6 +290,26 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   ipcMain.handle('settings:save', (_event, settings: AppSettings) => {
     saveSettings(settings)
   })
+
+  // Load custom (experimental): the Hammerwatch 2 folder is kept even when
+  // it isn't usable yet, so the dialog can show why
+  const setHw2 = (dir: string): Hw2Status | null => {
+    saveSettings({ ...loadSettings(), hw2Path: dir })
+    return dir === '' ? null : detectHw2(dir)
+  }
+
+  ipcMain.handle('custom:pick-hw2-path', async (): Promise<Hw2Status | null> => {
+    const window = getWindow()
+    if (!window) return null
+    const picked = await dialog.showOpenDialog(window, {
+      title: 'Select your Hammerwatch 2 install folder (the one with HW2.exe)',
+      properties: ['openDirectory']
+    })
+    if (picked.canceled || picked.filePaths.length === 0) return null
+    return setHw2(picked.filePaths[0])
+  })
+
+  ipcMain.handle('custom:set-hw2-path', (_event, dir: unknown): Hw2Status | null => setHw2(typeof dir === 'string' ? dir : ''))
 
   ipcMain.handle('params:import', async (): Promise<ImportParamsResult | null> => {
     const window = getWindow()

@@ -6,6 +6,7 @@ import {
   matchingTheme,
   mysteryStarterPool,
   BOSS_DEF_LIST,
+  WORLD_BOSS_IDS,
   MUSIC_DEFAULT,
   WORLD_MAX_AMBUSHES,
   WORLD_MAX_BUTTONS,
@@ -40,6 +41,7 @@ import {
   worldSiteCapacityOf,
   MAX_WORLDS
 } from '../../generator'
+import { offerable, offeredLabel, useContentSources } from '../customContent'
 import type { DungeonParameters, ValidationIssue, WorldAmbushType, WorldDef, WorldOptions } from '../../generator'
 import { BoolField, NumberField, Section, ToggleGroup } from './fields'
 import { MusicPicker } from './MusicPicker'
@@ -66,8 +68,8 @@ function bossLabel(id: string): string {
 const MYSTERY_SOME_PLATES = 6
 const MYSTERY_HUNT_PLATES = 16
 
-/** Bosses that can roam a world: the floors' mobile list. */
-const MOBILE_BOSS_DEFS = BOSS_DEF_LIST.filter((def) => def.mobile)
+/** Bosses a world may host: a floor's, and a boss perched on an island end (Doombringer). See WORLD_BOSS_IDS. */
+const WORLD_BOSS_DEFS = BOSS_DEF_LIST.filter((def) => (WORLD_BOSS_IDS as readonly string[]).includes(def.id))
 
 /**
  * The World tab: open islands, each its own `W` slot in the campaign. Built
@@ -76,6 +78,7 @@ const MOBILE_BOSS_DEFS = BOSS_DEF_LIST.filter((def) => def.mobile)
  * stored floor order the way BossForm's does.
  */
 export function WorldForm({ params, issues, onChange }: WorldFormProps) {
+  const content = useContentSources()
   const [worldIndex, setWorldIndex] = useState(0)
   const monsterFilter = useMonsterFilter()
   const options: WorldOptions = params.world ?? { enabled: false, worlds: [defaultWorld()] }
@@ -238,9 +241,10 @@ export function WorldForm({ params, issues, onChange }: WorldFormProps) {
             <label className={`field ${fieldIssues('biome').length > 0 ? 'field-error' : ''}`}>
               <span className="field-label">Ground, trees and cliffs</span>
               <select value={world.biome} onChange={(e) => setWorld({ biome: e.target.value })}>
-                {BIOME_DEFS.map((b) => (
+                {/* Hammerwatch 2 biomes only once Load custom has loaded HW2 */}
+                {BIOME_DEFS.filter((b) => offerable(b.id, content) || b.id === world.biome).map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.label}
+                    {offeredLabel(b.id, b.label, content)}
                   </option>
                 ))}
               </select>
@@ -340,7 +344,9 @@ export function WorldForm({ params, issues, onChange }: WorldFormProps) {
               bossPool={world.bossPool}
               bossCount={worldBossCount(world)}
               bossLineup={world.bossLineup}
-              defs={MOBILE_BOSS_DEFS.map((def) => ({ id: def.id, label: bossLabel(def.id), unique: def.unique }))}
+              defs={WORLD_BOSS_DEFS.filter(
+                (def) => (offerable(def.id, content) && def.hidden === undefined) || world.bossPool.includes(def.id) || (world.bossLineup ?? {})[def.id] !== undefined
+              ).map((def) => ({ id: def.id, label: offeredLabel(def.id, def.label ?? bossLabel(def.id), content), unique: def.unique }))}
               fieldPrefix={prefix}
               issues={issues}
               onChange={(patch) => setWorld(patch)}

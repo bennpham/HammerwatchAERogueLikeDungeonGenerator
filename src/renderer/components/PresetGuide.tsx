@@ -1,6 +1,14 @@
 import React, { useRef, useState } from 'react'
-import { CAMPAIGN_PRESETS, PLAYER_PRESETS, PLAYER_PRESET_GROUPS, PRESET_GROUPS } from '../../generator'
-import type { PlayerPresetGroupId, PresetGroupId } from '../../generator'
+import {
+  CAMPAIGN_PRESETS,
+  HW2_CAMPAIGN_PRESETS,
+  HW2_PRESET_SECTIONS,
+  PLAYER_PRESETS,
+  PLAYER_PRESET_GROUPS,
+  PRESET_GROUPS
+} from '../../generator'
+import type { CampaignPreset, PlayerPresetGroupId, PresetGroupId } from '../../generator'
+import { useContentSources } from '../customContent'
 
 /** The one group open when the dialog first shows — Classic holds the default Castle. */
 const DEFAULT_OPEN_GROUP: PresetGroupId = 'classic'
@@ -56,6 +64,25 @@ export function PresetGuide({ onLoad, onLoadPlayer, disabled }: PresetGuideProps
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<'campaign' | 'player'>('campaign')
   const close = () => dialog.current?.close()
+  // the Hammerwatch 2 group, only while HW2 is loaded ("Load custom")
+  const hw2 = useContentSources().sources.includes('hw2') ? HW2_CAMPAIGN_PRESETS : []
+
+  const rows = (presets: readonly CampaignPreset[]) => (
+    <dl>
+      {presets.map((preset) => (
+        <PresetRow
+          key={preset.id}
+          label={preset.label}
+          description={preset.description}
+          disabled={disabled}
+          onLoad={() => {
+            onLoad(preset.id)
+            close()
+          }}
+        />
+      ))}
+    </dl>
+  )
 
   return (
     <>
@@ -93,7 +120,7 @@ export function PresetGuide({ onLoad, onLoadPlayer, disabled }: PresetGuideProps
               onClick={() => setTab('campaign')}
             >
               Campaign presets
-              <span className="tab-count">{CAMPAIGN_PRESETS.length}</span>
+              <span className="tab-count">{CAMPAIGN_PRESETS.length + hw2.length}</span>
             </button>
             <button
               type="button"
@@ -121,23 +148,32 @@ export function PresetGuide({ onLoad, onLoadPlayer, disabled }: PresetGuideProps
                       {group.label}
                       <span className="preset-group-count">{presets.length}</span>
                     </summary>
-                    <dl>
-                      {presets.map((preset) => (
-                        <PresetRow
-                          key={preset.id}
-                          label={preset.label}
-                          description={preset.description}
-                          disabled={disabled}
-                          onLoad={() => {
-                            onLoad(preset.id)
-                            close()
-                          }}
-                        />
-                      ))}
-                    </dl>
+                    {rows(presets)}
                   </details>
                 )
               })}
+              {hw2.length > 0 && (
+                // one group for the source, its subsections nested inside, all collapsed
+                <details className="preset-group">
+                  <summary>
+                    Hammerwatch 2
+                    <span className="preset-group-count">{hw2.length}</span>
+                  </summary>
+                  {HW2_PRESET_SECTIONS.map((section) => {
+                    const presets = hw2.filter((preset) => preset.section === section.id)
+                    if (presets.length === 0) return null
+                    return (
+                      <details key={section.id} className="preset-group preset-subgroup">
+                        <summary>
+                          {section.label}
+                          <span className="preset-group-count">{presets.length}</span>
+                        </summary>
+                        {rows(presets)}
+                      </details>
+                    )
+                  })}
+                </details>
+              )}
             </>
           ) : (
             <>
@@ -145,8 +181,9 @@ export function PresetGuide({ onLoad, onLoadPlayer, disabled }: PresetGuideProps
                 Loading a player preset replaces only the Player tab, so load a campaign preset first.
               </p>
               <p className="preset-guide-note">
-                No campaign preset is tuned for these. Hammerwatch 2&apos;s Endgame (level 50) bodies have several times
-                stock health, and outlast every timer and boss in the campaign presets.
+                The stock campaign presets aren&apos;t tuned for the Hammerwatch 2 ones: its Endgame (level 50) bodies
+                have several times stock health, and outlast every timer and boss there. With Hammerwatch 2 loaded, the
+                campaign tab&apos;s Hammerwatch 2 group is tuned for them and loads them itself.
               </p>
               {PLAYER_PRESETS.length === 0 ? (
                 <p className="preset-guide-empty">No player presets yet.</p>

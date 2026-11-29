@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { GroupedOptions, offerable, offeredLabel, useContentSources } from '../customContent'
 import {
   ARENA_PATTERN_LABELS,
   campaignCounts,
@@ -61,13 +62,6 @@ interface BossFormProps {
   onChange: (params: DungeonParameters) => void
 }
 
-/** Themes bucketed by their registry group, in registry order — same reduce ParameterForm uses for the per-level pickers. */
-const THEME_GROUPS = THEME_DEFS.reduce<[string, (typeof THEME_DEFS)[number][]][]>((groups, def) => {
-  const existing = groups.find(([name]) => name === def.group)
-  if (existing) existing[1].push(def)
-  else groups.push([def.group, [def]])
-  return groups
-}, [])
 
 export function BossForm({ params, issues, onChange }: BossFormProps) {
   // Which fight the sub-tabs below are editing. Clamped rather than reset
@@ -374,15 +368,8 @@ function SharedArenaFields({ arena, fieldPrefix, issues, setArena }: SharedArena
         <label className="field">
           <span className="field-label">Arena theme</span>
           <select value={arena.theme} onChange={(e) => setArena({ theme: e.target.value })}>
-            {THEME_GROUPS.map(([group, defs]) => (
-              <optgroup key={group} label={group}>
-                {defs.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+            {/* Hammerwatch 2 themes only once Load custom has loaded HW2 */}
+            <GroupedOptions defs={THEME_DEFS} value={arena.theme} />
           </select>
         </label>
         {issues
@@ -511,6 +498,16 @@ function BossOnlyArenaFields({ arena, fieldPrefix, issues, setArena, setWave }: 
   )
 
   const bossCount = arenaBossCount(arena)
+  const content = useContentSources()
+  // Hammerwatch 2's bosses only while it's loaded; one this arena already holds
+  // (an imported parameters.txt) stays listed, marked, beside its validation error
+  const held = new Set<string>([...arena.bossPool, ...Object.keys(arena.bossLineup ?? {})])
+  // and a boss that can't be fought yet (BossDef.hidden) only when it's already held
+  const bossDefs = BOSS_DEF_LIST.filter((def) => (offerable(def.id, content) && def.hidden === undefined) || held.has(def.id)).map((def) => ({
+    id: def.id,
+    label: offeredLabel(def.id, def.label ?? bossLabel(def.id), content),
+    unique: def.unique
+  }))
   // With 2+ bosses the engine's Boss 75/50/25% events can't tell them apart,
   // so the generator skips those three tiers, invulnerability and checkpoints
   // entirely (see isMultiBoss's doc comment) — hidden below, never disabled,
@@ -558,7 +555,7 @@ function BossOnlyArenaFields({ arena, fieldPrefix, issues, setArena, setWave }: 
 
   return (
     <>
-      <Section title="Boss" badge={`${arena.bossPool.length}/${BOSS_DEF_LIST.length}`}>
+      <Section title="Boss" badge={`${arena.bossPool.length}/${bossDefs.length}`}>
         {multiBoss && (
           <p className="hint">
             Multiple bosses: 75/50/25% tiers, invulnerability and checkpoints are hidden — they
@@ -570,7 +567,7 @@ function BossOnlyArenaFields({ arena, fieldPrefix, issues, setArena, setWave }: 
           bossPool={arena.bossPool}
           bossCount={bossCount}
           bossLineup={arena.bossLineup}
-          defs={BOSS_DEF_LIST.map((def) => ({ id: def.id, label: bossLabel(def.id), unique: def.unique }))}
+          defs={bossDefs}
           fieldPrefix={fieldPrefix}
           issues={issues}
           onChange={(patch) => setArena(patch)}

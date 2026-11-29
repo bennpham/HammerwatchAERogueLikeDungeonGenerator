@@ -1386,3 +1386,350 @@ The plan is `docs/plans/world-mode.md`; the in-game questions are `docs/discover
 - `[UNVERIFIED]` `unpacked_assets_66` is not something AE makes. It's an extract on the
   dev machine (dated 2026-09-23, with no tool's log beside it). Nothing at install time
   needs it now; the asset scanners in `scripts/` still read it.
+
+## 2026-11-25 — Hammerwatch 2 assets (experimental branch)
+
+The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
+`docs/discovery/hammerwatch-2-spikes.md`.
+
+- `[VERIFIED]` HW2 is the same engine family. It has the same `.unit` preprocessor and XML,
+  `.tileset`, `.env`, `.pfb` and SVAL `.lvl` text, and the same `res/assets.bin` layout with
+  magic `HW2R`.
+- `[VERIFIED]` HW2 and AE share thousands of asset paths with different content (doodads 624,
+  tilesets 181, scripts 338). So HW2 files a scenario ships must sit under their own prefix
+  (`hw2/`), or they replace AE's own files for that scenario.
+- `[VERIFIED]` HW2 wall sets use the new-style pieces (`h_32`, `cap_h_*`, `crn_*`, `x_*`,
+  `__color_N`), which `aeWalls.ts` already places.
+- `[VERIFIED]` About 190 HW2 enemy units use only script classes AE defines. All 9 HW2 bosses
+  need at least one of 14 classes AE lacks (DashStrike, CompositeActorUtilitySkill, ...).
+- `[VERIFIED]` AE plays scenario audio from XML soundbanks. mistdeep's `music/music.sbnk` lists
+  `.ogg` sources. Its level mutes the stock music with a `PlayMusic` that has no `Music` value,
+  then runs `PlaySound` {`Sound`: `music/music.sbnk:swamp`, `Looping`: t}. Its units name sounds as
+  `sounds/sounds.sbnk:<name>`.
+- `[VERIFIED]` HW2's `music.bank` is one FSB5 block of 54 named Vorbis samples, all at 2ch/48k,
+  with one setup header (CRC `a4f666fc`). `sfx.bank` has 5,900 samples and the setup headers
+  `c55efa16` and `a4f666fc`.
+- `[VERIFIED]` A community `.h1c` (`starcraft_campaign`) ships `scripts/GUI/Shop/PowerShopMenuContent.as`,
+  overriding a stock script.
+- `[UNVERIFIED]` Four questions remain:
+  - whether a top-level `hw2/` folder loads (S1);
+  - whether new script classes load from a scenario (S2);
+  - whether `.sbnk`/`.ogg` work inside a `.h1c` (S3);
+  - whether HW2's compiled textures pass straight through (S4).
+
+## 2026-11-26 — Hammerwatch 2 content, emitted (experimental branch)
+
+- `[EMITTED]` HW2 files ship under `hw2/` (`hw2/doodads/walls/crypt/h_32.unit`). Their absolute
+  references are rewritten to the prefix; relative ones (`./base.png`) stay as written.
+  `system/` stays AE's. Units lose `team`, `loot` and `gore`, and any `event:/` sound that
+  AE's assets don't name (src/main/custom/copyPlan.ts).
+- `[EMITTED]` An HW2 music track: the level's `PlayMusic` is set to 0, plus a LevelLoaded →
+  `PlaySound` {`Sound`: `hw2/music/music.sbnk:<name>`, `Looping`: t}. `hw2/music/music.sbnk`
+  is the generator's own file, mistdeep's format, with `./<sample>.ogg` sources. The `.ogg` files
+  are rebuilt from HW2's `music.bank` at install (src/main/custom/vorbis); ffmpeg decodes them
+  cleanly and at their full length.
+- `[EMITTED]` A texture read from HW2's `res/assets.bin` is packed as is, under flag 3.
+- `[UNVERIFIED]` Everything above in game: spikes S1–S4, with ready-made scenarios
+  `dungeon_11260001`…`004` (docs/discovery/hammerwatch-2-spikes.md), and checklist #136–#144.
+
+## 2026-11-26 — Hammerwatch 2 spikes, first play
+
+- `[VERIFIED]` `dungeon_11260001` loads, and an HW2 track plays from `hw2/music/music.sbnk` and
+  `.ogg` files packed raw inside the `.h1c` (S3, in part).
+- `[VERIFIED]` A unit whose material is missing, or which names an effect that isn't there,
+  stops loading with an ERROR box ("Couldn't find material system/default.mats:particle-storm",
+  "Couldn't find effect effects/particles/smoke/smoke_4.effect"); OK carries on. AE loads every
+  scene of a unit, so one dead reference in an unused scene still shows.
+- `[VERIFIED]` Effect paths take arguments after a `?`: `smoke_4.effect?scale=0.3` (AE's own
+  `particles_fire.unit` uses `?scale=`, `?size=`, `?radius=`, `?r=`, `?cr=`). The copier missed
+  these, so they were neither shipped nor rewritten; it reads them now.
+- `[VERIFIED]` HW2's `system/default.mats` has 11 materials AE's lacks (`particle`,
+  `particle-storm`, `footstep_particle`, `floor-footstep`, `fog_sewer`, …).
+- `[EMITTED]` A reference to one of them points at `hw2/system/default.mats`, which holds only
+  the HW2 materials the scenario uses; every other material stays on AE's file. That a `.mats`
+  outside `system/` loads is known (AE has `doodads/generic/generic.mats` and others).
+- `[VERIFIED]` HW2's brute trolls showed only their shadow and elite ring in AE: their sprites
+  are `.tif` files whose raw (extract) copy packs 10 channels a pixel (TinyTIFFWriter; colour plus
+  HW2's lighting layers), which AE doesn't draw. HW2's `assets.bin` holds the same `.tif` compiled
+  to plain RGBA (`512×64` → 131,084 bytes). 190 of HW2's 273 `.tif` files sit beside a `.png` of
+  the same sheet.
+- `[EMITTED]` The copy points a `.tif` sprite at the `.png` beside it, and ships a `.tif` with no
+  `.png` from the pack's compiled copy, never the extract's.
+- `[VERIFIED]` After that fix, the brute trolls and ticks on `dungeon_11260001` floor 1 draw
+  correctly (2026-11-26). The other floors' HW2 monsters are still to check.
+
+## 2026-11-26 — Hammerwatch 2 spikes, second play
+
+- `[VERIFIED]` **S2: a scenario's scripts are compiled together with AE's.** `dungeon_11260004`
+  ships HW2's `scripts/Behaviors/Actors/Enemies/Skills/DashStrike.as`, a class AE lacks. The log
+  shows ScriptLoader compiling 790 files and naming `DashStrike.as` in its errors
+  (`ln 510`, `ln 563`: "No matching symbol 'easeSineOut'"). One compile error stops every
+  script: "Please correct the errors in the script and try again", then "Couldn't find behavior
+  'Door' / 'Pickup' / 'Breakable' / 'CompositeActorBehavior'". The party can't move or open
+  anything. So scenarios can add classes, but every shipped script has to compile against AE's.
+- `[VERIFIED]` `easeSineOut` (and `easeSine`, `easeSineIn`) live in HW2's
+  `scripts/Utils/Functions.as`; AE's has `easeQuad*` and `easeCubic*` but no sine easings.
+- `[EMITTED]` The S2 scenario now also ships `scripts/Hw2Compat.as` with HW2's `easeSineOut`,
+  cut from the HW2 install at install time.
+- `[VERIFIED]` "SValue param error: hw2/actors/.../troll_brute_elite.unit (file: 'speed' needs to
+  be float)", from `MeleeMovement.as` line 34, for the brute trolls, rotten footmen and sentries
+  and horde crawlers. HW2's movement reads `speed` as a vec2 range (`GetParamVec2`, then a random
+  point in it); AE's reads one float, so those monsters stood still.
+- `[EMITTED]` The copy turns `<vec2 name="speed">a b</vec2>` into `<float name="speed">` at the
+  middle of the range, and `%replace …SPEED… "a b"` into the middle value.
+- `[VERIFIED]` A binary `.fbx` names its texture bare (`blight_ice_crystal.png`, plus HW2's own
+  `D:\Projects\HW2\…` path), and AE looks for it beside the model: "FBXLoader: Couldn't find
+  texture blight_ice_crystal.png". The copy now ships the textures a model names beside it.
+- `[VERIFIED]` HW2's compiled `.tif` (in its `assets.bin`) has format byte 5 at offset 8; AE's
+  compiled `.tif` and `.png` have 2. AE refuses format 5: "wolf_grey.tif (class TIFFLoader):
+  Failed to load texture". The grey wolf has no `.png` beside its sheet.
+- `[VERIFIED]` HW2's raw `.tif` sheets are RGBA plus one mask channel per `colorize` slot of the
+  unit (the troll: 6 slots, 10 channels; the wolf: 5 and 9). AE's own sheets carry 2 extra
+  channels (`eye_idle.tif`: 6). HW2's baked `.png` sets a masked pixel along its slot's three
+  colours by grey level, blended in linear light (`troll_brute.png` matches within a few levels;
+  the mid colour lands near grey 185).
+- `[EMITTED]` A `.tif` with no `.png` beside it is baked to one from the unpacked sheet and the
+  colorize of the unit using it (src/main/custom/layeredTif.ts). Without an unpacked sheet the
+  `.tif` ships compiled, with a note that AE can't draw it.
+- `[VERIFIED]` `dungeon_11260003` (every HW2 texture compiled from `assets.bin`) loads; its
+  `.tif` sheets were already swapped for `.png`, so compiled `.png` files draw (S4, in part).
+- `[VERIFIED]` `dungeon_11260001` floor 2 shows the blight ice crystal error once and then plays
+  through.
+- `[VERIFIED]` HW2's `PACKAGER.exe` writes `unpacked_assets_<build>` ("Extract base resources"); its
+  `.tif` sheets are rebuilt from the packed form, which holds all of it. A packed `.tif` in HW2's
+  `assets.bin`: header `width, height, slots` (u32 LE; the "format byte" read earlier is the slot
+  count: troll 6, wolf 5, the eye of confusion 2), then 4 bytes a pixel. The last byte's top bit
+  marks a tinted pixel and its low 7 bits are alpha / 2 (127 opaque); a tinted pixel is
+  `(tone, slot, 0, ·)` with the tone in linear light, a plain one its RGB in linear light. Read
+  against the unpacked troll and wolf sheets, including the beetles', boars' and spiders' partly
+  transparent pixels.
+- `[EMITTED]` The copy reads tinted sheets from the pack itself, never the extract, so a scenario
+  is the same whether or not its maker unpacked HW2; the packed and unpacked troll and wolf bake
+  within 2 levels of each other (tests/copyPlan.test.ts).
+- `[VERIFIED]` A packed `.png` (in either game's `assets.bin`) is the engine's own compressed
+  form: header `width, height, 0xffffffff, 4`, then data that isn't zlib. AE reads HW2's as its
+  own, so an install packs them as they are; only a folder or zip export needs plain PNGs.
+- `[VERIFIED]` In game (2026-11-26): `dungeon_11260004` loads with HW2's `DashStrike.as` and
+  `scripts/Hw2Compat.as` (`easeSineOut`); the grey wolves, their sheet baked from `assets.bin`,
+  draw correctly and dash. **A scenario can add script classes AE lacks** (S2), provided every
+  shipped script compiles against AE's.
+- `[VERIFIED]` In game: HW2 monsters move and chase with their speed ranges collapsed
+  (`dungeon_11260001`, `002`), and `dungeon_11260003`'s compiled HW2 textures look the same as
+  plain PNGs (S4).
+- `[VERIFIED]` In game (S3): an HW2 track from `hw2/music/music.sbnk` and `.ogg` files packed raw in
+  the `.h1c` plays and loops, AE's music returns on the next default-music floor, and leaving the
+  level stops the loop. The mistdeep pattern (muted `PlayMusic` + looping `PlaySound`) works packed.
+
+## 2026-11-26 — Carrying HW2 scripts
+
+- `[EMITTED]` The copy carries the script classes a copied unit needs and AE lacks
+  (src/main/custom/scriptPlan.ts, angelscript.ts):
+  - a class ships as its whole HW2 file when AE has no file at that path and declares none of
+    its names;
+  - otherwise only the declaration is cut out, with its namespaces, into `scripts/Hw2Compat.as`;
+  - names follow transitively, never through a file AE has: a global by bare name, a
+    namespaced one as `Namespace::name` or from inside its namespace;
+  - AE's names come from the user's own AE scripts, read at install.
+  The nine bosses need 8 files and 3 cut declarations (`CompositeActorDamagedPeriodTriggeredSkill`,
+  `IOwnedUnitLoad`, `easeSineOut`).
+- `[VERIFIED]` HW2's scripts use the engine preprocessor too (`%defblock` … `%endblock` in
+  `WorldScript/Scripts/TimedScriptLink.as`), so a script scan has to skip those lines.
+- `[UNVERIFIED]` That all of these compile together in AE: spike S5, `dungeon_11260005`.
+- `[VERIFIED]` S5, first try: the only compile error was HW2's `ResistBuffSkill.as` marking
+  `OnBuffApplied` and `OnStackApplied` `override` ("marked as override but does not replace any
+  base class or interface method"): AE's skills have no such hooks. It stopped every script, and
+  the party froze.
+- `[EMITTED]` Carried scripts drop every `override` keyword. It's only a compile-time check, so a
+  method that does override still does; AE never calls the two hooks it lacks, so HW2's resist
+  buffs probably don't fire.
+- `[VERIFIED]` HW2's `gui/fonts/arial11.fnt` draws from `./arialuni.ttf` (23 MB); the copy didn't
+  know `.ttf` ("FontLoader: Couldn't find font hw2/gui/fonts/arialuni.ttf"). AE has its own
+  `gui/fonts/arial11.fnt` and `hw8.fnt`.
+- `[EMITTED]` A `gui/fonts/` file AE has stays AE's; one it lacks ships with its `.ttf`.
+- `[VERIFIED]` S5, second try (`override` dropped): the next compile errors, all in two
+  Blight-only files. Each is where HW2's scripts and AE's differ:
+  - `EnemyOwnedActor.as` line 20 calls `IOwnedUnitSave(this, sval, 0)`; AE's takes
+    `(owned, builder, owner, weaponInfo)`;
+  - line 147, `EnemyOwnedStateActor`, calls `super(unit)`; AE's `StateActorBehavior` has only
+    `(unit, params)`;
+  - `SteeringMovement.as` line 48 reads `m_resetSceneTimeOnActivate`, which AE's
+    `ActorMovement` lacks.
+  The party froze on the character screen.
+- `[EMITTED]` Data-driven script patches (src/main/custom/hw2/scriptPatches.ts): find a short
+  text in one carried file, optionally after an anchor, and replace it. A patch that no longer
+  matches a carried file is an error, since the file would then fail to compile.
+- `[VERIFIED]` **S5 confirmed:** `dungeon_11260005` loads with every HW2 boss's scripts (8 files,
+  `Hw2Compat.as`, `override` dropped, 3 patches), and Commodore Sinkage fights on floor 1. With
+  no `CreateBossBar` on a dungeon floor, he has no health bar (HW2's `bossbar` block is ignored).
+- `[VERIFIED]` HW2's pack holds every `.pfb` (1,033) as binary SVAL (flag 3); every other text
+  type is plain. Shipped as if it were text, Sinkage's `sinkage_loot.pfb` read as garbage in AE
+  ("PrefabLoader: XML error! expected <"), when he hit the party. `binarySvalToText` reads 814
+  of them; the 219 it can't are `prefabs/__levels/…` pieces with a value type 0x66 it doesn't
+  know yet.
+- `[EMITTED]` A compiled text asset is decoded to text before its paths are followed and
+  rewritten (falling back to the extract's copy, else left out with a note).
+- `[VERIFIED]` HW2's `boss_dace_arden.inc` line 100 has
+  `%include "actors/bosses/dace_arden/_boss_dace_arden_states.inc`, with no closing quote. HW2
+  reads it; the copy now does too. That's Dace Arden's state machine.
+- `[VERIFIED]` Sinkage killed on a dungeon floor (`dungeon_11260005`); the party went on to the next
+  floor. Two leftovers:
+  - His death trigger runs HW2's `SpawnLoot` on HW2's loot table `boss_sinkage`. AE has no such
+    table: "Script exception: Null pointer access" in AE's `SpawnLoot.as` line 39, and "Unable to
+    spawn loot table: boss_sinkage" from `sinkage_loot.pfb`. Nothing drops; the game goes on.
+  - No health or damage numbers above him: HW2 boss units set `hide-health` (AE's bosses do too:
+    Anubis, the dragon). AE's bosses show health in a `CreateBossBar`, which a floor doesn't make.
+- `[EMITTED]` `hw2_sinkage` is an Arena-tab boss (`BOSS_IDS`, custom/hw2/bosses.ts): not mobile, so
+  never on a floor; offered while HW2 is loaded; our `CreateBossBar` named "Commodore Sinkage". AE's
+  `HUDBossBar.SetBossName` runs the name through `Resources::GetString`, which should leave a plain
+  name as written [UNVERIFIED].
+- `[EMITTED]` The copy removes every `SpawnLoot` action from carried units whole. Stripping only
+  its `loot` line (as for `team`/`gore`) is what made AE's `SpawnLoot` dereference a missing table.
+  A loot `.pfb`'s `SpawnLoot` WorldScript stays; it only logs "Unable to spawn loot table".
+- `[VERIFIED]` S6 (`dungeon_11260006`): an HW2 boss in the generated arena works. Our `CreateBossBar`
+  with the plain name "Commodore Sinkage" shows it as written (`Resources::GetString` leaves a
+  string that isn't a key alone) and tracks his health. He fights without getting stuck with no HW2
+  arena answering his events, and dies with no error box. AE's own end bosses carry no loot actions
+  either (no `SpawnLoot` in their units): an arena's loot is its waves' pickups.
+- `[EMITTED]` All nine HW2 bosses are Arena-tab bosses (custom/hw2/bosses.ts). Every copy is clean
+  (no broken reference, no `SpawnLoot` left, XML still balanced where loot was removed).
+- `[VERIFIED]` (reading the units) Which HW2 bosses their own arena gates, through immortal
+  states and flags only the arena sets:
+  - Blight's `state_start` is immortal (meditating) until an arena event;
+  - Doombringer's `state_intro` is immortal until `doombringer_introduced`, which only
+    `_boss_doombringer_repeat.lvl` sets, and his landing is the arena's too;
+  - Barrington's `state_vanish`/`state_waiting` are immortal on his own `vanish` flag, which his
+    arena's levers end;
+  - Archibald (`boss_brother`) is immortal in `state_start` and `state_waypoints`, yielding while his
+    arena's formations fight.
+  Shock Widow, Malgar (only his glyphs), Dace Arden and Judge Supreme have none.
+  [UNVERIFIED] in game: S7, `dungeon_11260007`.
+- `[VERIFIED]` S7 first play: Shock Widow and Malgar fight and die in a generated arena. Malgar's
+  `state_start` is invisible and untargetable until "target dist gt 160" with "hp gt 0.999", so he
+  waits until the party steps back.
+- `[VERIFIED]` Tag conditions differ: HW2's Conditional.as reads `tag has|hasnt <tags>`, AE's
+  `tag <tags>` (always "has"). Shock Widow's `spew_web.unit` logged "SValue::GetString can only be
+  used on strings, not array". 22 `tag has` in HW2's actors, 1 `tag hasnt` (the horde necromancer).
+- `[EMITTED]` The copy rewrites `tag has` to AE's `tag`, and notes a `tag hasnt`.
+- `[VERIFIED]` S7 in game: in a generated arena, Commodore Sinkage, Shock Widow, Malgar, Dace Arden,
+  Judge Supreme and Barrington fight and can be killed (Barrington without his levers). Blight,
+  Doombringer and Archibald are invincible and idle, held in the immortal opening states their
+  HW2 arenas end (Blight `state_start`, Doombringer `state_intro`, Archibald `state_start`).
+- `[VERIFIED]` (reading the files) How an HW2 arena starts its boss. Blight's
+  `_boss_blight_repeat.lvl` raises `GlobalEventRanged` "event_intro" with `AlertUnits`, and his
+  unit's `events` list answers it with `SetActorSkillParams` (`skill_sphere_stop_intro`, a
+  charge). Doombringer's sets the flag `doombringer_introduced` (`SetFlag`, State 2) after his
+  roar. AE has the same machinery: `WorldScript::GlobalEventRanged` (`EventName`, `Radius`,
+  `AlertUnits`), `WorldScript::SetFlag` (`Flag`, `State`; `FlagState` matches HW2's: 0 Off,
+  1 Level, 2 Run…), and `CompositeActorProperties` reads an `events` array.
+- `[EMITTED]` `BossDef.startSignals`: a generated arena sends them on arrival, from the boss's
+  spot (`GlobalEventRanged`, radius 64, `AlertUnits`; or `SetFlag` State 1). `BossDef.hidden`:
+  pickers leave the boss out, and a campaign naming it is warned. Blight, Doombringer and
+  Archibald are hidden.
+- `[VERIFIED]` S8, first play: Doombringer with `doombringer_introduced` can be hurt but stands
+  still. All his attacks are conditioned on `flag is west_side`/`east_side` (his perch, set by his
+  arena) and `must-be-inside-arc` (45°, `vision-arc-dir` 0° for west, 180° for east). Blight with
+  `event_intro` attacks but can't be hurt; the cause isn't visible (AE's release build doesn't log
+  `DebugLog` actions).
+- `[EMITTED]` Doombringer also gets `west_side`; every start signal is sent on load and 3 s later.
+- `[VERIFIED]` With `override` dropped from every carried method, AE logs "Missing override
+  keyword on method: …" for each that does override a base method (`ChannelingSpewSkill::IsCasting`
+  and others). It compiles; it's log noise. Keeping `override` wherever AE names the method was
+  tried and dropped: a name AE uses in another class than the base would be a compile error.
+- `[VERIFIED]` S8 second play: Doombringer with `doombringer_introduced` and `west_side` can be hurt
+  and attacks. Blight, with `event_intro` on load and again at 3 s, still can't be hurt.
+- `[EMITTED]` Placement `sideWall` (Doombringer): the arena draws W or E (`bossRand`, only when such a
+  boss is picked), stands him flush inside that wall (`sideWallBossX`), forbids that wall to the
+  exit alcove, pushes the W/E spawn anchor clear, and sends that side's `sideSignals` (`west_side`
+  or `east_side`). He fights alone and is unique; `WORLD_BOSS_IDS` lets him onto World islands,
+  where he takes the westmost or eastmost free, reachable land his footprint fits, with the
+  matching flag (world/objectives.ts `islandEndSpot`).
+- `[VERIFIED]` (reading the files) What Blight's HW2 arena (`_boss_blight_repeat.lvl`) does: it spawns
+  him (`SpawnUnit` "blight", on a `GameEventTrigger`); sends `event_intro` (radius 360) when the party
+  enters a circle around him; on his `blight_event_sphere` it spawns 3 of 8 hellcubes, enables his
+  tentacles and a healing crystal, and sets `event_sphere`; on `blight_event_sphere_stop` it clears
+  that; his `blight_teleport` events move him to waypoints; at 80/60/40/20% health it runs meteor
+  drops, a ceiling collapse and a Doombringer assist. AE handles everything his unit relies on the same
+  way HW2 does (events, `stop-actions`, state charges, the state loop), so what holds him is an
+  immortal state his arena would have ended.
+- `[EMITTED]` File patches (`FilePatch`, src/main/custom/hw2/filePatches.ts): find/replace in a
+  carried text file by its source path; one that no longer matches is an error. Blight's two immortal
+  states (`_boss_blight_states.inc`) are made mortal: simple mode. He's offered again.
+- `[VERIFIED]` (reading `_boss_blight_repeat.lvl`'s scripts) Blight's HW2 arena, in full. On load it spawns
+  him with his meditation sphere and up to 12 healing crystals (`crystal_heal_shooter.unit`, each lit by a
+  power-surge tower); HW2 spawns fewer for each crystal the story had you break (`crystals_destroyed`).
+  While he meditates, `event_sphere_heal` goes every 4 s. The party entering a 360 px circle sends
+  `event_intro` and starts the boss music. At 80/60/40/20% health it sets `event_sphere_start`: he
+  teleports to the middle (`blight_teleport_mid` → waypoint `blight_tele_mid`) and raises
+  `blight_event_sphere`, on which the arena spawns hellcubes at a random 3 of 8 spots (one more each
+  time: 3, 4, 5, 6), enables his tentacles (`tentacle_spawn` every 10 s, capped at 5) and the crystals'
+  healing (0.5% of his health, every 8 s), and sets `event_sphere`, which holds him immortal. It ends
+  when every hellcube is broken or after 8 heals: 2 s later `event_sphere` is cleared. His
+  `blight_teleport` (every 8–10 s, and when hit hard) moves him to one of 6 `blight_wp` waypoints. At 30%:
+  Doombringer roars, two volleys of 5 fire bombs crack the ceiling (`ceiling_break`, 14 s apart), and
+  17 s later the ceiling collapses (screen shake, a darkening mask) and `boss_doombringer_blight.unit`
+  fades in to fight beside him. Blight's unit is `PassiveMovement`: without those teleports he never
+  moves.
+- `[EMITTED]` `BossDef.waitsForParty` (Blight): a stationary boss small enough for a floor's room or a World
+  site; `FLOOR_BOSS_IDS` = the chasing bosses plus these. A floor boss's start signals go on load and at
+  3 s from where it stands, as in an arena; AE's bosses have none, so their floors are unchanged.
+- `[VERIFIED]` (in game, 2026-11-27, and his files) Doombringer takes off on his own (`skill_take_flight_*`: the party
+  700 px away, or every 45-60 s) into `state_flying_transition`: immortal, untargetable, a `PatrolMovement` along his HW2
+  arena's `flying_transition_wp` nodes. Only arriving ends it (`flying_transition` → the arena sets his side and lands
+  him). A generated arena has no such nodes, so he hung invincible for good. `[EMITTED]` The copy drops his six
+  take-off skill blocks (`hw2/filePatches.ts`): he stays perched. The user's rule: HW2 bosses stay simple, as AE's
+  do; nothing of their own arenas is ported.
+- `[VERIFIED]` (in game, 2026-11-27) Blight in simple mode is killable on a floor and a World island and counts
+  toward the way out. Doombringer on an island hits the party from across it: his beam, rain and sinus breath have
+  range 2000 px and `must-see` false, as in HW2. The user wants that kept: no nerfs to HW2 bosses.
+- `[VERIFIED]` (reading HW2's banks, 2026-11-27) FMOD Studio banks (RIFF "FEV ", version 0x8e) map an event to its
+  samples as CUE4Parse's FMod reader lays them out: the strings bank's `STDT` radix tree gives each event GUID its
+  path (3,956 in HW2); in `sfx.bank`, `EVTB` → timeline GUID; each instrument (`LIST WAIT/MUIT/SPIT/EVIT`) names
+  what it sits on in its `INST`; `WAIB` → waveform GUID; `MUIB`/`SPIB` + `PLST` → child instruments; `EVIB` →
+  a nested event; `WAV` → (sound bank, FSB5 subsound). 547 of the 583 events HW2's actors name resolve; 14 aren't
+  in the strings bank, 22 play nothing in `sfx.bank`. Trap: the all-zero GUID means "none", and HW2's ~7,000
+  playlist entries all sit on it, so a waveform-less wave instrument that names it must not be followed (it
+  reached all 4,700 samples).
+- `[EMITTED]` HW2 sound effects: the copy turns each HW2 event AE lacks into an entry of `hw2/sounds/sounds.sbnk`
+  (`category="sfx" is3d="true"`, looping when FMOD loops it, a `<source>` per sample) and ships its samples as
+  `.ogg`; one it can't resolve is blanked as before. All 79 HW2 monsters together: 216 entries, 645 files, 14 MB.
+  `[UNVERIFIED]` that AE picks among several `<source>`s.
+- `[EMITTED]` 64 more HW2 monsters (79 in all), in four picker groups (Hammerwatch 2: Beasts, Humans, Undead,
+  Other). Every one copies with no script class missing (the boss work's script carrying covers them all).
+- `[VERIFIED]` (in game, 2026-11-27, `dungeon_11260013`) HW2's wider roster works on floors (beasts, humans, undead),
+  and its sound effects play from a scenario's `hw2/sounds/sounds.sbnk` of `.ogg` files packed in the `.h1c`.
+- `[VERIFIED]` (in game, 2026-11-28) AE quit with no log line as `dungeon_11260014`'s Doombringer arena started
+  (just after its autosave). Windows logged `0xc0000409` (fail-fast) in `ucrtbase.dll`. That arena differed from the
+  one that worked only in layout, no cover, 184 pickups, and the HW2 sound effects added since; its pickups sat far
+  from him. Doombringer's sounds listed up to 52 `<source>`s each, where the roster's largest (20) played fine.
+  `[UNVERIFIED]` that the source count was the cause. `[EMITTED]` A carried sound now lists only its event's first
+  FMOD layer (the layers play together in HW2; AE plays one sample a sound), at most 16 sources
+  (`MAX_SOUND_SOURCES`, copyPlan.ts).
+- `[VERIFIED]` (in game, 2026-11-28) With one FMOD layer per sound, at most 16 sources, `dungeon_11260014` loads and
+  Doombringer, perched on his wall, fights and dies. So a sound listing ~50 `<source>`s was what made AE quit
+  (0xc0000409): keep `MAX_SOUND_SOURCES` at 16 or below. All eight offered HW2 bosses are now confirmed killable.
+- `[EMITTED]` (2026-11-28) HW2 bosses that move on their own (`BossDef.chases`: Sinkage, Shock Widow, Malgar, Dace
+  Arden, Judge Supreme, Barrington) join `FLOOR_BOSS_IDS`: offered as dungeon floor bosses with HW2 loaded, never in a
+  default pool. Not on World islands (asked for floors). Doombringer and Archibald stay `arenaOnly`. Barrington's
+  movement is HW2 arena patrols (`PatrolMovement` along its waypoints), so on a floor he mostly waits.
+- `[VERIFIED]` (in game, 2026-11-28, `dungeon_11260015`) Sinkage, Shock Widow, Dace Arden and Barrington hold dungeon
+  floors: bar, fight, death, the sealed way out opens.
+- `[EMITTED]` (2026-11-28) The same six HW2 bosses (`chases`) may hold World island sites too: `WORLD_BOSS_IDS` is
+  `FLOOR_BOSS_IDS` plus Doombringer's perch again. Archibald is offered nowhere.
+- `[VERIFIED]` (in game, 2026-11-28, `dungeon_11260016`) Sinkage, Shock Widow, Dace Arden and Barrington hold World
+  island sites: bars, fights, deaths, each kill counting toward the portal.
+- `[EMITTED]` (2026-11-28) The four HW2 player presets also own each class's skills 2 and 3 (`classes.sval` order,
+  0-based: the two bought actives) and sell growing upgrades to tier 99 (`players/hw2Shop.ts`): health, mana, armor,
+  regen, damage and healing, the combo timer and its regen buffs. Chances, projectile and spawn counts, speeds,
+  reach and durations stay at the stock top. A new key, `player.<chain>.hold.<field>=1`, keeps one number of a
+  chain's added tiers at its last stock value (the ladder's step for it is 0), so the bow's damage climbs while its
+  arrow speed and lifetime don't. The Endgame preset patches 60 player files, ~2 MB.
+- `[VERIFIED]` (in game, 2026-11-28, `dungeon_11260017`) On the HW2 level-1 preset each class starts with its
+  skills 2 and 3, and the lobby shop sells health, mana, armor and damage past tier 5 while chances, projectile
+  counts and move speed stop at stock.
+- `[EMITTED]` (2026-11-28) Hammerwatch 2 campaign presets (`custom/hw2/presets/`, plan
+  `docs/plans/hammerwatch-2-presets.md`): 19 presets in the dialog's Hammerwatch 2 group, offered only with HW2
+  loaded and kept out of the stock `CAMPAIGN_PRESETS`. Each loads its tier's HW2 player preset (level 1, 10, 25,
+  50) and mixes AE monsters in. HW2 monsters are banded by HW2's health (B1 ≤130 to B4 1400–3000). Gold follows
+  the 99-tier shop: one class's health, mana, armor and main attack cost ~75 000 to tier 6, ~200 000 to tier 10,
+  ~800 000 to tier 20. Stock Campaign Mode's `acts()` takes any number of floors an act now, with the stock three
+  byte-identical. Spikes `dungeon_11260018`–`023` (`hw2-spikes.ts --presets`).

@@ -4,7 +4,8 @@ import type { CampaignSlot } from '../campaign'
 import type { WorldDef } from '../world/options'
 import { MONSTER_THEMES } from '../world/monsterThemes'
 import { deepLoot, midLoot, mysteryKit, shallowLoot } from './presetMystery'
-import type { MysteryPicks } from './presetMystery'
+import type { MysteryKit, MysteryPicks } from './presetMystery'
+import type { PlayerTweaks } from '../players'
 import { desertWaves, shaftlockeWaves } from './familyWaves'
 import { B, F, L, W, bossFight, campaign, island, lightArenaWaves, lobby } from './presetHelpers'
 // Type-only: presets.ts imports CAMPAIGN_MODE_PRESETS from this file at
@@ -33,10 +34,11 @@ import type { CampaignPreset } from './presets'
  * random values.
  */
 
-/** One act: its three floors, their pools, its boss pool and the arena. */
-interface Act {
-  themes: readonly [string, string, string]
-  monsters: readonly [string[], string[], string[]]
+/** One act: its floors (three in stock), their pools, its boss pool and the arena. */
+export interface Act {
+  themes: readonly string[]
+  /** one pool a floor, as many as `themes` */
+  monsters: readonly (readonly string[])[]
   music: string
   bossPool: string[]
   arenaTheme: string
@@ -46,10 +48,12 @@ interface Act {
 }
 
 /** One campaign: its town, its acts, the family's full wave table and the tier steps. */
-interface CampaignModeDef {
+export interface CampaignModeDef {
   town: string
-  /** the first town's music; the towns before a fight play `boss_1` */
+  /** the first town's music; the towns before a fight play `bossPrepMusic` */
   townMusic: string
+  /** the towns before a fight; `boss_1` when absent */
+  bossPrepMusic?: string
   acts: readonly Act[]
   waves: () => BossWave[]
   /** skill tiers on sale in town t (1-based, cumulative from tier 1) */
@@ -58,6 +62,14 @@ interface CampaignModeDef {
   itemTiers: readonly (readonly number[])[]
   /** an island before the first floor, if the campaign starts outdoors */
   opening?: WorldDef
+  /** town t's gold; `TOWN_GOLD` when absent */
+  townGold?: readonly number[]
+  /** the player tweaks it starts on; stock when absent */
+  playerTweaks?: PlayerTweaks
+  /** the plates' button pool; the stock one when absent */
+  kit?: () => MysteryKit
+  /** act a's arena waves; the light table in act 1 and `waves` after when absent */
+  actWaves?: (act: number) => BossWave[]
 }
 
 /** The draft town gold: a little more each town, no free upgrades (balance audit B3). */
@@ -83,23 +95,28 @@ function lootFor(act: number, acts: number): MysteryPicks {
   return act === 0 ? shallowLoot() : midLoot()
 }
 
-function acts(def: CampaignModeDef): DungeonParameters {
+export function acts(def: CampaignModeDef): DungeonParameters {
   const n = def.acts.length
-  const levels = n * 3
-  const kit = mysteryKit()
+  const levels = def.acts.reduce((sum, act) => sum + act.themes.length, 0)
+  const kit = (def.kit ?? mysteryKit)()
+  const gold = def.townGold ?? TOWN_GOLD
 
   const order: CampaignSlot[] = [L(0)]
   if (def.opening !== undefined) order.push(W(0))
-  def.acts.forEach((_, a) => order.push(F(a * 3), F(a * 3 + 1), F(a * 3 + 2), L(a + 1), B(a)))
+  let floor = 0
+  def.acts.forEach((act, a) => {
+    for (let i = 0; i < act.themes.length; i++) order.push(F(floor++))
+    order.push(L(a + 1), B(a))
+  })
 
   // the first town, then one before each fight; lobby 1 sets its music
   // explicitly, or a re-imported parameters.txt gives it the default's boss_1
   const lobbies: LobbyOptions[] = Array.from({ length: n + 1 }, (_, t) =>
     lobby('BETA-dungeon-prep', {
       preset: def.town,
-      startingGold: TOWN_GOLD[t],
+      startingGold: gold[t],
       shopCategories: townShops(def.skillTiers[t], def.itemTiers[t]),
-      music: t === 0 ? def.townMusic : 'boss_1'
+      music: t === 0 ? def.townMusic : (def.bossPrepMusic ?? 'boss_1')
     })
   )
 
@@ -109,7 +126,7 @@ function acts(def: CampaignModeDef): DungeonParameters {
     return bossFight({
       theme: act.arenaTheme,
       bossPool: [...act.bossPool],
-      waves: a === 0 ? lightArenaWaves() : def.waves(),
+      waves: def.actWaves !== undefined ? def.actWaves(a) : a === 0 ? lightArenaWaves() : def.waves(),
       music: act.arenaMusic,
       invulnerability: { ...stock.invulnerability, seconds: stock.invulnerability.seconds.map(() => seconds) },
       minWidth: ramp(32, stock.minWidth, a, n),
@@ -121,19 +138,20 @@ function acts(def: CampaignModeDef): DungeonParameters {
 
   // one plate on an act's first floor, two on the others
   const levelMystery: FloorMystery[] = def.acts.flatMap((act, a) =>
-    [1, 2, 2].map((count) => kit.pick(count, lootFor(a, n), act.threats))
+    act.themes.map((_, i) => kit.pick(i === 0 ? 1 : 2, lootFor(a, n), act.threats))
   )
 
   return withGatewayLocks(
     campaign(levels, {
       themes: def.acts.flatMap((act) => [...act.themes]),
       levelMonsters: def.acts.flatMap((act) => act.monsters.map((pool) => [...pool])),
-      floorMusic: def.acts.flatMap((act) => [act.music, act.music, act.music]),
+      floorMusic: def.acts.flatMap((act) => act.themes.map(() => act.music)),
       lobbies,
       levelOrder: order,
       mysteryButtons: kit.buttons,
       levelMystery,
       boss: { enabled: true, fights },
+      ...(def.playerTweaks === undefined ? {} : { playerTweaks: { ...def.playerTweaks } }),
       ...(def.opening === undefined ? {} : { world: { enabled: true, worlds: [def.opening] } })
     })
   )
@@ -145,8 +163,9 @@ const FIVE_TOWNS = {
   itemTiers: [[1], [1, 2], [2, 3], [3, 4], [4, 5]]
 }
 
-function castleCampaign(): DungeonParameters {
-  return acts({
+/** The stock castle campaign's acts, towns and waves (the HW2 throwback builds on them). */
+export function castleDef(): CampaignModeDef {
+  return {
     town: 'castle_bridge',
     townMusic: 'act1',
     waves: castleWaves,
@@ -205,11 +224,12 @@ function castleCampaign(): DungeonParameters {
         threats: [['Lich council', 2], ['Eye cluster', 3], ['Necromancer', 3], ['Death orbs', 2], ['Big fireball cross', 2]]
       }
     ]
-  })
+  }
 }
 
-function shaftlockeCampaign(): DungeonParameters {
-  return acts({
+/** The stock shaftlocke campaign's acts, towns and waves (the HW2 throwback builds on them). */
+export function shaftlockeDef(): CampaignModeDef {
+  return {
     town: 'shaftlocke_town',
     townMusic: 'shaftlocke_20',
     waves: shaftlockeWaves,
@@ -269,12 +289,13 @@ function shaftlockeCampaign(): DungeonParameters {
         threats: [['Lich council', 3], ['Eye cluster', 2], ['Wisps', 2], ['Death orbs', 2], ['Confusion', 1]]
       }
     ]
-  })
+  }
 }
 
-function desertCampaign(): DungeonParameters {
+/** The stock desert campaign's acts, towns and waves (the HW2 throwback builds on them). */
+export function desertDef(): CampaignModeDef {
   const temple = MONSTER_THEMES.find((t) => t.id === 'temple')!
-  return acts({
+  return {
     town: 'sun_bazaar',
     townMusic: 'temple_hub',
     waves: desertWaves,
@@ -340,8 +361,12 @@ function desertCampaign(): DungeonParameters {
         threats: [['Mummy tomb', 4], ['Fire pillars', 2], ['Kamikazes', 1], ["Anubis' wrath", 1], ['Spike gauntlet', 2]]
       }
     ]
-  })
+  }
 }
+
+const castleCampaign = (): DungeonParameters => acts(castleDef())
+const shaftlockeCampaign = (): DungeonParameters => acts(shaftlockeDef())
+const desertCampaign = (): DungeonParameters => acts(desertDef())
 
 /** The Campaign Mode group, in the order the stock campaigns came out. */
 export const CAMPAIGN_MODE_PRESETS: readonly CampaignPreset[] = [
