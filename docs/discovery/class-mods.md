@@ -27,7 +27,7 @@ spikes. Report each as `CONFIRMED` or `BROKEN: what happened`, with the relevant
 - **S1b, S4 CONFIRMED:** "01 is completely fine" (2026-11-30, second play).
 - The first retest of `dungeon_11300002` was still the old build (raw sheets): the rebuild had no
   unpacked folder to read. Rebuilt 2026-11-30 from the files recovered out of the old pack, with
-  the sheets compiled (flag 3).
+  the sheets compiled (flag 3). **S5 CONFIRMED** on the rebuild ("02 works now").
 - **AE also loads unpacked mods from `<AE>/mods/<name>/`** (the modifiers list showed each class
   twice while the workshop copies were subscribed too). So that folder is AE's own non-Steam way
   to install a mod, and the app should look there as well as in the workshop.
