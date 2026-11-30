@@ -23,6 +23,8 @@ import { buildFloorTrapRig } from './traps/floor'
 import { buildFloorBossRig } from './dungeonBoss'
 import { buildMysteryButtonRig } from './mystery/rig'
 import { playerOverrides } from './players'
+import { playerDataFor } from './players/content'
+import { classModVersion } from './players/mods'
 import { environmentOverrides } from './lighting'
 import type { PlayerFileOverride } from './players'
 import { scenarioBlurb } from './describe'
@@ -387,6 +389,13 @@ export interface DungeonResult {
    * the generator never holds those files. Empty for a stock-only campaign.
    */
   customAssets: string[]
+  /**
+   * The workshop class mods the scenario carries (the `classMods` parameter),
+   * each with the fingerprint of the files it had at generation
+   * (players/mods.ts). The install copies every file of each from the user's
+   * own copy of the mod and applies the Players tab's patches to them.
+   */
+  classMods: Array<{ id: string; version: string }>
   levels: LevelPreview[]
 }
 
@@ -411,7 +420,8 @@ export function generateDungeon(
   seed?: number,
   content: ContentContext = AE_ONLY
 ): DungeonResult | DungeonError {
-  // `content` only gates validity (custom/sources.ts): generation never reads it
+  // `content` gates validity (custom/sources.ts); generation reads only the
+  // snapshots of the class mods `classMods` names
   const validation = validateParameters(params, content)
   if (!validation.valid) {
     return {
@@ -600,10 +610,13 @@ export function generateDungeon(
     campaignName: scenarioId,
     files,
     assetOverrides: [
-      ...playerOverrides(params.playerTweaks ?? {}),
+      ...playerOverrides(params.playerTweaks ?? {}, playerDataFor(content, params.classMods ?? [])),
       ...environmentOverrides(environments, params.brightness ?? 'brighter')
     ],
     customAssets: customAssetPaths(files),
+    classMods: (content.classMods ?? [])
+      .filter((m) => (params.classMods ?? []).includes(m.id))
+      .map((m) => ({ id: m.id, version: classModVersion(m) })),
     levels: previews
   }
 }

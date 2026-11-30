@@ -136,7 +136,9 @@ import { wallCapacity } from '../boss/traps'
 import { floorTrapCapacity } from '../traps/floor'
 import { scaledMax } from '../boss/waves'
 import { validatePlayerTweaks as checkPlayerTweaks } from '../players/validate'
-import { CHAIN_BY_KEY, chainLevels, levelsKey, prunePlayerTweaks } from '../players/fields'
+import { STOCK_DATA, chainLevels, levelsKey, prunePlayerTweaks } from '../players/fields'
+import { playerDataFor } from '../players/content'
+import { isClassModId, modIdOfKey, realId } from '../players/mods'
 import { addedCategory } from '../players/ladder'
 import { BRIGHTNESS_LEVELS, TORCH_DENSITIES, isBrightness, isTorchDensity } from '../lighting'
 import { MAX_ITEM_VENDOR_ODDS, SHOP_KIND_IDS, isShopKindId } from '../objects/vendorRoll'
@@ -428,7 +430,8 @@ export function validateParameters(p: DungeonParameters, content: ContentContext
     }
   }
 
-  validatePlayerTweaks(p, errors, warnings)
+  validatePlayerTweaks(p, content, errors, warnings)
+  validateClassMods(p, content, errors, warnings)
   validateLevelBuffs(p, errors, warnings)
   validateLevelTraps(p, errors, warnings)
   validateLevelBoss(p, errors, warnings)
@@ -2047,19 +2050,23 @@ function wallNoun(direction: BossTrapDirection): string {
  */
 function validatePlayerTweaks(
   p: DungeonParameters,
+  content: ContentContext,
   errors: ValidationIssue[],
   warnings: ValidationIssue[]
 ): void {
-  const issues = checkPlayerTweaks(p.playerTweaks ?? {})
+  // every loaded class mod's settings are real ones (Load custom); whether the
+  // campaign carries the mod is validateClassMods'
+  const data = playerDataFor(content)
+  const issues = checkPlayerTweaks(p.playerTweaks ?? {}, data)
   errors.push(...issues.errors)
   warnings.push(...issues.warnings)
   if (issues.errors.length > 0 || p.lobbies === undefined) return
   // AE's shop sells a chain's next tier only where it sells both the chain's
   // own column and that tier's (`SkillShopMenuContent.AddUpgradesToShop`);
   // a tier added past stock is in the chain's tier-5 column
-  const tweaks = prunePlayerTweaks(p.playerTweaks ?? {})
-  for (const { chain } of CHAIN_BY_KEY.values()) {
-    if (chainLevels(chain.key, tweaks) <= chain.tiers.length) continue
+  const tweaks = prunePlayerTweaks(p.playerTweaks ?? {}, data)
+  for (const { chain } of data.chainByKey.values()) {
+    if (chainLevels(chain.key, tweaks, data) <= chain.tiers.length) continue
     const own = chain.tiers[0].category
     const added = addedCategory(chain)
     if (own === undefined || added === undefined) continue
@@ -2069,6 +2076,79 @@ function validatePlayerTweaks(
       message:
         `No lobby sells both ${own} and ${added}, so the tiers added past ${chain.tiers.length} can only be bought ` +
         'in a dungeon shop room that happens to roll both.'
+    })
+  }
+}
+
+/**
+ * The workshop class mods a campaign carries (`classMods`, players/mods.ts):
+ * each must be loaded, no two classes may share an id in game, and no two mods
+ * may ship different files at one path. Settings for a loaded mod the
+ * campaign doesn't carry are ignored, and a mod that replaces AE's own files
+ * (Sam's scripts) does so for every class.
+ */
+function validateClassMods(
+  p: DungeonParameters,
+  content: ContentContext,
+  errors: ValidationIssue[],
+  warnings: ValidationIssue[]
+): void {
+  const ids = p.classMods ?? []
+  const loaded = content.classMods ?? []
+  const carried = loaded.filter((m) => ids.includes(m.id))
+  for (const id of ids) {
+    if (!isClassModId(id)) {
+      errors.push({ field: 'classMods', message: `"${id}" is not a class mod id.` })
+    } else if (!loaded.some((m) => m.id === id)) {
+      errors.push({
+        field: 'classMods',
+        message: `The class mod "${id}" isn't loaded. Load it with Load custom, or take it out of this campaign.`
+      })
+    }
+  }
+  // AE's own classes, then each carried mod's, by the id the game knows
+  const classOwner = new Map<string, string>(STOCK_DATA.classes.map((c) => [c.id, 'Anniversary Edition']))
+  const fileOwner = new Map<string, { mod: string; hash: string }>()
+  for (const mod of carried) {
+    for (const c of mod.classes) {
+      const id = realId(c.id)
+      const owner = classOwner.get(id)
+      if (owner !== undefined) {
+        errors.push({
+          field: 'classMods',
+          message: `The class mod "${mod.id}" adds a class "${id}", and ${owner === 'Anniversary Edition' ? 'Anniversary Edition has' : `the class mod "${owner}" adds`} one by that id too; the game keeps only one.`
+        })
+      } else classOwner.set(id, mod.id)
+    }
+    for (const f of mod.files) {
+      const other = fileOwner.get(f.path)
+      if (other !== undefined && other.hash !== f.hash) {
+        errors.push({
+          field: 'classMods',
+          message: `The class mods "${other.mod}" and "${mod.id}" both ship ${f.path}, differently; a scenario can carry only one.`
+        })
+      } else if (other === undefined) fileOwner.set(f.path, { mod: mod.id, hash: f.hash })
+    }
+    if (mod.replaces.length > 0) {
+      warnings.push({
+        field: 'classMods',
+        message:
+          `The class mod "${mod.id}" replaces ${mod.replaces.length === 1 ? 'one of the game’s own files' : `${mod.replaces.length} of the game’s own files`} ` +
+          `(${mod.replaces.slice(0, 2).join(', ')}${mod.replaces.length > 2 ? ', …' : ''}) for every class, as it does with the mod enabled.` +
+          (mod.replaces.some((r) => r.startsWith('scripts/')) ? ' One script that fails to compile stops every script in the scenario.' : '')
+      })
+    }
+  }
+  // a loaded mod's settings while the campaign doesn't carry it
+  const ignored = new Set<string>()
+  for (const key of Object.keys(p.playerTweaks ?? {})) {
+    const mod = modIdOfKey(key.toLowerCase())
+    if (mod !== undefined && !ids.includes(mod) && loaded.some((m) => m.id === mod)) ignored.add(mod)
+  }
+  for (const mod of [...ignored].sort()) {
+    warnings.push({
+      field: 'classMods',
+      message: `This campaign doesn't carry the class mod "${mod}", so its player settings are ignored. Tick it in Load custom to carry it.`
     })
   }
 }

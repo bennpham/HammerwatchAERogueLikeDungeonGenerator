@@ -79,6 +79,7 @@ import { DEFAULT_LOBBY_PRESET_ID, LOBBY_PRESETS, RETIRED_LOBBY_IDS } from '../lo
 import { campaignOrder, isDefaultOrder, normalizeOrder, parseSlotLabel, slotLabeller } from '../campaign'
 import type { CampaignSlot } from '../campaign'
 import { formatPlayerLine, parsePlayerValue, playerField, prunePlayerTweaks } from '../players/fields'
+import { isClassModId } from '../players/mods'
 import { isBrightness, isTorchDensity } from '../lighting'
 import { MUSIC_DEFAULT, isKnownMusicId } from '../music/tracks'
 
@@ -133,6 +134,7 @@ export const PARAMETER_ORDER = [
   'music', // placeholder: expanded to musicN for each floor with a track set
   'mystery', // placeholder: mysteryButtons=, mysteryButton<i>…, then mysteryFloorN
   'monsterMax', // placeholder: expanded per MONSTER_TYPES order
+  'classMods',
   'playerTweaks', // placeholder: sorted by key
 ] as const
 
@@ -1599,6 +1601,18 @@ export function parseParametersTxt(content: string, base?: DungeonParameters): P
       params.themes = value.trim() === '' ? [] : value.split(',').map((t) => t.trim())
       continue
     }
+    // `classMods=class-dragonslayer,sam` — the class mods the campaign carries
+    if (keyLower === 'classmods') {
+      const mods: string[] = []
+      for (const token of value.split(/[\s,]+/).filter((t) => t !== '')) {
+        if (isClassModId(token)) {
+          if (!mods.includes(token)) mods.push(token)
+        } else result.unknownKeys.push(`${key} mod "${token}"`)
+      }
+      if (mods.length > 0) params.classMods = mods
+      else delete params.classMods
+      continue
+    }
     // `shopKinds=combo offense item` — the vendors a shop room rolls between
     if (keyLower === 'shopkinds') {
       const kinds: string[] = []
@@ -2336,6 +2350,8 @@ export function serializeParametersTxt(params: DungeonParameters, path?: string,
       lines.push(`foodMultiplier=${params.foodMultiplier.toFixed(6)}`)
     } else if (key === 'shopChance') {
       lines.push(`shopChance=${params.shopChance.toFixed(6)}`)
+    } else if (key === 'classMods') {
+      if ((params.classMods ?? []).length > 0) lines.push(`classMods=${params.classMods!.join(',')}`)
     } else if (key === 'shopKinds') {
       lines.push(`shopKinds=${(params.shopKinds ?? DEFAULT_SHOP_KIND_IDS).join(' ')}`)
     } else if (key === 'itemVendorOdds') {

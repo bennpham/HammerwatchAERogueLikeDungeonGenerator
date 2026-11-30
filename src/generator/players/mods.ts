@@ -29,6 +29,23 @@ export interface ClassModSnapshot {
   skills: PlayerSkillFile[]
   /** what a scenario carries of the mod, with a content hash each */
   files: Array<{ path: string; hash: string }>
+  /** the carried files that replace one of AE's own (Sam's `PlayerSkill.as`) */
+  replaces: string[]
+}
+
+/**
+ * A short fingerprint of what a mod carries (FNV-1a over its paths and
+ * hashes), so an install can tell the mod changed since generation.
+ */
+export function classModVersion(mod: ClassModSnapshot): string {
+  let h = 0x811c9dc5
+  for (const f of mod.files) {
+    for (const ch of `${f.path}:${f.hash}\n`) {
+      h ^= ch.charCodeAt(0)
+      h = Math.imul(h, 0x01000193) >>> 0
+    }
+  }
+  return h.toString(16).padStart(8, '0')
 }
 
 export const MOD_SEP = '~'
