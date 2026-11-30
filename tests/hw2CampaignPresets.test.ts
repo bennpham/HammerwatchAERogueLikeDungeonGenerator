@@ -116,6 +116,30 @@ describe('the Hammerwatch 2 campaign presets', () => {
     }
   })
 
+  // the HW2 rooms (custom/hw2/lobbies.ts), as the user set them for 1.0 (2026-11-30)
+  describe('lobbies', () => {
+    const rooms = (id: string) => campaignPresetById(id)!.build().lobbies.map((l) => l.preset)
+
+    it('starts the Classic Tiers in Hammer Island’s village, the Restored Throne Room before the fight', () => {
+      for (const tier of TIERS) expect(rooms(`hw2-classic-tier-${tier}`), `tier ${tier}`).toEqual(['hw2_hammer_village', 'hw2_throne_room'])
+    })
+
+    it('starts the Hammerwatch 2 Campaign in the village, the Throne Room before every fight', () => {
+      const r = rooms('hw2-campaign')
+      expect(r.length).toBeGreaterThan(2)
+      expect(r).toEqual(['hw2_hammer_village', ...r.slice(1).map(() => 'hw2_throne_room')])
+    })
+
+    it('leaves the throwbacks in their stock towns, and the Claude presets in their own rooms', () => {
+      for (const [id, def] of [['hw2-campaign-castle', castleDef], ['hw2-campaign-shaftlocke', shaftlockeDef], ['hw2-campaign-desert', desertDef]] as const) {
+        expect(new Set(rooms(id)), id).toEqual(new Set([def().town]))
+      }
+      for (const preset of HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'claude' || p.section === 'claudeWorld')) {
+        expect(rooms(preset.id).some((r) => r.startsWith('hw2_')), preset.id).toBe(false)
+      }
+    })
+  })
+
   describe('Campaign Mode', () => {
     const MODE = HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'campaign')
     const STOCK: Record<string, () => CampaignModeDef> = {

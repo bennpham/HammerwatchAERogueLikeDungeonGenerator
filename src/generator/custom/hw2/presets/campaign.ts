@@ -13,7 +13,7 @@ import { acts, castleDef, desertDef, shaftlockeDef } from '../../../config/campa
 import type { Act, CampaignModeDef } from '../../../config/campaignModePresets'
 import type { DungeonParameters } from '../../../config/parameters'
 import type { MysteryPicks } from '../../../config/presetMystery'
-import { hw2MysteryKit, tierArenaWaves, tierPlayerTweaks } from './common'
+import { HW2_BOSS_PREP, HW2_TOWN, hw2MysteryKit, tierArenaWaves, tierPlayerTweaks } from './common'
 import type { Hw2Tier } from './common'
 
 /** The towns' gold, first town to last. */
@@ -35,7 +35,9 @@ function hammerwatch2(): DungeonParameters {
   const act = (a: Omit<Act, 'arenaMusic'>): Act => ({ ...a, arenaMusic: 'hw2_boss' })
   return hw2Campaign(
     {
-      town: 'house',
+      // Hammer Island's village to start, Castle Superbia's restored throne room before each fight
+      town: HW2_TOWN,
+      bossPrepTown: HW2_BOSS_PREP,
       townMusic: 'hw2_town_day',
       bossPrepMusic: 'hw2_at_the_gates',
       waves: () => tierArenaWaves(1),
@@ -208,7 +210,7 @@ export const HW2_CAMPAIGN_MODE: readonly CampaignPresetDef[] = [
     id: 'hw2-campaign',
     label: 'Hammerwatch 2 Campaign',
     description:
-      'Hammerwatch 2’s dungeon in five acts of four floors, back to the house between them, where the shops sell one more tier and the gold grows with the HW2 shop’s prices. Pirates and beetles, then the horde, wolves and thieves, the empire and spiders, archons and trolls, and the rot. Sinkage, Barrington, Dace Arden or Shock Widow, Malgar or Judge Supreme, then Blight or Doombringer. Starts on the HW2 level-1 player preset. About 5 hours.',
+      'Hammerwatch 2’s dungeon in five acts of four floors, starting in Hammer Island’s village and back to Castle Superbia’s restored throne room before each fight, where the shops sell one more tier and the gold grows with the HW2 shop’s prices. Pirates and beetles, then the horde, wolves and thieves, the empire and spiders, archons and trolls, and the rot. Sinkage, Barrington, Dace Arden or Shock Widow, Malgar or Judge Supreme, then Blight or Doombringer. Starts on the HW2 level-1 player preset. About 5 hours.',
     build: hammerwatch2
   },
   {

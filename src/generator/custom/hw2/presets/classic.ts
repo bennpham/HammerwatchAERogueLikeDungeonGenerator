@@ -17,7 +17,7 @@ import {
   hw2MysteryKit,
   musicFor,
   tierArenaWaves,
-  tierLobbies,
+  hw2TierLobbies,
   tierPlayerTweaks
 } from './common'
 import type { Hw2Tier } from './common'
@@ -78,7 +78,7 @@ export function classicTier(def: ClassicTierDef): DungeonParameters {
         bossFight({ theme: 'hw2_throne_room', bossPool: [...def.bossPool], waves: tierArenaWaves(def.tier), music: 'hw2_boss' })
       ]
     },
-    lobbies: tierLobbies(def.tier),
+    lobbies: hw2TierLobbies(def.tier),
     playerTweaks: tierPlayerTweaks(def.tier)
   }
   const bosses = levelBosses(def.floorBosses ?? [])
