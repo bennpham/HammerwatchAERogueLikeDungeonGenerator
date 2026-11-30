@@ -4,7 +4,7 @@ import type { ClassModSnapshot } from '../src/generator/players'
 
 export const MELEE_SPEED = 'players/shared/skills/shared_speed_melee.sval'
 
-function classesFile(id: string, name: string, skills: string[]): string {
+export function classesFile(id: string, name: string, skills: string[]): string {
   return [
     '<loader order="1">PlayerClass::LoadMultiple</loader>',
     '',
