@@ -1762,3 +1762,24 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   costs, and the plan for adding one). AE's `hwr/town_ending.lvl` and survival's `shaftlocke_mountains_shops.lvl` are
   both The Outlook again (near-duplicates of `shaftlocke_town`); survival's `desert_caves_shops.lvl` is a ready shop
   plateau with four vendors. HW2's campaign pack holds 146 levels, its towns built from prefabs.
+- `[VERIFIED]` (2026-11-30) A workshop resource mod is `<library>/steamapps/workshop/content/1905530/<item>/<mod>.bin`
+  (AE's app id 1905530), an `HW1R` pack laid out like `res/assets.bin`, except that the u32 after the hash is the
+  length of the mod's `info.xml` as binary SVAL (0 in assets.bin) and there is no logo. AE also loads unpacked mods
+  from `<AE>/mods/<mod>/`, so a mod in both shows twice in the campaign's modifiers. A class mod adds its classes
+  through its own `players/classes_<x>.sval` (`PlayerClass::LoadMultiple`) and never touches `players/classes.sval`.
+  The mods' text files are plain in the pack (byte-identical to an unpacked copy), and their textures are compiled.
+- `[VERIFIED]` (in game, 2026-11-30, `dungeon_11300001`/`002`) A scenario that carries a whole class mod in its
+  `.h1c` offers the class at character creation with every mod unticked, and the main menu survives leaving it. With
+  the mod ticked as well there is one class, and the scenario's copy wins (patched health 150 against the mod's
+  100). A mod class's own copy of `shared_speed_melee`, repointed in its classes file, works. Sam's scripts,
+  including his replacements of `PlayerSkill.as` and `GoreSpawner.as`, compile from a scenario.
+- `[VERIFIED]` (in game, 2026-11-30) AE draws a raw `.tif` sprite sheet from a scenario as nothing (unpacked
+  Dragonslayer and Druid were invisible). The unpacked sheet is RGBA plus one mask channel per colorize slot,
+  written by the extract as floor(sRGB(packed) × 255). The packed form is HW2's: a 12-byte header (width, height,
+  slots) and 4 bytes a pixel. `compileRawTif` (`main/custom/layeredTif.ts`) turns one into the other and rebuilds 44
+  of AE's 45 player sheets byte for byte (the last differs by one pixel the extract lost). Shipped compiled (flag 3),
+  the classes draw, player colours included.
+- `[EMITTED]` (2026-11-30) Load custom class mods (plan `docs/plans/class-mods.md`): mods are found in the workshop,
+  in `<AE>/mods` and in added folders, and ticked in the dialog. Their classes are edited under `<modId>~` keys. A
+  campaign carries the ticked ones (`classMods`), whole, with the Players tab's patches applied to the mods' own
+  files. The HW2 player presets scale a mod class by the seven AE classes' HW2 growth.
