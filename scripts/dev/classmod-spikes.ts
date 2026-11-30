@@ -8,9 +8,13 @@
 //                     textures as the pack compiled them). base-health 100 → 150, and its
 //                     own copy of shared_speed_melee with move speed 1.2 → 1.5, its class
 //                     line repointed at the copy.
-//   dungeon_11300002  Dragonslayer, Druid and Sam, read from the unpacked folders in
-//                     <AE>/mods (every file plain). Dragonslayer base-health 150 again, so
-//                     either scenario shows the patch took.
+//   dungeon_11300002  Dragonslayer, Druid and Sam, read from unpacked folders (every file
+//                     plain; --mods <dir>, default <AE>/mods). Their .tif sheets are compiled
+//                     into AE's packed form (layeredTif.ts compileRawTif): shipped raw, they
+//                     drew nothing. Dragonslayer base-health 150 again.
+//
+// Keep unpacked copies OUTSIDE <AE>/mods when the workshop ones are subscribed too: AE loads
+// both folders, so every class mod shows twice in the modifiers.
 //
 // Play both with the class mods UNTICKED in the campaign's modifiers, then 001 again with
 // Dragonslayer ticked. --remove deletes the .h1c files again.
@@ -22,10 +26,13 @@ import { installScenario } from '../../src/main/packer'
 import { folderSource, packSource } from '../../src/main/custom/binSource'
 import type { BinSource } from '../../src/main/custom/binSource'
 import { stockSource } from '../../src/main/stockAssets'
+import { compileRawTif } from '../../src/main/custom/layeredTif'
 
 const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch Anniversary Edition'
 const WORKSHOP = join(AE, '..', '..', 'workshop', 'content', '1905530')
 const SEEDS = [11300001, 11300002]
+const modsAt = process.argv.indexOf('--mods')
+const MODS = modsAt >= 0 ? process.argv[modsAt + 1] : join(AE, 'mods')
 
 if (process.argv.includes('--remove')) {
   for (const seed of SEEDS) {
@@ -50,8 +57,16 @@ function modFiles(source: BinSource, edit: (path: string, text: string) => strin
       out.push({ path, content: edit(path, Buffer.from(f.data).toString('utf8')) })
       continue
     }
-    const g: GeneratedFile = { path, content: Buffer.from(f.data).toString('base64'), encoding: 'base64' }
-    if (f.flag === 3) g.packFlag = 3
+    let data = f.data
+    let flag = f.flag
+    if (flag === 1 && path.endsWith('.tif')) {
+      const packed = compileRawTif(f.data)
+      if (packed === null) throw new Error(`${source.label}/${path}: not a sheet AE's packer would take`)
+      data = packed
+      flag = 3
+    }
+    const g: GeneratedFile = { path, content: Buffer.from(data).toString('base64'), encoding: 'base64' }
+    if (flag === 3) g.packFlag = 3
     out.push(g)
   }
   return out
@@ -100,9 +115,9 @@ async function install(seed: number, extra: GeneratedFile[], what: string): Prom
 {
   const files: GeneratedFile[] = []
   for (const dir of ['class-dragonslayer', 'class-druid', 'sam']) {
-    const at = join(AE, 'mods', dir)
+    const at = join(MODS, dir)
     if (!existsSync(at)) throw new Error(`${at} not found`)
     files.push(...modFiles(folderSource(at), health150))
   }
-  await install(SEEDS[1], files, 'Dragonslayer, Druid and Sam from <AE>/mods')
+  await install(SEEDS[1], files, `Dragonslayer, Druid and Sam from ${MODS}`)
 }

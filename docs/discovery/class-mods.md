@@ -7,6 +7,26 @@ offers a class that just the scenario carries. Nothing in the files settles it, 
 spikes. Report each as `CONFIRMED` or `BROKEN: what happened`, with the relevant lines of
 `<AE>/HW1A.exe.log`.
 
+## First play (2026-11-30)
+
+- **S1 CONFIRMED:** with every class mod unticked, `dungeon_11300001` offers Dragonslayer. A
+  scenario can carry a whole class mod, so a host needs no mod and players need nothing.
+- **S2 CONFIRMED:** with Dragonslayer ticked as well, it has 150 health: the scenario's copy wins.
+- **S3 CONFIRMED:** Sam, carried by `dungeon_11300002`, plays (his scripts compile from a scenario).
+- **S5 BROKEN → fixed:** Dragonslayer and the Druid from the unpacked folders were invisible. AE
+  draws nothing from a raw `.tif` sheet in a scenario; Sam was fine because his sheets are
+  `.png`. An unpacked sheet is RGBA plus one mask channel per colorize slot, written by the
+  extract as floor(sRGB(packed) × 255); AE's packed form is a 12-byte header (width, height,
+  slots) and 4 bytes a pixel, the same as HW2's. `compileRawTif` (`src/main/custom/layeredTif.ts`)
+  turns one into the other: 44 of AE's 45 player sheets come out byte-identical to
+  `assets.bin`'s, the last one pixel off (two packed values extract to the same raw one). The
+  spike now ships unpacked sheets compiled (flag 3), which keeps the player-colour tinting a baked
+  `.png` would lose. Retest with `--mods <dir>`.
+- **AE also loads unpacked mods from `<AE>/mods/<name>/`** (the modifiers list showed each class
+  twice while the workshop copies were subscribed too). So that folder is AE's own non-Steam way
+  to install a mod, and the app should look there as well as in the workshop.
+- Still to see: S1b (the main menu and character list after leaving) and S4 (the 1.5 speed copy).
+
 ## What the files say [VERIFIED by reading them]
 
 - A workshop mod is `<steamapps>/workshop/content/1905530/<item>/<mod>.bin`. AE logs it as
