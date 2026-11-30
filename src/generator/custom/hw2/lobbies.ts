@@ -310,17 +310,157 @@ function fenceV(level: AeLevel, x: number, y0: number, y1: number): void {
 }
 
 /**
+ * How far the island shows past the fence: its own ground, coast and pier,
+ * trees and the neighbouring houses, out of reach behind the palisade, so the
+ * village sits in the island rather than in black (asked 2026-11-30).
+ */
+export const VILLAGE_SCENERY: Box = grow(VILLAGE_BOX, 320, 320)
+
+/**
+ * A fence line and the side the village is on: `h` runs along y from x0 to x1
+ * (the village below it when `inward` is +1), `v` down x from y0 to y1 (the
+ * village right of it when `inward` is +1). HW2's own palisade at the notch
+ * counts too.
+ */
+export interface FenceLine {
+  axis: 'h' | 'v'
+  at: number
+  from: number
+  to: number
+  inward: 1 | -1
+}
+
+export function villageFences(): FenceLine[] {
+  const b = VILLAGE_BOX
+  const n = VILLAGE_NOTCH
+  return [
+    { axis: 'h', at: b.y0, from: b.x0, to: n.x, inward: 1 },
+    { axis: 'v', at: n.x, from: b.y0, to: n.palisadeY, inward: -1 },
+    // HW2's own palisade round the notch
+    { axis: 'h', at: -410, from: -385, to: -245, inward: 1 },
+    { axis: 'v', at: -245, from: -410, to: n.southY, inward: -1 },
+    { axis: 'h', at: n.southY, from: n.eastX, to: b.x1, inward: 1 },
+    { axis: 'v', at: b.x1 - 8, from: n.southY, to: b.y1, inward: -1 },
+    { axis: 'h', at: b.y1 - 8, from: b.x0, to: b.x1, inward: -1 },
+    { axis: 'v', at: b.x0, from: b.y0, to: b.y1, inward: 1 }
+  ]
+}
+
+/** Inside the palisade: the box, less the notch HW2's island doesn't reach. */
+export function insideVillage(x: number, y: number): boolean {
+  const n = VILLAGE_NOTCH
+  if (!inside(VILLAGE_BOX, x, y)) return false
+  if (x >= n.x && y < n.palisadeY) return false
+  return !(x >= n.eastX && y < n.southY)
+}
+
+/** A tree's trunk must stand this far from a fence line, or its crown sits on the fence. */
+export const TREE_CLEARANCE = 44
+const TREE = /^doodads\/terrain\/tree_/
+
+/**
+ * Move each tree standing on or by a fence line `TREE_CLEARANCE` px off it,
+ * on the side it already stood (inside when it stood on the line).
+ */
+function clearTreesOffFences(level: AeLevel, fences: readonly FenceLine[]): void {
+  for (const u of level.units) {
+    if (!TREE.test(u.path)) continue
+    for (const f of fences) {
+      const along = f.axis === 'h' ? u.x : u.y
+      if (along < f.from - TREE_CLEARANCE || along > f.to + TREE_CLEARANCE) continue
+      const across = (f.axis === 'h' ? u.y : u.x) - f.at
+      if (Math.abs(across) >= TREE_CLEARANCE) continue
+      const side = across === 0 ? f.inward : Math.sign(across)
+      if (f.axis === 'h') u.y = f.at + side * TREE_CLEARANCE
+      else u.x = f.at + side * TREE_CLEARANCE
+    }
+  }
+}
+
+const FOREST_TREE = 'doodads/terrain/tree_oak.unit'
+const FILL_TILESET = 'tilesets/grass_1_default.tileset'
+const FILL_TILE = 32
+const FOREST_STEP = 56
+const QUARTER = FILL_TILE / 2
+/** Tilesets that draw no ground of their own: HW2's minimap layers and its splash decals over other ground. */
+export const NO_GROUND = /^tilesets\/(____minimap|_splash)/
+
+/** A fixed jitter from a spot's coordinates: the cleanup draws no RNG, so the room is the same every import. */
+function jitter(x: number, y: number, salt: number): number {
+  let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(salt, 83492791)) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0
+  return (h % 1000) / 1000
+}
+
+/**
+ * The island past the fence where HW2's own map stops (north-east and
+ * south-east of the village are void): grass on every empty `FILL_TILE`
+ * square of the scenery box outside the village, and oaks on a jittered grid
+ * over it, clear of the fence, so the edge reads as forest.
+ */
+function fillVoid(level: AeLevel, fences: readonly FenceLine[]): void {
+  const covered = new Set<string>()
+  for (const cell of level.tileCells) {
+    for (const ds of cell.datasets) {
+      // the minimap's own sets and the splash overlays draw no ground
+      if (NO_GROUND.test(ds.tileset)) continue
+      const side = Math.round(Math.sqrt(rleLength(ds.rle)))
+      const size = CELL / side
+      decodeRle(ds.rle, side).forEach((on, i) => {
+        if (!on) return
+        const x = cell.x - CELL / 2 + (i % side) * size
+        const y = cell.y - CELL / 2 + Math.trunc(i / side) * size
+        // a tile marks every QUARTER-px square it touches
+        for (let yy = Math.floor(y / QUARTER) * QUARTER; yy < y + size; yy += QUARTER) {
+          for (let xx = Math.floor(x / QUARTER) * QUARTER; xx < x + size; xx += QUARTER) covered.add(`${xx},${yy}`)
+        }
+      })
+    }
+  }
+  // a square is ground already only when all of it is: grass under a sliver of other ground blends
+  const full = (x: number, y: number): boolean =>
+    covered.has(`${x},${y}`) && covered.has(`${x + QUARTER},${y}`) && covered.has(`${x},${y + QUARTER}`) && covered.has(`${x + QUARTER},${y + QUARTER}`)
+  const s = VILLAGE_SCENERY
+  const filled = new Set<string>()
+  // on the tile grid: the scenery box needn't be (x0 -1040 isn't a multiple of 32)
+  const gx0 = Math.floor(s.x0 / FILL_TILE) * FILL_TILE
+  const gy0 = Math.floor(s.y0 / FILL_TILE) * FILL_TILE
+  for (let y = gy0; y < s.y1; y += FILL_TILE) {
+    for (let x = gx0; x < s.x1; x += FILL_TILE) {
+      if (full(x, y) || insideVillage(x + FILL_TILE / 2, y + FILL_TILE / 2)) continue
+      paintTile(level, FILL_TILESET, FILL_TILE, x, y)
+      filled.add(`${x},${y}`)
+    }
+  }
+  const nearFence = (x: number, y: number): boolean =>
+    fences.some((f) => {
+      const along = f.axis === 'h' ? x : y
+      const across = (f.axis === 'h' ? y : x) - f.at
+      return along >= f.from - TREE_CLEARANCE && along <= f.to + TREE_CLEARANCE && Math.abs(across) < TREE_CLEARANCE
+    })
+  for (let y = s.y0 + FOREST_STEP / 2; y < s.y1; y += FOREST_STEP) {
+    for (let x = s.x0 + FOREST_STEP / 2; x < s.x1; x += FOREST_STEP) {
+      const tx = Math.round(x + (jitter(x, y, 1) - 0.5) * FOREST_STEP * 0.6)
+      const ty = Math.round(y + (jitter(x, y, 2) - 0.5) * FOREST_STEP * 0.6)
+      const square = `${Math.floor(tx / FILL_TILE) * FILL_TILE},${Math.floor(ty / FILL_TILE) * FILL_TILE}`
+      if (!filled.has(square) || nearFence(tx, ty) || insideVillage(tx, ty)) continue
+      level.addUnit(FOREST_TREE, tx, ty)
+    }
+  }
+}
+
+/**
  * - **arrival:** in the square, south of the tavern;
  * - **stalls:** three a side of the square;
  * - **way out:** a teleporter on the east side of the square;
- * - **payout:** diamonds south of the arrival, upgrades beside them.
+ * - **payout:** diamonds south of the arrival, upgrades beside them;
+ * - **past the fence:** the island as HW2 has it, its void filled (`fillVoid`).
  */
 function cleanVillage(level: AeLevel, readPrefab: PrefabReader): AeLevel {
-  // only the prefabs near the village: the island's others are never shown
-  level.prefabs = level.prefabs.filter((p) => inside(grow(VILLAGE_BOX, 256, 256), p.x, p.y))
+  // only the prefabs the scenery shows: the island's others are never seen
+  level.prefabs = level.prefabs.filter((p) => inside(grow(VILLAGE_SCENERY, 128, 128), p.x, p.y))
   expandPrefabs(level, readPrefab, (p) => VILLAGE_PREFABS.test(p))
-  // the ground runs on two tiles past the palisade
-  cropRoom(level, VILLAGE_BOX, 0, grow(VILLAGE_BOX, 32, 32))
+  cropRoom(level, VILLAGE_SCENERY, 0)
   const b = VILLAGE_BOX
   const n = VILLAGE_NOTCH
   fenceH(level, b.x0, n.x, b.y0)
@@ -329,6 +469,9 @@ function cleanVillage(level: AeLevel, readPrefab: PrefabReader): AeLevel {
   fenceV(level, b.x1 - 8, n.southY, b.y1)
   fenceH(level, b.x0, b.x1, b.y1 - 8)
   fenceV(level, b.x0, b.y0, b.y1)
+  const fences = villageFences()
+  clearTreesOffFences(level, fences)
+  fillVoid(level, fences)
   hw2ify(level)
 
   level.addScript('LevelStart', -440, 16, [])

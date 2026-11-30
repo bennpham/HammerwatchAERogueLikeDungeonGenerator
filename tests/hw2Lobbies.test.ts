@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { defaultParameters, generateDungeon } from '../src/generator'
 import type { DungeonResult } from '../src/generator'
 import { readLevel } from '../src/generator/ae/levelReader'
-import { HW2_ROOMS } from '../src/generator/custom/hw2/lobbies'
+import { HW2_ROOMS, NO_GROUND, TREE_CLEARANCE, VILLAGE_SCENERY, insideVillage, villageFences } from '../src/generator/custom/hw2/lobbies'
+import { CELL, decodeRle, rleLength } from '../src/generator/ae/tiles'
 import { LOBBY_TEMPLATES } from '../src/generator/lobby/templates.generated'
 import { hw2CopyPlan } from '../src/main/custom/hw2/copy'
 import { AE_ROOT, HAS_AE, aeAssetsDir } from './aeInstall'
@@ -18,6 +19,50 @@ import { closureOf, unreached } from './closure'
 
 /** What a cleaned room's scripts may be: the arrival and the stalls the cleanup adds. */
 const OWN_SCRIPTS = new Set(['LevelStart', 'UseTrigger', 'ShopArea'])
+
+describe("Hammer Island's village: the island past the fence", () => {
+  const template = LOBBY_TEMPLATES.find((t) => t.id === 'hw2_hammer_village')
+  const level = () => readLevel(template!.lvl).level
+
+  // the user saw oaks standing on the palisade (2026-11-30)
+  it('keeps every tree clear of the fence', () => {
+    const fences = villageFences()
+    const onFence = level()
+      .units.filter((u) => /^hw2\/doodads\/terrain\/tree_/.test(u.path))
+      .filter((u) =>
+        fences.some((f) => {
+          const along = f.axis === 'h' ? u.x : u.y
+          const across = (f.axis === 'h' ? u.y : u.x) - f.at
+          return along >= f.from - TREE_CLEARANCE && along <= f.to + TREE_CLEARANCE && Math.abs(across) < TREE_CLEARANCE
+        })
+      )
+    expect(onFence.map((u) => `${u.path} ${u.x},${u.y}`)).toEqual([])
+  })
+
+  // ...and black void beyond it: the scenery box has ground everywhere outside the village
+  it('has ground on every square of the scenery outside the village', () => {
+    const ground = new Set<string>()
+    for (const cell of level().tileCells) {
+      for (const ds of cell.datasets) {
+        if (NO_GROUND.test(ds.tileset.replace(/^hw2\//, ''))) continue
+        const side = Math.round(Math.sqrt(rleLength(ds.rle)))
+        const size = CELL / side
+        decodeRle(ds.rle, side).forEach((on, i) => {
+          if (!on) return
+          const x = cell.x - CELL / 2 + (i % side) * size
+          const y = cell.y - CELL / 2 + Math.trunc(i / side) * size
+          for (let yy = Math.floor(y / 32) * 32; yy < y + size; yy += 32) for (let xx = Math.floor(x / 32) * 32; xx < x + size; xx += 32) ground.add(`${xx},${yy}`)
+        })
+      }
+    }
+    const bare: string[] = []
+    const s = VILLAGE_SCENERY
+    for (let y = Math.floor(s.y0 / 32) * 32; y < s.y1; y += 32) {
+      for (let x = Math.floor(s.x0 / 32) * 32; x < s.x1; x += 32) if (!insideVillage(x + 16, y + 16) && !ground.has(`${x},${y}`)) bare.push(`${x},${y}`)
+    }
+    expect(bare).toEqual([])
+  })
+})
 
 for (const room of HW2_ROOMS) {
   const template = LOBBY_TEMPLATES.find((t) => t.id === room.id)

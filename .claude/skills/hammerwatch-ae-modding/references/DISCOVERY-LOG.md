@@ -1753,3 +1753,8 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   the absolute `actors/bosses/doombringer/units/PROJUNIT.unit` (`%replace PROJUNIT rock_splinter_1/2`), which
   shipped neither the splinters nor the `hw2/` prefix. An absolute macro path now carries the prefix when the file it
   substitutes to ships. [UNVERIFIED in game] whether his splinters fire now.
+- `[VERIFIED]` (2026-11-30) Both HW2 lobbies load in AE with nothing of HW2's scripting (`dungeon_11290001`,
+  `002`): the Restored Throne Room confirmed as it is. The village's oaks drew over the palisade, and past the
+  fence the screen was black: its cleanup now moves trees off the fence lines and keeps 320 px of the island past it
+  (the region's own ground, coast and houses), its void painted with `grass_1_default` and a fixed scatter of oaks.
+  HW2's `____minimap_*` tilesets and `_splash_*` decals draw no ground of their own.
