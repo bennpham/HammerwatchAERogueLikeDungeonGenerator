@@ -1758,3 +1758,7 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   fence the screen was black: its cleanup now moves trees off the fence lines and keeps 320 px of the island past it
   (the region's own ground, coast and houses), its void painted with `grass_1_default` and a fixed scatter of oaks.
   HW2's `____minimap_*` tilesets and `_splash_*` decals draw no ground of their own.
+- `[VERIFIED]` (2026-11-30) Lobby candidates surveyed, AE and HW2: `docs/discovery/lobby-candidates.md` (list,
+  costs, and the plan for adding one). AE's `hwr/town_ending.lvl` and survival's `shaftlocke_mountains_shops.lvl` are
+  both The Outlook again (near-duplicates of `shaftlocke_town`); survival's `desert_caves_shops.lvl` is a ready shop
+  plateau with four vendors. HW2's campaign pack holds 146 levels, its towns built from prefabs.
