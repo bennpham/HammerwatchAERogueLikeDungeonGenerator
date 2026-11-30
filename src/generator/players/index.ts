@@ -5,6 +5,8 @@ export {
   PLAYER_KEY_PREFIX,
   SHARED_SKILL_PATHS,
   SKILL_FILE_BY_PATH,
+  STOCK_DATA,
+  buildPlayerData,
   chainLevels,
   classesOwning,
   formatPlayerLine,
@@ -32,7 +34,7 @@ export {
 } from './ladder'
 export type { AddedFieldSpec, AddedTier } from './ladder'
 export { addedTiers, applyChainLevels, setChainLevels, totalShopCost } from './levels'
-export type { PlayerFieldDef, PlayerTweaks } from './fields'
+export type { PlayerData, PlayerFieldDef, PlayerTweaks } from './fields'
 export {
   CLASS_STATS,
   COMBO_BUFFS_PATH,

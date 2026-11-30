@@ -7,7 +7,16 @@ import {
   stockLadderBase,
   templateTier
 } from './ladder'
-import type { PlayerChain, PlayerSkillFile, PlayerTier, PlayerValue } from './model'
+import type {
+  PlayerChain,
+  PlayerClass,
+  PlayerExtraValue,
+  PlayerShopPrice,
+  PlayerSkillFile,
+  PlayerStock,
+  PlayerTier,
+  PlayerValue
+} from './model'
 import { PLAYER_STOCK } from './stock.generated'
 
 /**
@@ -120,20 +129,29 @@ export function boughtRoot(file: PlayerSkillFile): PlayerChain | undefined {
   return root?.tiers[0]?.cost === undefined ? undefined : root
 }
 
-/** Skill files more than one class lists — the ones a class can fork. */
-export const SHARED_SKILL_PATHS: ReadonlySet<string> = (() => {
-  const owners = new Map<string, number>()
-  for (const c of PLAYER_STOCK.classes) for (const s of c.skills) owners.set(s.path, (owners.get(s.path) ?? 0) + 1)
-  return new Set([...owners].filter(([, n]) => n > 1).map(([p]) => p))
-})()
-
-export const SKILL_FILE_BY_PATH: ReadonlyMap<string, PlayerSkillFile> = new Map(
-  PLAYER_STOCK.skills.map((s) => [s.path, s])
-)
+/**
+ * Everything the Players tab and the patches read: the classes, skill files,
+ * prices and extras, and the fields built from them. {@link STOCK_DATA} is
+ * AE's own (the snapshot); every function that reads players data takes one,
+ * defaulting to it, so the same code serves a set with loaded class mods.
+ */
+export interface PlayerData {
+  readonly classes: readonly PlayerClass[]
+  readonly skills: readonly PlayerSkillFile[]
+  readonly shop: readonly PlayerShopPrice[]
+  readonly extras: readonly PlayerExtraValue[]
+  readonly fields: readonly PlayerFieldDef[]
+  readonly fieldMap: ReadonlyMap<string, PlayerFieldDef>
+  /** every chain by key, with its file */
+  readonly chainByKey: ReadonlyMap<string, { file: PlayerSkillFile; chain: PlayerChain }>
+  readonly skillByPath: ReadonlyMap<string, PlayerSkillFile>
+  /** skill files more than one class lists: the ones a class can fork */
+  readonly sharedPaths: ReadonlySet<string>
+}
 
 /** The classes that list a skill file, in classes.sval order. */
-export function classesOwning(path: string): string[] {
-  return PLAYER_STOCK.classes.filter((c) => c.skills.some((s) => s.path === path)).map((c) => c.id)
+function owningClasses(classes: readonly PlayerClass[], path: string): string[] {
+  return classes.filter((c) => c.skills.some((s) => s.path === path)).map((c) => c.id)
 }
 
 function valueFields(
@@ -164,9 +182,9 @@ function valueFields(
   return out
 }
 
-export const PLAYER_FIELDS: readonly PlayerFieldDef[] = (() => {
+function buildFields(stock: PlayerStock, sharedPaths: ReadonlySet<string>): PlayerFieldDef[] {
   const out: PlayerFieldDef[] = []
-  for (const c of PLAYER_STOCK.classes) {
+  for (const c of stock.classes) {
     for (const [stat, v] of Object.entries(c.stats)) {
       out.push({
         key: statKey(c.id, stat),
@@ -180,9 +198,9 @@ export const PLAYER_FIELDS: readonly PlayerFieldDef[] = (() => {
       })
     }
   }
-  for (const file of PLAYER_STOCK.skills) {
+  for (const file of stock.skills) {
     const scopes: Array<string | undefined> = [undefined]
-    if (SHARED_SKILL_PATHS.has(file.path)) scopes.push(...classesOwning(file.path))
+    if (sharedPaths.has(file.path)) scopes.push(...owningClasses(stock.classes, file.path))
     for (const classId of scopes) {
       for (const chain of file.chains) {
         chain.tiers.forEach((tier, i) => out.push(...valueFields(file, chain, i, tier, classId)))
@@ -241,29 +259,61 @@ export const PLAYER_FIELDS: readonly PlayerFieldDef[] = (() => {
       }
     }
   }
-  for (const p of PLAYER_STOCK.shop) {
+  for (const p of stock.shop) {
     out.push({ key: shopKey(p.id), type: 'int', stock: p.stock, kind: 'cost', path: p.path, line: p.line, name: 'cost', shopId: p.id })
   }
-  for (const e of PLAYER_STOCK.extras) {
+  for (const e of stock.extras) {
     out.push({ key: extraKey(e.id), type: e.type, stock: e.stock, kind: 'param', path: e.path, line: e.line, name: e.id, extraId: e.id })
   }
   return out
-})()
+}
 
-export const PLAYER_FIELD_MAP: ReadonlyMap<string, PlayerFieldDef> = new Map(PLAYER_FIELDS.map((f) => [f.key, f]))
+/** A players data set from a snapshot of AE's `players/` (and, later, loaded class mods). */
+export function buildPlayerData(stock: PlayerStock): PlayerData {
+  const owners = new Map<string, number>()
+  for (const c of stock.classes) for (const s of c.skills) owners.set(s.path, (owners.get(s.path) ?? 0) + 1)
+  const sharedPaths: ReadonlySet<string> = new Set([...owners].filter(([, n]) => n > 1).map(([p]) => p))
+  const fields = buildFields(stock, sharedPaths)
+  return {
+    classes: stock.classes,
+    skills: stock.skills,
+    shop: stock.shop,
+    extras: stock.extras,
+    fields,
+    fieldMap: new Map(fields.map((f) => [f.key, f])),
+    chainByKey: new Map(stock.skills.flatMap((file) => file.chains.map((chain) => [chain.key, { file, chain }] as const))),
+    skillByPath: new Map(stock.skills.map((s) => [s.path, s])),
+    sharedPaths
+  }
+}
 
-/** Every chain by key, with its file. */
-export const CHAIN_BY_KEY: ReadonlyMap<string, { file: PlayerSkillFile; chain: PlayerChain }> = new Map(
-  PLAYER_STOCK.skills.flatMap((file) => file.chains.map((chain) => [chain.key, { file, chain }] as const))
-)
+/** AE's own players data, from the snapshot. */
+export const STOCK_DATA: PlayerData = buildPlayerData(PLAYER_STOCK)
+
+/** Skill files more than one stock class lists — the ones a class can fork. */
+export const SHARED_SKILL_PATHS: ReadonlySet<string> = STOCK_DATA.sharedPaths
+
+export const SKILL_FILE_BY_PATH: ReadonlyMap<string, PlayerSkillFile> = STOCK_DATA.skillByPath
+
+export const PLAYER_FIELDS: readonly PlayerFieldDef[] = STOCK_DATA.fields
+
+export const PLAYER_FIELD_MAP: ReadonlyMap<string, PlayerFieldDef> = STOCK_DATA.fieldMap
+
+/** Every stock chain by key, with its file. */
+export const CHAIN_BY_KEY: ReadonlyMap<string, { file: PlayerSkillFile; chain: PlayerChain }> = STOCK_DATA.chainByKey
+
+/** The classes that list a skill file, in classes.sval order. */
+export function classesOwning(path: string, data: PlayerData = STOCK_DATA): string[] {
+  return owningClasses(data.classes, path)
+}
 
 /**
  * How many tiers a chain has with these overrides (lowercased keys): its
  * `levels`, kept within what the chain allows, else stock.
  */
-export function chainLevels(chainKey: string, tweaks: PlayerTweaks): number {
-  const stock = CHAIN_BY_KEY.get(chainKey)?.chain.tiers.length ?? 1
-  const field = PLAYER_FIELD_MAP.get(levelsKey(chainKey))
+export function chainLevels(chainKey: string, tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): number {
+  const stock = data.chainByKey.get(chainKey)?.chain.tiers.length ?? 1
+  const field = data.fieldMap.get(levelsKey(chainKey))
   const v = tweaks[levelsKey(chainKey)]
   if (field === undefined || v === undefined || !Number.isFinite(v)) return stock
   return Math.min(field.maxLevel ?? stock, Math.max(1, Math.trunc(v)))
@@ -272,9 +322,9 @@ export function chainLevels(chainKey: string, tweaks: PlayerTweaks): number {
 const ADDED_KEY = /^player\.([^.@]+)\.(\d+)\.([^.]+)$/
 
 /** A number of a tier past stock (`player.<chain>.<tier>.<field>`, tier above stock), or undefined. */
-function addedField(key: string): PlayerFieldDef | undefined {
+function addedField(key: string, data: PlayerData): PlayerFieldDef | undefined {
   const m = ADDED_KEY.exec(key)
-  const found = m === null ? undefined : CHAIN_BY_KEY.get(m[1])
+  const found = m === null ? undefined : data.chainByKey.get(m[1])
   if (m === null || found === undefined || !canAddTiers(found.chain)) return undefined
   const { file, chain } = found
   const tier = Number(m[2])
@@ -297,26 +347,26 @@ function addedField(key: string): PlayerFieldDef | undefined {
 }
 
 /** The field a key names (lowercased), a tier past stock included. */
-export function playerField(key: string): PlayerFieldDef | undefined {
-  return PLAYER_FIELD_MAP.get(key) ?? addedField(key)
+export function playerField(key: string, data: PlayerData = STOCK_DATA): PlayerFieldDef | undefined {
+  return data.fieldMap.get(key) ?? addedField(key, data)
 }
 
-export function isPlayerKey(key: string): boolean {
-  return playerField(key.toLowerCase()) !== undefined
+export function isPlayerKey(key: string, data: PlayerData = STOCK_DATA): boolean {
+  return playerField(key.toLowerCase(), data) !== undefined
 }
 
 /**
  * Keep only real, finite, non-stock overrides of known keys (lowercased). A
  * tier past stock keeps its overrides while the chain still has it.
  */
-export function prunePlayerTweaks(tweaks: PlayerTweaks): PlayerTweaks {
+export function prunePlayerTweaks(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const lower: PlayerTweaks = {}
   for (const [raw, value] of Object.entries(tweaks)) lower[raw.toLowerCase()] = value
   const out: PlayerTweaks = {}
   for (const [key, value] of Object.entries(lower)) {
-    const field = playerField(key)
+    const field = playerField(key, data)
     if (field === undefined || !Number.isFinite(value)) continue
-    if (field.added === true ? field.tier! > chainLevels(field.chainKey!, lower) : value === field.stock) continue
+    if (field.added === true ? field.tier! > chainLevels(field.chainKey!, lower, data) : value === field.stock) continue
     out[key] = field.type === 'int' ? Math.trunc(value) : value
   }
   return out
@@ -333,8 +383,8 @@ export function formatPlayerLine(key: string, value: number): string {
  * override its base carried; never for a tier past stock, which has no fixed
  * default), else the number (truncated for an int).
  */
-export function parsePlayerValue(keyLower: string, raw: string): number | 'stock' | undefined {
-  const field = playerField(keyLower)
+export function parsePlayerValue(keyLower: string, raw: string, data: PlayerData = STOCK_DATA): number | 'stock' | undefined {
+  const field = playerField(keyLower, data)
   const n = Number.parseFloat(raw)
   if (field === undefined || Number.isNaN(n)) return undefined
   if (n === field.stock && field.added !== true) return 'stock'

@@ -1,8 +1,7 @@
-import { chainLevels, skillKey, startingLevelKey, statKey, unlockKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { STOCK_DATA, chainLevels, skillKey, startingLevelKey, statKey, unlockKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import { classLabel, skillFileLabel } from './labels'
 import { addedTiers } from './levels'
-import { PLAYER_STOCK } from './stock.generated'
 
 /**
  * The Loadout tab: for each class, what it starts with and what it ends up
@@ -35,8 +34,8 @@ const BODY: Array<{ stat: string; bind: string; name: string }> = [
 ]
 const BODY_BINDS = new Set(BODY.map((b) => b.bind))
 
-export function buildLoadouts(tweaks: PlayerTweaks): ClassLoadout[] {
-  return PLAYER_STOCK.classes.map((c) => {
+export function buildLoadouts(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): ClassLoadout[] {
+  return data.classes.map((c) => {
     // a class's own value (its copy of a shared file), else everyone's, else stock
     const value = (chain: string, tier: number, field: string, stock: number) =>
       tweaks[skillKey(chain, tier, field, c.id)] ?? tweaks[skillKey(chain, tier, field)] ?? stock
@@ -44,7 +43,7 @@ export function buildLoadouts(tweaks: PlayerTweaks): ClassLoadout[] {
       tweaks[skillKey(chain, tier, field, c.id)] !== undefined || tweaks[skillKey(chain, tier, field)] !== undefined
 
     const files = c.skills
-      .map((s) => PLAYER_STOCK.skills.find((f) => f.path === s.path))
+      .map((s) => data.skillByPath.get(s.path))
       .filter((f) => f !== undefined)
 
     let totalCost = 0
@@ -64,7 +63,7 @@ export function buildLoadouts(tweaks: PlayerTweaks): ClassLoadout[] {
         )
         // a modifier's levels count only once its skill is owned
         const owned = isRootChain || rootOwned ? ownedLevels : 0
-        const levels = chainLevels(chain.key, tweaks)
+        const levels = chainLevels(chain.key, tweaks, data)
         // the tiers the chain has: the stock ones it kept, then any added past
         // stock (their buff arguments are not binds)
         const binds = new Set(Object.keys(chain.tiers[chain.tiers.length - 1].binds))
@@ -73,7 +72,7 @@ export function buildLoadouts(tweaks: PlayerTweaks): ClassLoadout[] {
             cost: tier.cost === undefined ? undefined : { value: value(chain.key, i + 1, 'cost', tier.cost.stock), stock: tier.cost.stock },
             binds: Object.entries(tier.binds).map(([name, b]) => ({ name, v: value(chain.key, i + 1, name, b.stock), changed: isChanged(chain.key, i + 1, name) }))
           })),
-          ...addedTiers(chain.key, tweaks, c.id).map((a) => ({
+          ...addedTiers(chain.key, tweaks, c.id, data).map((a) => ({
             cost: a.values.cost === undefined ? undefined : { value: a.values.cost, stock: 0 },
             binds: Object.entries(a.values)
               .filter(([name]) => binds.has(name))

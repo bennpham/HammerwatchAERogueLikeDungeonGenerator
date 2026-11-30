@@ -1,6 +1,5 @@
-import { PLAYER_FIELD_MAP, classesOwning, skillKey } from './fields'
-import type { PlayerTweaks } from './fields'
-import { PLAYER_STOCK } from './stock.generated'
+import { STOCK_DATA, classesOwning, skillKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 
 /**
  * Move speed. AE has no per-class speed stat: every class owns one of two
@@ -30,17 +29,17 @@ export const SPEED_FILES: Readonly<Record<SpeedGroup, string>> = {
 
 const pathOf = (group: SpeedGroup): string => `players/shared/skills/${SPEED_FILES[group]}.sval`
 
-export function speedGroupOf(classId: string): SpeedGroup {
-  return classesOwning(pathOf('melee')).includes(classId) ? 'melee' : 'ranged'
+export function speedGroupOf(classId: string, data: PlayerData = STOCK_DATA): SpeedGroup {
+  return classesOwning(pathOf('melee'), data).includes(classId) ? 'melee' : 'ranged'
 }
 
-export function classesIn(group: SpeedGroup): string[] {
-  return classesOwning(pathOf(group))
+export function classesIn(group: SpeedGroup, data: PlayerData = STOCK_DATA): string[] {
+  return classesOwning(pathOf(group), data)
 }
 
 /** The chain keys and tier numbers that carry the speed, root first. */
 function ladder(group: SpeedGroup): Array<{ chain: string; tier: number; stock: number }> {
-  const file = PLAYER_STOCK.skills.find((f) => f.stem === SPEED_FILES[group])
+  const file = STOCK_DATA.skills.find((f) => f.stem === SPEED_FILES[group])
   const out: Array<{ chain: string; tier: number; stock: number }> = []
   for (const chain of file?.chains ?? []) {
     chain.tiers.forEach((t, i) => {
@@ -60,8 +59,8 @@ export function speedOf(tweaks: PlayerTweaks, group: SpeedGroup, classId?: strin
   return classId === undefined ? all : (tweaks[skillKey(root.chain, root.tier, BIND, classId)] ?? all)
 }
 
-function isSpeedKey(key: string): boolean {
-  const f = PLAYER_FIELD_MAP.get(key)
+function isSpeedKey(key: string, data: PlayerData): boolean {
+  const f = data.fieldMap.get(key)
   return f !== undefined && f.name === BIND && f.path.startsWith('players/shared/skills/shared_speed')
 }
 
@@ -83,31 +82,31 @@ export function setGroupSpeed(tweaks: PlayerTweaks, group: SpeedGroup, start: nu
   return out
 }
 
-export function setClassSpeed(tweaks: PlayerTweaks, classId: string, start: number): PlayerTweaks {
+export function setClassSpeed(tweaks: PlayerTweaks, classId: string, start: number, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const out = { ...tweaks }
-  writeLadder(out, speedGroupOf(classId), start, classId)
+  writeLadder(out, speedGroupOf(classId, data), start, classId)
   return out
 }
 
 /** Everyone at one speed: both groups, and no class copies. */
-export function setEveryoneSpeed(tweaks: PlayerTweaks, start: number): PlayerTweaks {
-  const out = clearClassSpeeds(tweaks)
+export function setEveryoneSpeed(tweaks: PlayerTweaks, start: number, data: PlayerData = STOCK_DATA): PlayerTweaks {
+  const out = clearClassSpeeds(tweaks, data)
   writeLadder(out, 'ranged', start)
   writeLadder(out, 'melee', start)
   return out
 }
 
-function clearClassSpeeds(tweaks: PlayerTweaks): PlayerTweaks {
+function clearClassSpeeds(tweaks: PlayerTweaks, data: PlayerData): PlayerTweaks {
   const out: PlayerTweaks = {}
   for (const [k, v] of Object.entries(tweaks)) {
-    if (!(isSpeedKey(k) && PLAYER_FIELD_MAP.get(k)!.classId !== undefined)) out[k] = v
+    if (!(isSpeedKey(k, data) && data.fieldMap.get(k)!.classId !== undefined)) out[k] = v
   }
   return out
 }
 
-export function deriveSpeedMode(tweaks: PlayerTweaks): SpeedMode {
+export function deriveSpeedMode(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): SpeedMode {
   for (const k of Object.keys(tweaks)) {
-    if (isSpeedKey(k) && PLAYER_FIELD_MAP.get(k)!.classId !== undefined) return 'class'
+    if (isSpeedKey(k, data) && data.fieldMap.get(k)!.classId !== undefined) return 'class'
   }
   return speedOf(tweaks, 'ranged') === speedOf(tweaks, 'melee') ? 'everyone' : 'group'
 }
@@ -117,12 +116,12 @@ export function deriveSpeedMode(tweaks: PlayerTweaks): SpeedMode {
  * can express it: to `everyone` takes the ranged speed for all; to `group`
  * drops the class copies; to `class` gives every class a copy at its speed.
  */
-export function applySpeedMode(mode: SpeedMode, tweaks: PlayerTweaks): PlayerTweaks {
-  if (mode === 'everyone') return setEveryoneSpeed(tweaks, speedOf(tweaks, 'ranged'))
-  if (mode === 'group') return clearClassSpeeds(tweaks)
+export function applySpeedMode(mode: SpeedMode, tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
+  if (mode === 'everyone') return setEveryoneSpeed(tweaks, speedOf(tweaks, 'ranged'), data)
+  if (mode === 'group') return clearClassSpeeds(tweaks, data)
   let out = { ...tweaks }
-  for (const c of PLAYER_STOCK.classes) {
-    out = setClassSpeed(out, c.id, speedOf(tweaks, speedGroupOf(c.id), c.id))
+  for (const c of data.classes) {
+    out = setClassSpeed(out, c.id, speedOf(tweaks, speedGroupOf(c.id, data), c.id), data)
   }
   return out
 }
