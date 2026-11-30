@@ -21,11 +21,16 @@ spikes. Report each as `CONFIRMED` or `BROKEN: what happened`, with the relevant
   turns one into the other: 44 of AE's 45 player sheets come out byte-identical to
   `assets.bin`'s, the last one pixel off (two packed values extract to the same raw one). The
   spike now ships unpacked sheets compiled (flag 3), which keeps the player-colour tinting a baked
-  `.png` would lose. Retest with `--mods <dir>`.
+  `.png` would lose. Retest with `--mods <dir>`. Against the mods' own workshop packs, the
+  compiled Dragonslayer and Druid sheets match the packed ones except for a few pixels one level
+  apart (the same extract ambiguity); Druid's three sheets are byte-identical.
+- **S1b, S4 CONFIRMED:** "01 is completely fine" (2026-11-30, second play).
+- The first retest of `dungeon_11300002` was still the old build (raw sheets): the rebuild had no
+  unpacked folder to read. Rebuilt 2026-11-30 from the files recovered out of the old pack, with
+  the sheets compiled (flag 3).
 - **AE also loads unpacked mods from `<AE>/mods/<name>/`** (the modifiers list showed each class
   twice while the workshop copies were subscribed too). So that folder is AE's own non-Steam way
   to install a mod, and the app should look there as well as in the workshop.
-- Still to see: S1b (the main menu and character list after leaving) and S4 (the 1.5 speed copy).
 
 ## What the files say [VERIFIED by reading them]
 
