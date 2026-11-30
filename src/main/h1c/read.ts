@@ -141,13 +141,18 @@ export function entryData(entry: PackEntry, readAt: ReadAt): Uint8Array {
  * through `readAt` so the 60+ MB pack never has to be in memory. `size` is
  * the pack's length; the walk must end exactly there. `magic` is AE's by
  * default; Hammerwatch 2's pack is the same layout under `HW2R`.
+ *
+ * The u32 after the hash is the length of a binary-SVAL info dict, 0 in
+ * assets.bin. A workshop resource mod (`<item>/<mod>.bin`, `HW1R`) stores
+ * its `info.xml` there (name, author, description), and has no logo.
  */
 export function readHw1rIndex(readAt: ReadAt, size: number, magic: string = ASSETS_MAGIC): Map<string, PackEntry> {
-  const head = readAt(0, 17)
+  const head = readAt(0, 13)
   if (new TextDecoder().decode(head.subarray(0, 4)) !== magic) throw new Error(`assets: no ${magic} header`)
-  const count = u32Of(head, 13)
+  const infoLen = u32Of(head, 9)
+  const count = u32Of(readAt(13 + infoLen, 4), 0)
   const entries = new Map<string, PackEntry>()
-  let o = 17
+  let o = 17 + infoLen
   for (let i = 0; i < count; i++) {
     const entry = readEntryHeader(readAt, o)
     entries.set(entry.path, entry)
