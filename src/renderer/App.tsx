@@ -37,7 +37,14 @@ interface Toast {
 
 export function App() {
   const [params, setParams] = useState<DungeonParameters>(defaultParameters)
-  const [settings, setSettings] = useState<AppSettings>({ hammerwatchPath: '', cleanupFiles: true, writeDescription: false, hw2Path: '' })
+  const [settings, setSettings] = useState<AppSettings>({
+    hammerwatchPath: '',
+    cleanupFiles: true,
+    writeDescription: false,
+    hw2Path: '',
+    classModFolders: [],
+    enabledClassMods: []
+  })
   const [seedInput, setSeedInput] = useState('')
   const [busy, setBusy] = useState(false)
   /** a generation is running in main's worker; the Generate button turns into Cancel */

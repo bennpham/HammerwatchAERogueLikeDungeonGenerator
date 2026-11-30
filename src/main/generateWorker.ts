@@ -13,6 +13,13 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { generateDungeon } from '../generator'
 import type { DungeonParameters } from '../generator'
 import type { ContentSource } from '../generator/custom/sources'
+import type { ClassModSnapshot } from '../generator/players/mods'
 
-const { params, seed, sources } = workerData as { params: DungeonParameters; seed?: number; sources?: ContentSource[] }
-parentPort!.postMessage(generateDungeon(params, seed, { sources: sources ?? [] }))
+const { params, seed, sources, classMods } = workerData as {
+  params: DungeonParameters
+  seed?: number
+  sources?: ContentSource[]
+  /** the ticked class mods' snapshots (custom/classMods) */
+  classMods?: ClassModSnapshot[]
+}
+parentPort!.postMessage(generateDungeon(params, seed, { sources: sources ?? [], classMods: classMods ?? [] }))
