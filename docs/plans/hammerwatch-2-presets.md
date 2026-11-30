@@ -14,7 +14,7 @@ finds both.
   bosses as fodder.
 - **Classic:** four tiers, one per HW2 player preset (level 1, 10, 25, 50), each with its own monsters
   and bosses. Plus HW2 twists on the four stock classics, in their own subsection.
-- **Campaign Mode:** a Hammerwatch 2 campaign from the level-1 preset, the house lobby, gold enough to
+- **Campaign Mode:** a Hammerwatch 2 campaign from the level-1 preset, Hammer Island's village to start and the Restored Throne Room before each fight (2026-11-30; Classic Tiers too), gold enough to
   build up to HW2's bosses, and longer. Plus throwbacks to the Castle, Shaftlocke and Desert campaigns,
   made longer, with HW2 enemies and bosses on top.
 - **Claude Generated:** 4 dungeon presets (Boss Hunt among them: an Endgame party against a crowd of

@@ -50,6 +50,8 @@ export interface Act {
 /** One campaign: its town, its acts, the family's full wave table and the tier steps. */
 export interface CampaignModeDef {
   town: string
+  /** the room of every town after the first, each before a fight; `town` when absent */
+  bossPrepTown?: string
   /** the first town's music; the towns before a fight play `bossPrepMusic` */
   townMusic: string
   /** the towns before a fight; `boss_1` when absent */
@@ -113,7 +115,7 @@ export function acts(def: CampaignModeDef): DungeonParameters {
   // explicitly, or a re-imported parameters.txt gives it the default's boss_1
   const lobbies: LobbyOptions[] = Array.from({ length: n + 1 }, (_, t) =>
     lobby('BETA-dungeon-prep', {
-      preset: def.town,
+      preset: t === 0 ? def.town : (def.bossPrepTown ?? def.town),
       startingGold: gold[t],
       shopCategories: townShops(def.skillTiers[t], def.itemTiers[t]),
       music: t === 0 ? def.townMusic : (def.bossPrepMusic ?? 'boss_1')

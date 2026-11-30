@@ -28,6 +28,7 @@ import { plainParameters } from './params'
 import { samplePool } from './mysterySample'
 import { noUpgrades, oneOfEachUpgrade } from '../src/generator/lobby/payout'
 import type { CampaignSlot } from '../src/generator/campaign'
+import type { ContentContext } from '../src/generator/custom/sources'
 
 const fieldsOf = (issues: Array<{ field: string }>) => issues.map((i) => i.field)
 
@@ -195,10 +196,10 @@ describe('lobby validation', () => {
   // Patches lobby 0 — `defaultParameters()` ships two, and every rule here is
   // per-lobby (field keys are `lobbies.0.*`), so one exercises them all. Same
   // shape as `withBoss` below it, patching fight 0.
-  const withLobby = (patch: Partial<ReturnType<typeof defaultLobby>>) => {
+  const withLobby = (patch: Partial<ReturnType<typeof defaultLobby>>, content?: ContentContext) => {
     const p = defaultParameters()
     p.lobbies = p.lobbies.map((lobby, i) => (i === 0 ? { ...lobby, ...patch } : lobby))
-    return validateParameters(p)
+    return validateParameters(p, content)
   }
 
   it('accepts the default lobbies', () => {
@@ -215,7 +216,17 @@ describe('lobby validation', () => {
 
   it('accepts every shipped preset id', () => {
     for (const preset of LOBBY_PRESETS) {
-      expect(withLobby({ preset: preset.id }).errors, preset.id).toEqual([])
+      expect(withLobby({ preset: preset.id }, preset.source === undefined ? undefined : { sources: [preset.source] }).errors, preset.id).toEqual([])
+    }
+  })
+
+  it('refuses a Hammerwatch 2 room unless HW2 is loaded', () => {
+    const hw2 = LOBBY_PRESETS.filter((p) => p.source === 'hw2')
+    expect(hw2.length).toBeGreaterThan(0)
+    for (const preset of hw2) {
+      const result = withLobby({ preset: preset.id })
+      expect(result.errors.map((e) => e.field), preset.id).toEqual(['lobbies.0.preset'])
+      expect(result.errors[0].message, preset.id).toMatch(/Hammerwatch 2 content.*another lobby/)
     }
   })
 

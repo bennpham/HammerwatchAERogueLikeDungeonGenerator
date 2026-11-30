@@ -177,6 +177,50 @@ describe('planning a copy', () => {
     expect(p.notes).toEqual(['not in the source: doodads/walls/__guide.png'])
   })
 
+  // HW2's carpets: `%replace CARPETTYPE carpet_plush_red`, and the shared include draws `./CARPETTYPE.png`.
+  // AE substitutes it at load, so the copy must ship each unit's own texture (the throne room lobby
+  // stopped on "Couldn't find texture hw2/doodads/carpeting/carpet_plush_red.png", 2026-11-29).
+  it("ships the texture a unit's %replace macro names in a shared include, per unit", () => {
+    const p = plan(
+      {
+        'doodads/carpeting/red.unit': '%replace CARPETTYPE carpet_plush_red\n%include doodads/carpeting/_base.inc',
+        'doodads/carpeting/blue.unit': '%replace CARPETTYPE carpet_plush_blue\n%include doodads/carpeting/_base.inc',
+        'doodads/carpeting/_base.inc': '<unit><sprite texture="./CARPETTYPE.png"/></unit>',
+        'doodads/carpeting/carpet_plush_red.png': [1],
+        'doodads/carpeting/carpet_plush_blue.png': [2]
+      },
+      ['hw2/doodads/carpeting/red.unit', 'hw2/doodads/carpeting/blue.unit']
+    )
+    expect(p.errors).toEqual([])
+    expect(p.notes).toEqual([])
+    expect(p.files.map((f) => f.path)).toEqual([
+      'hw2/doodads/carpeting/_base.inc',
+      'hw2/doodads/carpeting/blue.unit',
+      'hw2/doodads/carpeting/carpet_plush_blue.png',
+      'hw2/doodads/carpeting/carpet_plush_red.png',
+      'hw2/doodads/carpeting/red.unit'
+    ])
+    // the include ships as written: AE's preprocessor substitutes the macro itself
+    expect(textOf(p, 'hw2/doodads/carpeting/_base.inc')).toContain('texture="./CARPETTYPE.png"')
+  })
+
+  // Doombringer's splinter shooters: `%replace PROJUNIT rock_splinter_2`, and their include fires
+  // `actors/bosses/doombringer/units/PROJUNIT.unit`, an absolute path. It must carry the prefix,
+  // or AE's substitution looks outside hw2/.
+  it('prefixes an absolute path written with a macro when the file it substitutes to ships', () => {
+    const p = plan(
+      {
+        'actors/boss/shooter_1.unit': '%replace PROJUNIT splinter_2\n%include "actors/boss/shooter.inc"',
+        'actors/boss/shooter.inc': '<unit><string name="projectile">actors/boss/PROJUNIT.unit</string></unit>',
+        'actors/boss/splinter_2.unit': '<unit/>'
+      },
+      ['hw2/actors/boss/shooter_1.unit']
+    )
+    expect(p.errors).toEqual([])
+    expect(p.files.map((f) => f.path)).toContain('hw2/actors/boss/splinter_2.unit')
+    expect(textOf(p, 'hw2/actors/boss/shooter.inc')).toContain('>hw2/actors/boss/PROJUNIT.unit<')
+  })
+
   it("resolves a shared include's relative paths per unit", () => {
     const p = plan(
       {

@@ -1733,3 +1733,32 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   the 99-tier shop: one class's health, mana, armor and main attack cost ~75 000 to tier 6, ~200 000 to tier 10,
   ~800 000 to tier 20. Stock Campaign Mode's `acts()` takes any number of floors an act now, with the stock three
   byte-identical. Spikes `dungeon_11260018`–`023` (`hw2-spikes.ts --presets`).
+- `[EMITTED]` (2026-11-29) Hammerwatch 2 rooms as lobbies (`custom/hw2/lobbies.ts`, `scripts/import-hw2-lobbies.ts`):
+  HW2's campaign is `scenarios/hammerwatch2.hsc`, an `HW2S` pack in AE's `.h1c` layout (146 levels; the
+  extract's `levels/` holds only 11). An HW2 level reads with our level reader as it is. Its towns are built
+  from prefabs (`prefabs/houses/*.pfb`, binary SVAL in `assets.bin` except two logs only the extract reads),
+  which the importer lays out as plain units and tiles, scripts dropped and `RandomChance` variants settled
+  one way. Every HW2 path ships under `hw2/`; HW2's `env_mask_*` indoor masks are dropped (material
+  `effects/env/env.mats:inside`, not AE's), as are crops and mushrooms (`GiveItem`, HW2's items). The plain oak
+  carries `WeatherEffect` (HW2's weather globals): a file patch removes it on copy, so neither room ships an HW2
+  script. Spikes `dungeon_11290001` (Restored Throne Room) and `002` (Hammer Island's village), installed with
+  their source in `editor/generated/`.
+- `[VERIFIED]` (2026-11-29) A scenario stops loading on a texture an HW2 unit names through a `%replace` macro
+  that the copy didn't carry: the Restored Throne Room lobby (`dungeon_11290001`) failed with "hw2/doodads/carpeting/
+  _carpet_parts_plush_red.unit (class UnitLoader): Couldn't find texture hw2/doodads/carpeting/carpet_plush_red.png".
+  The carpet unit sets `%replace CARPETTYPE carpet_plush_red`, and the shared `_carpet_parts_base.inc` draws
+  `./CARPETTYPE.png`; AE substitutes it at load, relative to the unit. The copier (`main/custom/copyPlan.ts`) now
+  applies each root's `%replace` macros to the paths it follows, and visits an include again under other macros. The
+  same fix found Doombringer's splinter shooters never carried their projectiles: `rock_splinter_shooter.inc` fires
+  the absolute `actors/bosses/doombringer/units/PROJUNIT.unit` (`%replace PROJUNIT rock_splinter_1/2`), which
+  shipped neither the splinters nor the `hw2/` prefix. An absolute macro path now carries the prefix when the file it
+  substitutes to ships. [UNVERIFIED in game] whether his splinters fire now.
+- `[VERIFIED]` (2026-11-30) Both HW2 lobbies load in AE with nothing of HW2's scripting (`dungeon_11290001`,
+  `002`): the Restored Throne Room confirmed as it is. The village's oaks drew over the palisade, and past the
+  fence the screen was black: its cleanup now moves trees off the fence lines and keeps 320 px of the island past it
+  (the region's own ground, coast and houses), its void painted with `grass_1_default` and a fixed scatter of oaks.
+  HW2's `____minimap_*` tilesets and `_splash_*` decals draw no ground of their own.
+- `[VERIFIED]` (2026-11-30) Lobby candidates surveyed, AE and HW2: `docs/discovery/lobby-candidates.md` (list,
+  costs, and the plan for adding one). AE's `hwr/town_ending.lvl` and survival's `shaftlocke_mountains_shops.lvl` are
+  both The Outlook again (near-duplicates of `shaftlocke_town`); survival's `desert_caves_shops.lvl` is a ready shop
+  plateau with four vendors. HW2's campaign pack holds 146 levels, its towns built from prefabs.

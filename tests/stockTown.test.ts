@@ -31,7 +31,9 @@ const stock = (town: StockTown): AeLevel => readLevel(readStockLevel(town.source
 const unit = (level: AeLevel, path: string) => level.units.find((u) => u.path === path)
 const units = (level: AeLevel, path: string) => level.units.filter((u) => u.path === path)
 const generate = (params: DungeonParameters): AeLevel => {
-  const result = generateDungeon(params, 555)
+  // a Hammerwatch 2 room (custom/hw2/lobbies.ts) needs HW2 loaded
+  const hw2 = params.lobbies.some((l) => l.preset.startsWith('hw2_'))
+  const result = generateDungeon(params, 555, hw2 ? { sources: ['hw2'] } : undefined)
   expect(result.ok, result.ok ? '' : result.errors.join(' ')).toBe(true)
   return levelsOf(result as DungeonResult).get('lobby0')!
 }

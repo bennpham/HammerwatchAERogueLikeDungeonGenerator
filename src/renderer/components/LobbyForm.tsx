@@ -22,6 +22,7 @@ import type {
 } from '../../generator'
 import { BoolField, NumberField, Section } from './fields'
 import { MusicPicker } from './MusicPicker'
+import { offerable, offeredLabel, useContentSources } from '../customContent'
 import { UpgradeCountFields } from './UpgradeCountFields'
 import { EquipmentTierRows } from './EquipmentTierRows'
 
@@ -36,6 +37,7 @@ export function LobbyForm({ params, issues, onChange }: LobbyFormProps) {
   // the count shrinks, so trimming the list does not throw away the view — the
   // same rule BossForm's fightIndex follows.
   const [lobbyIndex, setLobbyIndex] = useState(0)
+  const content = useContentSources()
   const lobbies = params.lobbies
   const active = Math.min(lobbyIndex, Math.max(0, lobbies.length - 1))
   const lobby = lobbies[active]
@@ -153,9 +155,10 @@ export function LobbyForm({ params, issues, onChange }: LobbyFormProps) {
                 value={lobby.preset}
                 onChange={(e) => setLobby(active, { preset: e.target.value })}
               >
-                {LOBBY_PRESETS.map((p) => (
+                {/* Hammerwatch 2 rooms only once Load custom has loaded HW2 (or while this lobby holds one) */}
+                {LOBBY_PRESETS.filter((p) => offerable(p.id, content) || p.id === lobby.preset).map((p) => (
                   <option key={p.id} value={p.id} title={p.description}>
-                    {p.label}
+                    {offeredLabel(p.id, p.label, content)}
                   </option>
                 ))}
               </select>

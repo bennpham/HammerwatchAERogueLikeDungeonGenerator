@@ -29,7 +29,25 @@ The towns keep their map, vendors and arrival. The castle bridge is cut out of a
 
 Re-run the importer after changing a cleanup: `tests/stockTown.test.ts` fails while an embedded copy is out of date. To add another stock room, add a `StockTown` to `STOCK_TOWNS`.
 
-To see a level, render it with `node scripts/render-level.mjs <level.lvl> <out.png> --crop x y w h [--collision] [--scale n]`. A level AE ships only packed can be unpacked first: `node scripts/run-ts.mjs scripts/unpack-h1c.ts <pack.h1c> <outDir> [path ...]`.
+### Hammerwatch 2 rooms
+
+With Hammerwatch 2 loaded (Load custom), the Lobby tab also offers rooms from HW2's own campaign (`src/generator/custom/hw2/lobbies.ts`): the Restored Throne Room and Hammer Island's village. Their importer reads HW2's campaign pack (`scenarios/hammerwatch2.hsc`, `HW2_ROOT` or the default Steam path):
+
+```sh
+node scripts/run-ts.mjs scripts/import-hw2-lobbies.ts [id ...] [--editor]
+```
+
+The cleanup crops the room and drops HW2's scripting, people and pickups. It lays the prefabs a town is built from out as plain units, and ships every HW2 path under `hw2/` so the install carries it. It then adds AE's own arrival, stalls, teleporter and payout spots, and checks the room is closed (`tests/closure.ts`). `--editor` also writes each room to `<AE>/editor/lobbies/<id>.lvl`.
+
+To rearrange one, open it in the AE editor, either from there or from a run installed with "keep source" (`editor/generated/<id>/levels/…/01_lobby1.lvl`), where the `hw2/` files sit beside it. Then re-import it by hand:
+
+```sh
+node scripts/import-ae-lobby.mjs <edited.lvl> --id hw2_throne_room --label "Restored Throne Room (HW2)" --source hw2
+```
+
+`--source hw2` keeps it offered only while HW2 is loaded. The lobby builder rewrites an edited room the same way it rewrites any lobby.
+
+To see a level, render it with `node scripts/render-level.mjs <level.lvl> <out.png> --crop x y w h [--collision] [--scale n]` (its `hw2/` paths are read from HW2's extract). A level AE ships only packed can be unpacked first: `node scripts/run-ts.mjs scripts/unpack-h1c.ts <pack.h1c> <outDir> [path ...]`.
 
 ## What the generator looks for
 

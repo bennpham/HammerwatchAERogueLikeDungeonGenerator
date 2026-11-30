@@ -90,6 +90,19 @@ export function tierLobbies(tier: Hw2Tier): LobbyOptions[] {
   ]
 }
 
+/** Hammerwatch 2's own rooms (custom/hw2/lobbies.ts): the run starts in the village, and the Throne Room comes before a fight. */
+export const HW2_TOWN = 'hw2_hammer_village'
+export const HW2_BOSS_PREP = 'hw2_throne_room'
+
+/** `tierLobbies` in Hammerwatch 2's own rooms: Hammer Island's village, then the Restored Throne Room before the fight. */
+export function hw2TierLobbies(tier: Hw2Tier): LobbyOptions[] {
+  const [first, second] = TIER_GOLD[tier]
+  return [
+    lobby(HW2_TOWN, { startingGold: first, music: 'hw2_town_day' }),
+    lobby(HW2_BOSS_PREP, { startingGold: second, music: 'hw2_at_the_gates' })
+  ]
+}
+
 /**
  * An escape floor's pool: `monsters` plus enough breakable battlements to make
  * a bit over 40% of it, the share the stock escape floors keep (tests/presets.test.ts).

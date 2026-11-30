@@ -1,7 +1,7 @@
 // Dev tool: install the Hammerwatch 2 spike scenarios (docs/discovery/hammerwatch-2-spikes.md)
 // into the local AE, through the app's own generate → copy → pack → install path.
 //
-//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--remove]
+//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--lobbies] [--remove]
 //
 //   dungeon_11260001  S1 + S3: HW2 themes, monsters and music on floors 1–3 (floor 2 on
 //                     default music, to hear AE's return), an HW2 arena and lobby track.
@@ -37,16 +37,22 @@
 //   dungeon_11260021  … the Hammerwatch 2 Campaign,
 //   dungeon_11260022  … Boss Hunt,
 //   dungeon_11260023  … Coastal Raid (open world).
+//   dungeon_11290001  The Hammerwatch 2 lobbies (--lobbies installs only these two): the Restored
+//                     Throne Room before floor 1 and again before the fight (blue, then red
+//                     teleporter), 10 000 gold and one of each upgrade on the floor.
+//   dungeon_11290002  … Hammer Island's village, the same way.
+//                     Both keep their source in <AE>/editor/generated/<id>/, to open the lobby
+//                     levels (01_lobby1.lvl, …) in the AE editor.
 //   dungeon_11260003  S4: dungeon_11260001's campaign, but every texture taken compiled from
 //                     HW2's res/assets.bin and packed as is.
 //
 // Each up to 017 starts with the Hammerwatch 2 level-50 player preset, fully upgraded; the
 // preset spikes start on their own tier's player preset, as a player gets it.
 //
-// --remove deletes all twenty-three .h1c files (and description .txt files) again.
+// --remove deletes all twenty-five .h1c files (and description .txt files) again.
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { applyEverythingFree, applyFullyUpgraded, campaignPresetById, defaultBossFight, defaultDungeonBoss, defaultParameters, defaultWorld, generateDungeon, playerPresetById } from '../../src/generator'
+import { applyEverythingFree, applyFullyUpgraded, campaignPresetById, defaultBossFight, shippedOrder, defaultDungeonBoss, defaultParameters, defaultWorld, generateDungeon, playerPresetById } from '../../src/generator'
 import type { DungeonParameters, DungeonResult, GeneratedFile } from '../../src/generator'
 import { parseSlotLabel } from '../../src/generator/campaign'
 import { installScenario } from '../../src/main/packer'
@@ -61,7 +67,7 @@ import { renderLevel } from '../../src/generator/ae/levelWriter'
 
 const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch Anniversary Edition'
 const HW2 = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
-const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023]
+const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023, 11290001, 11290002]
 
 if (process.argv.includes('--remove')) {
   for (const seed of SEEDS) {
@@ -236,7 +242,7 @@ function compiledFiles(r: DungeonResult): GeneratedFile[] {
   })
 }
 
-async function install(seed: number, params: DungeonParameters, compiled: boolean): Promise<void> {
+async function install(seed: number, params: DungeonParameters, compiled: boolean, keepSource = false): Promise<void> {
   const gen = generateDungeon(params, seed, content)
   if (!gen.ok) throw new Error(`${seed}: ${gen.errors.join('; ')}`)
   const r = gen as DungeonResult
@@ -247,7 +253,7 @@ async function install(seed: number, params: DungeonParameters, compiled: boolea
     if (custom.error !== undefined) throw new Error(custom.error)
     extra = custom.files
   }
-  const result = await installScenario(AE, r.campaignName, [...r.files, ...extra], false, r.assetOverrides)
+  const result = await installScenario(AE, r.campaignName, [...r.files, ...extra], keepSource, r.assetOverrides)
   console.log(`${r.campaignName}: ${result.message} (${r.customAssets.length} HW2 roots, ${extra.length} HW2 files)`)
 }
 
@@ -300,6 +306,29 @@ const BOSSES = [
 /** The HW2 campaign presets to try, by id, in seed order from 018. */
 const PRESET_SPIKES = ['hw2-classic-tier-1', 'hw2-classic-tier-4', 'hw2-twist-bonus', 'hw2-campaign', 'hw2-claude-boss-hunt', 'hw2-world-coastal-raid']
 
+/**
+ * A short run whose both lobbies are one HW2 room (custom/hw2/lobbies.ts): the first before floor 1
+ * (blue teleporter), the second before the fight (red), with 10 000 gold and one of each upgrade
+ * laid out, on the room's own HW2 music.
+ */
+function lobbyCampaign(room: string, music: string): DungeonParameters {
+  const p = defaultParameters()
+  p.levels = 2
+  p.levelOrder = shippedOrder(2)
+  p.lobbies = p.lobbies.map((l) => ({ ...l, preset: room, music, startingGold: 10000, upgrades: Object.fromEntries(Object.keys(l.upgrades).map((k) => [k, 1])) as typeof l.upgrades }))
+  return p
+}
+
+const LOBBY_SPIKES: Array<[room: string, music: string]> = [
+  ['hw2_throne_room', 'hw2_superbia_friendly'],
+  ['hw2_hammer_village', 'hw2_town_day']
+]
+
+if (process.argv.includes('--lobbies')) {
+  for (const [i, [room, music]] of LOBBY_SPIKES.entries()) await install(SEEDS[23 + i], lobbyCampaign(room, music), false, true)
+  process.exit(0)
+}
+
 if (process.argv.includes('--presets')) {
   for (const [i, id] of PRESET_SPIKES.entries()) await install(SEEDS[17 + i], campaignPresetById(id)!.build(), false)
   process.exit(0)
@@ -325,3 +354,4 @@ await install(SEEDS[14], floorBosses(['hw2_sinkage', 'hw2_shock_widow', 'hw2_dac
 await install(SEEDS[15], worldLineup(['hw2_sinkage', 'hw2_shock_widow', 'hw2_dace_arden', 'hw2_barrington']), false)
 await install(SEEDS[16], hw2ShopCampaign(), false)
 for (const [i, id] of PRESET_SPIKES.entries()) await install(SEEDS[17 + i], campaignPresetById(id)!.build(), false)
+for (const [i, [room, music]] of LOBBY_SPIKES.entries()) await install(SEEDS[23 + i], lobbyCampaign(room, music), false, true)
