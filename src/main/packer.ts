@@ -145,15 +145,20 @@ function powerShopOverride(read: ((path: string) => string | null) | null, edits
  * The stock files a scenario ships patched, read from this install's own
  * assets (`stockSource`): the power shop (always) and the Players tab's
  * overrides. `notes` says what could not be patched; the scenario still works
- * without it, just with stock values there.
+ * without it, just with stock values there. `mods` reads the class mods the
+ * scenario carries (custom/classMods/files.ts): a file one of them ships is
+ * patched from the mod's copy (its classes and skills, or a stock file it
+ * replaces), the rest from the game's.
  */
 export function assetOverrideFiles(
   aePath: string,
-  overrides: readonly PlayerFileOverride[]
+  overrides: readonly PlayerFileOverride[],
+  mods?: (path: string) => string | null
 ): { files: GeneratedFile[]; notes: string[] } {
   const files: GeneratedFile[] = []
   const notes: string[] = []
-  const read = stockSource(aePath)?.read ?? null
+  const stock = stockSource(aePath)?.read ?? null
+  const read = stock === null && mods === undefined ? null : (path: string) => mods?.(path) ?? stock?.(path) ?? null
   const potionPrices = overrides.find((o) => o.path === POWER_SHOP_SCRIPT)?.edits ?? []
   const powerShop = powerShopOverride(read, potionPrices)
   if ('content' in powerShop) {
@@ -209,6 +214,9 @@ export type PackWriter = (scenarioId: string, files: PackFile[]) => Uint8Array
  *   4. with a `description`, write it beside the .h1c as
  *      `scenarios/<id>_description.txt`, outside the packed scenario.
  *
+ * `mods` reads the class mods the scenario carries, whose own files the
+ * Players tab's patches apply to (assetOverrideFiles).
+ *
  * If the writer refuses the scenario, it is installed unpacked: the game loads
  * a folder in `scenarios/` as it is, so the folder is the install.
  */
@@ -219,7 +227,8 @@ export async function installScenario(
   keepSource: boolean,
   overrides: readonly PlayerFileOverride[] = [],
   description?: string,
-  pack: PackWriter = writeH1c
+  pack: PackWriter = writeH1c,
+  mods?: (path: string) => string | null
 ): Promise<ActionResult> {
   if (!aePath) return { ok: false, message: 'Set your Hammerwatch Anniversary Edition folder first.' }
   if (!existsSync(aePath)) return { ok: false, message: `Hammerwatch Anniversary Edition folder not found: ${aePath}` }
@@ -237,7 +246,7 @@ export async function installScenario(
   // patched stock files: no "buy an extra life" in a 0-lives run (see
   // patchedPowerShop), and the Players tab's class and skill values. A patched
   // copy replaces a generated file at the same path.
-  const patched = assetOverrideFiles(aePath, overrides)
+  const patched = assetOverrideFiles(aePath, overrides, mods)
   const byPath = new Map<string, GeneratedFile>()
   for (const f of [...files, ...patched.files]) byPath.set(f.path, f)
   const all = [...byPath.values()]
