@@ -1743,3 +1743,13 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   carries `WeatherEffect` (HW2's weather globals): a file patch removes it on copy, so neither room ships an HW2
   script. Spikes `dungeon_11290001` (Restored Throne Room) and `002` (Hammer Island's village), installed with
   their source in `editor/generated/`.
+- `[VERIFIED]` (2026-11-29) A scenario stops loading on a texture an HW2 unit names through a `%replace` macro
+  that the copy didn't carry: the Restored Throne Room lobby (`dungeon_11290001`) failed with "hw2/doodads/carpeting/
+  _carpet_parts_plush_red.unit (class UnitLoader): Couldn't find texture hw2/doodads/carpeting/carpet_plush_red.png".
+  The carpet unit sets `%replace CARPETTYPE carpet_plush_red`, and the shared `_carpet_parts_base.inc` draws
+  `./CARPETTYPE.png`; AE substitutes it at load, relative to the unit. The copier (`main/custom/copyPlan.ts`) now
+  applies each root's `%replace` macros to the paths it follows, and visits an include again under other macros. The
+  same fix found Doombringer's splinter shooters never carried their projectiles: `rock_splinter_shooter.inc` fires
+  the absolute `actors/bosses/doombringer/units/PROJUNIT.unit` (`%replace PROJUNIT rock_splinter_1/2`), which
+  shipped neither the splinters nor the `hw2/` prefix. An absolute macro path now carries the prefix when the file it
+  substitutes to ships. [UNVERIFIED in game] whether his splinters fire now.

@@ -49,6 +49,22 @@ export function danglingPaths(copy: CopyPlan, aeRoot: string): string[] {
     return matsCache.get(path)!
   }
   const out = new Set<string>()
+  // `%replace K V` across the copy: a path written with a macro (`…/PROJUNIT.unit`) is found by
+  // whichever value a carried unit substitutes, as AE's preprocessor does at load
+  const macros = new Map<string, Set<string>>()
+  for (const f of copy.files) {
+    if (!/\.(unit|inc)$/.test(f.path)) continue
+    for (const m of dec.decode(f.data).matchAll(/^[ \t]*%replace[ \t]+(\S+)[ \t]+(\S+)/gm)) {
+      if (!macros.has(m[1])) macros.set(m[1], new Set())
+      macros.get(m[1])!.add(m[2])
+    }
+  }
+  const found = (path: string): boolean => shipped.has(path) || aeAssetExists(path) || ae?.has(path) === true
+  const resolves = (path: string): boolean => {
+    if (found(path)) return true
+    for (const [k, values] of macros) if (path.includes(k) && [...values].some((v) => found(path.split(k).join(v)))) return true
+    return false
+  }
   // a compiled prefab shipped as if it were text reads as garbage in AE
   for (const f of copy.files) if (f.path.endsWith('.pfb') && f.flag === 1 && dec.decode(f.data.subarray(0, 1)) !== '<') out.add(`${f.path} is not text`)
   for (const f of copy.files) {
@@ -59,7 +75,7 @@ export function danglingPaths(copy: CopyPlan, aeRoot: string): string[] {
       const path = m[0].replace(/:[\w-]+$/, '')
       if (path.startsWith('.') || path.startsWith('event:')) continue
       if (noted.includes(path.replace(/^hw2\//, ''))) continue
-      if (!shipped.has(path) && !aeAssetExists(path) && ae?.has(path) !== true) {
+      if (!resolves(path)) {
         out.add(`${f.path} names ${path}`)
         continue
       }

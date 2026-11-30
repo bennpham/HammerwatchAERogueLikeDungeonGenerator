@@ -195,6 +195,9 @@ function fbxTextureNames(data: Uint8Array): string[] {
 }
 
 const MATERIAL_NAME =/<material name="([^"]+)"/g
+
+/** `%replace A B`, either side bare or quoted (`%replace "0 -10" "0 6"`): A in [1]/[2], B in [3]/[4]. */
+const REPLACE_MACRO = /^[ \t]*%replace[ \t]+(?:"([^"]*)"|(\S+))(?:[ \t]+(?:"([^"]*)"|(\S+)))?/gm
 const MATERIAL_BLOCK = /<material name="([^"]+)"[^>]*>[\s\S]*?<\/material>/g
 
 function materialNames(text: string): Set<string> {
@@ -287,6 +290,21 @@ export function planCopy(input: CopyInput): CopyPlan {
   const baked = new Map<string, { tif: string; root: string }>()
   /** each root unit's `colorize` slots, from the first text of its closure that has them */
   const colorizeOf = new Map<string, Map<number, number[][]>>()
+  /**
+   * each root unit's `%replace` macros, from every text of its closure: a shared
+   * include names its texture by macro (`./CARPETTYPE.png`, the carpet unit
+   * setting `%replace CARPETTYPE carpet_plush_red`), which AE's preprocessor
+   * substitutes at load. The walk must follow the substituted path.
+   */
+  const macrosOf = new Map<string, Map<string, string>>()
+  const macroKey = (root: string): string =>
+    [...(macrosOf.get(root) ?? new Map<string, string>())].map(([k, v]) => `${k}=${v}`).join(';')
+  /**
+   * `file\nrefStart` of each absolute reference written with a macro whose
+   * substituted path ships (`actors/…/PROJUNIT.unit` → `rock_splinter_1.unit`):
+   * written under the prefix, so AE's substitution lands on the shipped file.
+   */
+  const macroTargets = new Map<string, Set<string>>()
   const layered = new Map<string, TintSheet | null>()
   // from the source itself (the pack, when the install has one), never the extract, so
   // a scenario's bytes don't depend on whether its maker unpacked HW2
@@ -393,7 +411,8 @@ export function planCopy(input: CopyInput): CopyPlan {
   }
   while (queue.length > 0) {
     const [path, base, root] = queue.shift()!
-    const key = `${path}\n${base}`
+    // an include reached under other macros names other files, so it's visited again
+    const key = `${path}\n${base}\n${macroKey(root)}`
     if (visited.has(key)) continue
     visited.add(key)
     if (visited.size > MAX_COPY_FILES) {
@@ -416,8 +435,23 @@ export function planCopy(input: CopyInput): CopyPlan {
       const slots = parseColorize(maskComments(t.content))
       if (slots.size > 0) colorizeOf.set(root, slots)
     }
+    for (const m of maskComments(t.content).matchAll(REPLACE_MACRO)) {
+      let found = macrosOf.get(root)
+      if (found === undefined) macrosOf.set(root, (found = new Map()))
+      found.set(m[1] ?? m[2], m[3] ?? m[4] ?? '')
+    }
+    const macros = macrosOf.get(root)
     for (const ref of t.refs) {
-      let target = ref.relative ? resolveRelative(base, ref.path) : ref.path
+      let named = ref.path
+      if (macros !== undefined) for (const [k, v] of macros) named = named.split(k).join(v)
+      let target = ref.relative ? resolveRelative(base, named) : named
+      if (!ref.relative && named !== ref.path) {
+        // a shared include may be reached under several macros: any of its targets shipping prefixes it
+        const key = `${path}\n${ref.start}`
+        let set = macroTargets.get(key)
+        if (set === undefined) macroTargets.set(key, (set = new Set()))
+        set.add(named)
+      }
       if (target === null) {
         notes.push(`${path}: ${ref.path} climbs out of the assets`)
         continue
@@ -480,7 +514,8 @@ export function planCopy(input: CopyInput): CopyPlan {
         const swap = isTif(ref.path) && !keptTif.has(`${path}\n${ref.start}`)
         const written = swap ? pngOf(ref.path) : ref.path
         const added = ref.entry !== undefined && addedMaterials.get(written)?.has(ref.entry) === true
-        const prefixed = !ref.relative && (shipped.has(written) || baked.has(written) || added)
+        const viaMacro = [...(macroTargets.get(`${path}\n${ref.start}`) ?? [])].some((t) => shipped.has(t))
+        const prefixed = !ref.relative && (shipped.has(written) || baked.has(written) || added || viaMacro)
         if (!swap && !prefixed) continue
         out += t.content.slice(last, ref.start) + (prefixed ? prefix : '') + written
         last = ref.end
