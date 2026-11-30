@@ -2564,7 +2564,9 @@ export function serializeParametersTxt(params: DungeonParameters, path?: string,
       }
       const allKeys = new Set([...Object.keys(tweaks), ...explicitStock])
       for (const tweakKey of Array.from(allKeys).sort()) {
-        lines.push(formatPlayerLine(tweakKey, tweaks[tweakKey] ?? playerField(tweakKey)?.stock ?? 0))
+        // a class mod's key the base set has no stock for: nothing to write back
+        const value = tweaks[tweakKey] ?? playerField(tweakKey)?.stock
+        if (value !== undefined) lines.push(formatPlayerLine(tweakKey, value))
       }
     }
   }

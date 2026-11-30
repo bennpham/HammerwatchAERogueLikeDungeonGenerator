@@ -1,7 +1,8 @@
-import { STOCK_DATA, chainLevels, playerField, skillKey } from './fields'
+import { STOCK_DATA, chainLevels, isUnloadedModKey, playerField, skillKey } from './fields'
 import type { PlayerData, PlayerTweaks } from './fields'
 import { PLAYER_COST_MAX } from './ladder'
 import { addedTiers } from './levels'
+import { modIdOfKey } from './mods'
 
 /**
  * The Players tab's checks. Issues use the override's key as `field`, so the
@@ -22,12 +23,18 @@ export function validatePlayerTweaks(
   const errors: PlayerIssue[] = []
   const warnings: PlayerIssue[] = []
   const unknown: string[] = []
+  const unloaded = new Map<string, string[]>()
   const lower: PlayerTweaks = {}
   for (const [raw, value] of Object.entries(tweaks)) lower[raw.toLowerCase()] = value
 
   for (const [raw, value] of Object.entries(tweaks)) {
     const key = raw.toLowerCase()
     const field = playerField(key, data)
+    if (field === undefined && isUnloadedModKey(key, data)) {
+      const mod = modIdOfKey(key)!
+      unloaded.set(mod, [...(unloaded.get(mod) ?? []), key])
+      continue
+    }
     if (field === undefined) {
       unknown.push(raw)
       continue
@@ -94,6 +101,16 @@ export function validatePlayerTweaks(
     if (field.windowStart !== undefined && value < field.windowStart) {
       errors.push({ field: key, message: `The window starts at ${field.windowStart} ms; it cannot end before that.` })
     }
+  }
+
+  for (const [mod, keys] of [...unloaded].sort(([a], [b]) => a.localeCompare(b))) {
+    keys.sort()
+    errors.push({
+      field: keys[0],
+      message:
+        `${keys.length === 1 ? 'One player setting is' : `${keys.length} player settings are`} for the class mod ` +
+        `"${mod}", which isn't loaded. Load it with Load custom, or reset those settings.`
+    })
   }
 
   if (unknown.length > 0) {

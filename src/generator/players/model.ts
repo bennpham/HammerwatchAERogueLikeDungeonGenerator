@@ -117,7 +117,14 @@ export interface PlayerSkillFile {
 }
 
 export interface PlayerClass {
+  /** `wizard`; a class mod's under its mod, `sam~sam` (players/mods.ts) */
   id: string
+  /** where the class is defined, when not `players/classes.sval` (a class mod's `classes_<x>.sval`) */
+  file?: string
+  /** a class mod's: the mod it comes from */
+  modId?: string
+  /** the name the class file gives (a class mod's), unless it is a localisation key */
+  name?: string
   /** the class's skill files, in classes.sval order, with the line naming each */
   skills: Array<{ path: string; line: number }>
   /** base-* numbers (health, mana, regen …) by name */

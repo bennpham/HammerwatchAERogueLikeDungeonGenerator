@@ -125,6 +125,6 @@ export function buildLoadouts(tweaks: PlayerTweaks, data: PlayerData = STOCK_DAT
         changed: tweaks[statKey(c.id, stat)] !== undefined || (up?.changed ?? false)
       }
     })
-    return { id: c.id, label: classLabel(c.id), totalCost, stockTotalCost, stats: [...stats, ...skills] }
+    return { id: c.id, label: classLabel(c.id, data), totalCost, stockTotalCost, stats: [...stats, ...skills] }
   })
 }

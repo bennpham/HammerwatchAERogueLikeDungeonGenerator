@@ -17,6 +17,8 @@ import type {
   PlayerTier,
   PlayerValue
 } from './model'
+import { modIdOfKey, withClassMods } from './mods'
+import type { ClassModSnapshot } from './mods'
 import { PLAYER_STOCK } from './stock.generated'
 
 /**
@@ -147,6 +149,9 @@ export interface PlayerData {
   readonly skillByPath: ReadonlyMap<string, PlayerSkillFile>
   /** skill files more than one class lists: the ones a class can fork */
   readonly sharedPaths: ReadonlySet<string>
+  /** the class mods folded in (players/mods.ts) */
+  readonly mods: readonly ClassModSnapshot[]
+  readonly modIds: ReadonlySet<string>
 }
 
 /** The classes that list a skill file, in classes.sval order. */
@@ -191,7 +196,7 @@ function buildFields(stock: PlayerStock, sharedPaths: ReadonlySet<string>): Play
         type: v.type,
         stock: v.stock,
         kind: 'stat',
-        path: 'players/classes.sval',
+        path: c.file ?? 'players/classes.sval',
         line: v.line,
         name: stat,
         classId: c.id
@@ -268,8 +273,9 @@ function buildFields(stock: PlayerStock, sharedPaths: ReadonlySet<string>): Play
   return out
 }
 
-/** A players data set from a snapshot of AE's `players/` (and, later, loaded class mods). */
-export function buildPlayerData(stock: PlayerStock): PlayerData {
+/** A players data set from a snapshot of AE's `players/` and the class mods loaded with it. */
+export function buildPlayerData(aeStock: PlayerStock, mods: readonly ClassModSnapshot[] = []): PlayerData {
+  const stock = withClassMods(aeStock, mods)
   const owners = new Map<string, number>()
   for (const c of stock.classes) for (const s of c.skills) owners.set(s.path, (owners.get(s.path) ?? 0) + 1)
   const sharedPaths: ReadonlySet<string> = new Set([...owners].filter(([, n]) => n > 1).map(([p]) => p))
@@ -283,7 +289,9 @@ export function buildPlayerData(stock: PlayerStock): PlayerData {
     fieldMap: new Map(fields.map((f) => [f.key, f])),
     chainByKey: new Map(stock.skills.flatMap((file) => file.chains.map((chain) => [chain.key, { file, chain }] as const))),
     skillByPath: new Map(stock.skills.map((s) => [s.path, s])),
-    sharedPaths
+    sharedPaths,
+    mods,
+    modIds: new Set(mods.map((m) => m.id))
   }
 }
 
@@ -346,6 +354,15 @@ function addedField(key: string, data: PlayerData): PlayerFieldDef | undefined {
   }
 }
 
+/**
+ * A key of a class mod this data hasn't loaded: kept as it is (a setting for
+ * Sam stays while Sam is unloaded), never read, and named by validation.
+ */
+export function isUnloadedModKey(key: string, data: PlayerData = STOCK_DATA): boolean {
+  const mod = modIdOfKey(key)
+  return mod !== undefined && !data.modIds.has(mod)
+}
+
 /** The field a key names (lowercased), a tier past stock included. */
 export function playerField(key: string, data: PlayerData = STOCK_DATA): PlayerFieldDef | undefined {
   return data.fieldMap.get(key) ?? addedField(key, data)
@@ -357,7 +374,8 @@ export function isPlayerKey(key: string, data: PlayerData = STOCK_DATA): boolean
 
 /**
  * Keep only real, finite, non-stock overrides of known keys (lowercased). A
- * tier past stock keeps its overrides while the chain still has it.
+ * tier past stock keeps its overrides while the chain still has it; a key of
+ * a class mod that isn't loaded is kept as it is.
  */
 export function prunePlayerTweaks(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const lower: PlayerTweaks = {}
@@ -365,6 +383,7 @@ export function prunePlayerTweaks(tweaks: PlayerTweaks, data: PlayerData = STOCK
   const out: PlayerTweaks = {}
   for (const [key, value] of Object.entries(lower)) {
     const field = playerField(key, data)
+    if (field === undefined && isUnloadedModKey(key, data) && Number.isFinite(value)) out[key] = value
     if (field === undefined || !Number.isFinite(value)) continue
     if (field.added === true ? field.tier! > chainLevels(field.chainKey!, lower, data) : value === field.stock) continue
     out[key] = field.type === 'int' ? Math.trunc(value) : value
@@ -381,12 +400,14 @@ export function formatPlayerLine(key: string, value: number): string {
  * One `player.*` line's value: `undefined` for an unknown key or a value that
  * is not a number, `'stock'` for the stock value (how a file clears an
  * override its base carried; never for a tier past stock, which has no fixed
- * default), else the number (truncated for an int).
+ * default), else the number (truncated for an int). A key of a class mod that
+ * isn't loaded has no stock to compare with: its number, as written.
  */
 export function parsePlayerValue(keyLower: string, raw: string, data: PlayerData = STOCK_DATA): number | 'stock' | undefined {
   const field = playerField(keyLower, data)
   const n = Number.parseFloat(raw)
-  if (field === undefined || Number.isNaN(n)) return undefined
+  if (Number.isNaN(n)) return undefined
+  if (field === undefined) return isUnloadedModKey(keyLower, data) && Number.isFinite(n) ? n : undefined
   if (n === field.stock && field.added !== true) return 'stock'
   return field.type === 'int' ? Math.trunc(n) : n
 }

@@ -110,7 +110,7 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
             (['melee', 'ranged'] as const).map((group) => (
               <CurveField
                 key={group}
-                label={`${group} (${classesIn(group).map(classLabel).join(', ')})`}
+                label={`${group} (${classesIn(group).map((id) => classLabel(id)).join(', ')})`}
                 value={speedOf(tweaks, group)}
                 step={0.05}
                 onChange={(v) => Number.isFinite(v) && onChange(setGroupSpeed(tweaks, group, v))}

@@ -9,6 +9,7 @@ export {
   buildPlayerData,
   chainLevels,
   classesOwning,
+  isUnloadedModKey,
   formatPlayerLine,
   isPlayerKey,
   levelsKey,
@@ -43,6 +44,7 @@ export {
   POWER_SHOP_PATH,
   SHOP_CONSTANTS_PATH,
   SKILL_PARAMS,
+  parseClassNames,
   parseClasses,
   parseExtras,
   parseShopPrices,
@@ -109,3 +111,5 @@ export type { OriginalToggle, OriginalToggleId } from './original'
 export { chainLabel, classLabel, extraLabel, shopPriceLabel, skillFileLabel, tierLabel } from './labels'
 export { buildLoadouts } from './loadout'
 export type { ClassLoadout, LoadoutStat } from './loadout'
+export { MOD_SEP, classModId, isClassModId, modIdOfKey, modOfId, modScoped, realId, withClassMods } from './mods'
+export type { ClassModSnapshot } from './mods'

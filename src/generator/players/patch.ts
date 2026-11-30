@@ -2,6 +2,7 @@ import { fmtNum } from '../ae/sval'
 import { STOCK_DATA, chainLevels, extraKey, prunePlayerTweaks, shopKey, skillKey, statKey } from './fields'
 import type { PlayerData, PlayerTweaks } from './fields'
 import { buffLevelEdits, chainLevelEdits } from './levels'
+import { realId } from './mods'
 import type { LineEdit, PlayerFileOverride, PlayerSkillFile, PlayerTier } from './model'
 
 /**
@@ -13,9 +14,9 @@ import type { LineEdit, PlayerFileOverride, PlayerSkillFile, PlayerTier } from '
 
 export const CLASSES_PATH = 'players/classes.sval'
 
-/** Where a class's own copy of a shared skill file goes. */
+/** Where a class's own copy of a shared skill file goes (a class mod's by its id in game: `sam~sam` → `_sam`). */
 export function sharedCopyPath(path: string, classId: string): string {
-  return path.replace(/\.sval$/, `_${classId}.sval`)
+  return path.replace(/\.sval$/, `_${realId(classId)}.sval`)
 }
 
 function fmt(type: 'int' | 'float', v: number): string {
@@ -245,19 +246,24 @@ export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA
     }
   }
 
-  const classEdits: LineEdit[] = []
+  // each class's stats and repointed skill lines, in the file that defines it
+  // (a class mod's `classes_<x>.sval`)
+  const classEdits = new Map<string, LineEdit[]>()
   for (const c of data.classes) {
+    const file = c.file ?? CLASSES_PATH
+    const edits = classEdits.get(file) ?? []
     for (const [stat, v] of Object.entries(c.stats)) {
       const value = tweaks[statKey(c.id, stat)]
-      if (value !== undefined) classEdits.push({ line: v.line, kind: 'value', name: stat, value: fmt(v.type, value) })
+      if (value !== undefined) edits.push({ line: v.line, kind: 'value', name: stat, value: fmt(v.type, value) })
     }
     for (const s of c.skills) {
       if (forks.get(s.path)?.has(c.id) === true) {
-        classEdits.push({ line: s.line, kind: 'text', find: s.path, replace: sharedCopyPath(s.path, c.id) })
+        edits.push({ line: s.line, kind: 'text', find: s.path, replace: sharedCopyPath(s.path, c.id) })
       }
     }
+    if (edits.length > 0) classEdits.set(file, edits)
   }
-  if (classEdits.length > 0) out.push({ path: CLASSES_PATH, source: CLASSES_PATH, edits: classEdits })
+  for (const [file, edits] of classEdits) out.push({ path: file, source: file, edits })
 
   // potion and item prices, in the shop scripts
   const scripts = new Map<string, LineEdit[]>()
