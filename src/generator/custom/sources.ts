@@ -10,7 +10,15 @@
  * it, so the same parameters and seed give the same bytes with or without it
  * (invariant 1). Custom content is told apart by its id prefix (`hw2_crypt`) and
  * asset paths by their path prefix (`hw2/doodads/…`), so no lookup is needed.
+ *
+ * Workshop class mods (players/mods.ts) are the one exception: no snapshot of
+ * them can ship with the app, so the loaded mods' snapshots ride in the context
+ * too. Generation reads the ones the `classMods` parameter names, for the
+ * Players tab's patches and the files the install bundles; the same parameters,
+ * seed and mod files still give the same bytes.
  */
+
+import type { ClassModSnapshot } from '../players/mods'
 
 export type ContentSource = 'hw2'
 
@@ -19,6 +27,8 @@ export const CONTENT_SOURCES: readonly ContentSource[] = ['hw2']
 /** What the run has loaded besides AE itself. */
 export interface ContentContext {
   sources: readonly ContentSource[]
+  /** the workshop class mods loaded (Load custom), read by the main process */
+  classMods?: readonly ClassModSnapshot[]
 }
 
 /** Stock AE only: the default everywhere. */

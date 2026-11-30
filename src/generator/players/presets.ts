@@ -1,16 +1,17 @@
-import { PLAYER_FIELD_MAP, extraKey, prunePlayerTweaks, skillKey, statKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { PLAYER_FIELD_MAP, STOCK_DATA, boughtRoot, extraKey, prunePlayerTweaks, skillKey, statKey, unlockKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import { hw2Shop } from './hw2Shop'
 import { allOriginalToggles } from './original'
+import { modIdOfKey, modOfId } from './mods'
 import { setEveryoneSpeed } from './speed'
-import { PLAYER_STOCK } from './stock.generated'
 
 /**
  * Named player builds for the preset dialog's Player tab. Loading one replaces
  * `playerTweaks` and nothing else, so it layers onto whatever campaign is
  * loaded. `build()` returns a fresh, pruned record and draws nothing random;
  * every key is a `PLAYER_FIELD_MAP` key (tests hold each preset to that and to
- * validating cleanly).
+ * validating cleanly). Given players data with class mods (players/mods.ts),
+ * a preset that sets every class (the HW2 ones) sets theirs too.
  *
  * Stock is Anniversary Edition's own balance, so there is no "AE" preset; the
  * original game is one of the presets instead.
@@ -29,7 +30,16 @@ export interface PlayerPreset {
   label: string
   description: string
   group: PlayerPresetGroupId
-  build(): PlayerTweaks
+  build(data?: PlayerData): PlayerTweaks
+}
+
+/**
+ * What a preset sets for the class mods in `data` alone: the settings loading
+ * it adds for them, e.g. on top of a campaign preset that starts on it.
+ */
+export function presetModTweaks(preset: PlayerPreset, data: PlayerData): PlayerTweaks {
+  if (data.mods.length === 0) return {}
+  return Object.fromEntries(Object.entries(preset.build(data)).filter(([key]) => modIdOfKey(key) !== undefined))
 }
 
 /** `{ tier: value }` for one field of a chain. */
@@ -239,13 +249,14 @@ export function hw2Body(cls: Hw2Class, level: number): Hw2Body {
   }
 }
 
-const stockStat = (cls: string, stat: string): number => PLAYER_FIELD_MAP.get(statKey(cls, stat))!.stock
+const stockStat = (cls: string, stat: string, data: PlayerData = STOCK_DATA): number =>
+  data.fieldMap.get(statKey(cls, stat))?.stock ?? 0
 
-/** The class's own misc health / mana file. */
-function miscFile(cls: string, kind: 'health' | 'mana'): string {
-  const c = PLAYER_STOCK.classes.find((x) => x.id === cls)!
-  const path = c.skills.map((s) => s.path).find((p) => p.endsWith(`_misc_${kind}.sval`))!
-  return PLAYER_STOCK.skills.find((f) => f.path === path)!.stem
+/** The class's own misc health / mana file, if it has one (every AE class does). */
+function miscFile(cls: string, kind: 'health' | 'mana', data: PlayerData): string | undefined {
+  const c = data.classes.find((x) => x.id === cls)
+  const path = c?.skills.map((s) => s.path).find((p) => p.endsWith(`_misc_${kind}.sval`))
+  return path === undefined ? undefined : data.skillByPath.get(path)?.stem
 }
 
 /**
@@ -254,18 +265,23 @@ function miscFile(cls: string, kind: 'health' | 'mana'): string {
  * health and mana tiers shift by the amount the start moved, regen tiers scale
  * by the ratio it moved.
  */
-function bodyOverrides(cls: string, body: Hw2Body): PlayerTweaks {
+function bodyOverrides(
+  cls: string,
+  body: Hw2Body,
+  data: PlayerData = STOCK_DATA,
+  regenRatio = body.manaRegen / stockStat(cls, 'base-mana-regen', data)
+): PlayerTweaks {
   const out: PlayerTweaks = {
-    ...scaleManaRegen(cls, body.manaRegen / stockStat(cls, 'base-mana-regen')),
+    ...scaleManaRegen(cls, regenRatio, data),
     [statKey(cls, 'base-health')]: body.maxHealth,
     [statKey(cls, 'base-mana')]: body.maxMana,
     [statKey(cls, 'base-mana-regen')]: body.manaRegen
   }
-  const healthDelta = body.maxHealth - stockStat(cls, 'base-health')
-  const manaDelta = body.maxMana - stockStat(cls, 'base-mana')
+  const healthDelta = body.maxHealth - stockStat(cls, 'base-health', data)
+  const manaDelta = body.maxMana - stockStat(cls, 'base-mana', data)
   for (const [kind, shift] of [['health', 'player-max-health-set'], ['mana', 'player-max-mana-set']] as const) {
-    const chain = miscChain(cls, kind)
-    chain.tiers.forEach((t, i) => {
+    const chain = miscChain(cls, kind, data)
+    chain?.tiers.forEach((t, i) => {
       const b = t.binds[shift]
       if (b !== undefined) out[skillKey(chain.key, i + 1, shift)] = b.stock + (kind === 'health' ? healthDelta : manaDelta)
     })
@@ -273,22 +289,22 @@ function bodyOverrides(cls: string, body: Hw2Body): PlayerTweaks {
   return out
 }
 
-/** The class's own health or mana upgrade ladder. */
-function miscChain(cls: string, kind: 'health' | 'mana') {
-  const stem = miscFile(cls, kind)
-  return PLAYER_STOCK.skills.find((f) => f.stem === stem)!.chains[0]
+/** The class's own health or mana upgrade ladder, if it has one. */
+function miscChain(cls: string, kind: 'health' | 'mana', data: PlayerData) {
+  const stem = miscFile(cls, kind, data)
+  return stem === undefined ? undefined : data.skills.find((f) => f.stem === stem)?.chains[0]
 }
 
 /**
  * A class's mana regen times `ratio`: its base regen and every regen tier of
  * its health and mana upgrades, to 2 places, so the ladder keeps its shape.
  */
-export function scaleManaRegen(cls: string, ratio: number): PlayerTweaks {
+export function scaleManaRegen(cls: string, ratio: number, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const round = (v: number): number => Math.round(v * ratio * 100) / 100
-  const out: PlayerTweaks = { [statKey(cls, 'base-mana-regen')]: round(stockStat(cls, 'base-mana-regen')) }
+  const out: PlayerTweaks = { [statKey(cls, 'base-mana-regen')]: round(stockStat(cls, 'base-mana-regen', data)) }
   for (const kind of ['health', 'mana'] as const) {
-    const chain = miscChain(cls, kind)
-    chain.tiers.forEach((t, i) => {
+    const chain = miscChain(cls, kind, data)
+    chain?.tiers.forEach((t, i) => {
       const r = t.binds['player-mana-regen-set']
       if (r !== undefined) out[skillKey(chain.key, i + 1, 'player-mana-regen-set')] = round(r.stock)
     })
@@ -353,12 +369,61 @@ function hw2Skills(): PlayerTweaks {
   }
 }
 
-function hw2Build(level: number): PlayerTweaks {
+/** Every AE class's HW2 body at a level: the five HW2 plays, then the two anchored on the wizard. */
+function stockBodies(level: number): Array<[cls: string, body: Hw2Body]> {
+  return [
+    ...HW2_CLASSES.map((c): [string, Hw2Body] => [c.cls, hw2Body(c, level)]),
+    ...HW2_ANCHORED.map((cls): [string, Hw2Body] => [cls, anchoredBody(cls, level)])
+  ]
+}
+
+/**
+ * How much an HW2 level grows AE's classes, all seven together: their HW2
+ * health over their AE health, summed (and mana, mana regen alike). A class
+ * mod's class takes its own AE numbers times these, the same for every mod.
+ */
+export function hw2Multipliers(level: number): { health: number; mana: number; manaRegen: number } {
+  const bodies = stockBodies(level)
+  const ratio = (body: (b: Hw2Body) => number, stat: string): number =>
+    bodies.reduce((sum, [, b]) => sum + body(b), 0) / bodies.reduce((sum, [cls]) => sum + stockStat(cls, stat), 0)
+  return {
+    health: ratio((b) => b.maxHealth, 'base-health'),
+    mana: ratio((b) => b.maxMana, 'base-mana'),
+    manaRegen: ratio((b) => b.manaRegen, 'base-mana-regen')
+  }
+}
+
+/**
+ * The class mods' classes at an HW2 level: their bodies by {@link hw2Multipliers},
+ * and, like every AE class, their skills 2 and 3 owned when those are the
+ * mod's own skills to buy. (Their long shop comes from hw2Shop.)
+ */
+function hw2ModClasses(level: number, data: PlayerData): PlayerTweaks {
+  const out: PlayerTweaks = {}
+  const classes = data.classes.filter((c) => c.modId !== undefined)
+  if (classes.length === 0) return out
+  const m = hw2Multipliers(level)
+  for (const c of classes) {
+    const body: Hw2Body = {
+      maxHealth: Math.round(stockStat(c.id, 'base-health', data) * m.health),
+      maxMana: Math.round(stockStat(c.id, 'base-mana', data) * m.mana),
+      manaRegen: Math.round(stockStat(c.id, 'base-mana-regen', data) * m.manaRegen * 100) / 100
+    }
+    Object.assign(out, bodyOverrides(c.id, body, data, m.manaRegen))
+    for (const s of c.skills.slice(2, 4)) {
+      const file = data.skillByPath.get(s.path)
+      if (file !== undefined && modOfId(file.stem) !== undefined && boughtRoot(file) !== undefined) out[unlockKey(file.stem)] = 1
+    }
+  }
+  return out
+}
+
+function hw2Build(level: number, data: PlayerData = STOCK_DATA): PlayerTweaks {
   // skills 2 and 3 owned, the long shop (players/hw2Shop.ts), then HW2's own numbers
-  const t: PlayerTweaks = { ...hw2Shop(), ...hw2Skills() }
-  for (const c of HW2_CLASSES) Object.assign(t, bodyOverrides(c.cls, hw2Body(c, level)))
-  for (const cls of HW2_ANCHORED) Object.assign(t, bodyOverrides(cls, anchoredBody(cls, level)))
-  return prunePlayerTweaks(t)
+  const t: PlayerTweaks = { ...hw2Shop(data), ...hw2Skills() }
+  for (const [cls, body] of stockBodies(level)) Object.assign(t, bodyOverrides(cls, body))
+  Object.assign(t, hw2ModClasses(level, data))
+  return prunePlayerTweaks(t, data)
 }
 
 const SKILLS_NOTE =
@@ -394,28 +459,28 @@ export const PLAYER_PRESETS: readonly PlayerPreset[] = [
     label: 'Starting characters (level 1)',
     group: 'hw2',
     description: `HW2’s level-1 bodies: tankier starts (paladin 91 HP, thief 69, wizard 60) with a little more mana. ${SKILLS_NOTE}`,
-    build: () => hw2Build(1)
+    build: (data) => hw2Build(1, data)
   },
   {
     id: 'hw2-level-10',
     label: 'Tier 1 (level 10)',
     group: 'hw2',
     description: `HW2’s level-10 bodies, like a character a few upgrades in (paladin 167 HP, wizard 191 mana), with about twice the mana regen. ${SKILLS_NOTE}`,
-    build: () => hw2Build(10)
+    build: (data) => hw2Build(10, data)
   },
   {
     id: 'hw2-level-25',
     label: 'Halfway (level 25)',
     group: 'hw2',
     description: `HW2’s level-25 bodies: starts about as tough as a fully upgraded AE character (paladin 295 HP), and the shop goes past them. ${SKILLS_NOTE}`,
-    build: () => hw2Build(25)
+    build: (data) => hw2Build(25, data)
   },
   {
     id: 'hw2-level-50',
     label: 'Endgame (level 50)',
     group: 'hw2',
     description: `HW2’s level-50 bodies, 2–3× past a maxed AE character (paladin 507 HP, wizard 591 mana and ~10 mana/s). A power fantasy, or for very hard custom dungeons. ${SKILLS_NOTE}`,
-    build: () => hw2Build(50)
+    build: (data) => hw2Build(50, data)
   }
 ]
 

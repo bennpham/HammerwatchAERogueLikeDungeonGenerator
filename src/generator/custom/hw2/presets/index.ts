@@ -47,6 +47,7 @@ const CLASSIC: readonly CampaignPreset[] = CLASSIC_TIERS.map((def) => ({
   group: 'hw2' as const,
   source: 'hw2' as const,
   section: 'classicTiers' as const,
+  playerPreset: TIER_PLAYER_PRESET[def.tier],
   build: () => classicTier(def)
 }))
 
@@ -57,14 +58,17 @@ const TWISTED: readonly CampaignPreset[] = TWISTS.map((def) => ({
   group: 'hw2' as const,
   source: 'hw2' as const,
   section: 'classicTwists' as const,
+  playerPreset: TIER_PLAYER_PRESET[def.tier],
   build: () => twist(def)
 }))
 
+// every Campaign Mode preset starts its party at level 1 (campaign.ts)
 const CAMPAIGN_MODE: readonly CampaignPreset[] = HW2_CAMPAIGN_MODE.map((def) => ({
   ...def,
   group: 'hw2' as const,
   source: 'hw2' as const,
-  section: 'campaign' as const
+  section: 'campaign' as const,
+  playerPreset: TIER_PLAYER_PRESET[1]
 }))
 
 const CLAUDE: readonly CampaignPreset[] = HW2_CLAUDE_PRESETS.map((def) => ({
@@ -74,6 +78,7 @@ const CLAUDE: readonly CampaignPreset[] = HW2_CLAUDE_PRESETS.map((def) => ({
   group: 'hw2' as const,
   source: 'hw2' as const,
   section: def.world ? ('claudeWorld' as const) : ('claude' as const),
+  playerPreset: TIER_PLAYER_PRESET[def.tier],
   build: def.build
 }))
 

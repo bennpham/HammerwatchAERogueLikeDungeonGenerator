@@ -75,6 +75,12 @@ export interface CampaignPreset {
   section?: Hw2PresetSectionId
   /** a fresh parameter object every call — never a shared mutable one */
   build(): DungeonParameters
+  /**
+   * The player preset (players/presets.ts) whose settings `build()` carries,
+   * so loading the campaign with class mods loaded can add what that preset
+   * sets for their classes (`presetModTweaks`).
+   */
+  playerPreset?: string
 }
 
 /**

@@ -5,8 +5,11 @@ export {
   PLAYER_KEY_PREFIX,
   SHARED_SKILL_PATHS,
   SKILL_FILE_BY_PATH,
+  STOCK_DATA,
+  buildPlayerData,
   chainLevels,
   classesOwning,
+  isUnloadedModKey,
   formatPlayerLine,
   isPlayerKey,
   levelsKey,
@@ -32,7 +35,7 @@ export {
 } from './ladder'
 export type { AddedFieldSpec, AddedTier } from './ladder'
 export { addedTiers, applyChainLevels, setChainLevels, totalShopCost } from './levels'
-export type { PlayerFieldDef, PlayerTweaks } from './fields'
+export type { PlayerData, PlayerFieldDef, PlayerTweaks } from './fields'
 export {
   CLASS_STATS,
   COMBO_BUFFS_PATH,
@@ -41,6 +44,7 @@ export {
   POWER_SHOP_PATH,
   SHOP_CONSTANTS_PATH,
   SKILL_PARAMS,
+  parseClassNames,
   parseClasses,
   parseExtras,
   parseShopPrices,
@@ -100,10 +104,22 @@ export {
 } from './speed'
 export type { SpeedGroup, SpeedMode } from './speed'
 export { GROWING_NUMBERS, HELD_NUMBERS, HW2_OWNED_SKILLS, HW2_SHOP_TIERS, hw2Shop } from './hw2Shop'
-export { HW2_CLASSES, PLAYER_PRESETS, PLAYER_PRESET_GROUPS, hw2AttributePoints, hw2Body, playerPresetById } from './presets'
+export {
+  HW2_CLASSES,
+  PLAYER_PRESETS,
+  PLAYER_PRESET_GROUPS,
+  hw2AttributePoints,
+  hw2Body,
+  hw2Multipliers,
+  playerPresetById,
+  presetModTweaks
+} from './presets'
 export type { Hw2Body, Hw2Class, PlayerPreset, PlayerPresetGroupId } from './presets'
 export { ORIGINAL_ATTACKS, ORIGINAL_TOGGLES, allOriginalToggles, isOriginalToggleOn, setOriginalToggle } from './original'
 export type { OriginalToggle, OriginalToggleId } from './original'
 export { chainLabel, classLabel, extraLabel, shopPriceLabel, skillFileLabel, tierLabel } from './labels'
 export { buildLoadouts } from './loadout'
 export type { ClassLoadout, LoadoutStat } from './loadout'
+export { MOD_SEP, classModId, classModVersion, isClassModId, modIdOfKey, modOfId, modScoped, realId, withClassMods } from './mods'
+export type { ClassModSnapshot } from './mods'
+export { playerDataFor } from './content'

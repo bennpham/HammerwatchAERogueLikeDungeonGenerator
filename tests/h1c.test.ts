@@ -43,6 +43,23 @@ describe('h1c: LZ4 blocks and binary SVAL', () => {
   it('refuses a type it does not know rather than guessing its width', () => {
     expect(() => binarySvalToText(Uint8Array.from([0x02, 1, 0, 0, 0, 0x61, 0, 0x99]))).toThrow(/unknown type 0x99/)
   })
+
+  it('skips the info a workshop resource mod (HW1R) keeps after the hash', () => {
+    const u32 = (n: number): number[] => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24]
+    const text = (s: string): number[] => [...new TextEncoder().encode(s)]
+    // info: a dict with one string, name = "Mod"
+    const info = [0x02, ...u32(1), ...text('name'), 0, 0x06, ...text('Mod'), 0]
+    const path = 'players/classes_x.sval'
+    const data = text('<array/>')
+    const bin = Uint8Array.from([
+      ...text('HW1R'), 3, ...u32(0x12345678), ...u32(info.length), ...info,
+      ...u32(1), ...u32(path.length), ...text(path), 1, ...u32(data.length), ...u32(0), ...data
+    ])
+    const entries = readHw1rIndex((at, len) => bin.subarray(at, at + len), bin.length)
+    expect([...entries.keys()]).toEqual([path])
+    const got = entryData(entries.get(path)!, (at, len) => bin.subarray(at, at + len))
+    expect(new TextDecoder().decode(got)).toBe('<array/>')
+  })
 })
 
 describe.skipIf(!HAS_AE)('h1c: the stock packs', () => {

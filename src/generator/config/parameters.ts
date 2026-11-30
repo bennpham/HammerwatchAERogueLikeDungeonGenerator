@@ -897,6 +897,14 @@ export interface DungeonParameters {
    */
   playerTweaks: PlayerTweaks
   /**
+   * The workshop class mods this campaign carries in its own pack, by mod id
+   * (`class-dragonslayer`, `sam`; players/mods.ts): every player can pick
+   * their classes with no mod enabled (docs/discovery/class-mods.md), and the
+   * Players tab's edits to them are patched in. Each must be loaded (Load
+   * custom). Absent or empty: none.
+   */
+  classMods?: string[]
+  /**
    * The campaign's shop rooms — hand-authored levels, not generated geometry.
    * An arbitrary number, each independently ordered by `levelOrder` and each
    * built from one of `LOBBY_PRESETS`. A lobby exists iff it is in this list;

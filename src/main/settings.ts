@@ -8,7 +8,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   hammerwatchPath: '',
   cleanupFiles: true,
   writeDescription: false,
-  hw2Path: ''
+  hw2Path: '',
+  classModFolders: [],
+  enabledClassMods: []
 }
 
 function settingsPath(): string {

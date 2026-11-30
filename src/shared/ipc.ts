@@ -1,4 +1,5 @@
 import type { DungeonError, DungeonParameters, LevelPreview, PlayerTweaks } from '../generator'
+import type { ClassModSnapshot } from '../generator/players/mods'
 import type {
   LlmChatRequest,
   LlmChatResult,
@@ -23,6 +24,42 @@ export interface AppSettings {
    * and the install copies the HW2 files a scenario uses into it.
    */
   hw2Path: string
+  /** Load custom: folders of unpacked class mods the user added (besides the workshop and <AE>/mods) */
+  classModFolders: string[]
+  /** Load custom: the class mods ticked, by id; nothing loads until ticked */
+  enabledClassMods: string[]
+}
+
+/** One workshop class mod the Load custom dialog lists (docs/discovery/class-mods.md). */
+export interface ClassModStatus {
+  id: string
+  /** its info.xml name, else its classes' names */
+  label: string
+  author?: string
+  origin: 'workshop' | 'folder'
+  /** the `.bin` or folder it is read from */
+  location: string
+  /** its classes' names */
+  classes: string[]
+  /** ticked in the dialog */
+  enabled: boolean
+  /** readable, with at least one class */
+  ok: boolean
+  /** why it can't load, or what was left out of it */
+  problems: string[]
+  /** AE's own files it replaces for every class (Sam's scripts) */
+  replaces: string[]
+  /** other copies of the same id it hides */
+  shadows: string[]
+}
+
+/** The class mods Load custom knows of, and the snapshots of the ticked, usable ones. */
+export interface ClassModsState {
+  mods: ClassModStatus[]
+  /** the folders the user added */
+  folders: string[]
+  /** what the Players tab and generation work over: every ticked, usable mod */
+  loaded: ClassModSnapshot[]
 }
 
 /** What the Load custom dialog knows about a Hammerwatch 2 folder. */
@@ -57,8 +94,8 @@ export interface InitialState {
   paramsSource: 'defaults' | 'parameters.txt override'
   /** unknown keys found in the override file, if any */
   unknownKeys: string[]
-  /** custom content sources: the Hammerwatch 2 folder's status, null when none is set */
-  custom: { hw2: Hw2Status | null }
+  /** custom content sources: the Hammerwatch 2 folder's status, null when none is set, and the class mods */
+  custom: { hw2: Hw2Status | null; classMods: ClassModsState }
 }
 
 export interface ActionResult {
@@ -104,6 +141,13 @@ export interface RendererApi {
   pickHw2Path(): Promise<Hw2Status | null>
   /** Load custom: set (or, with '', unload) the Hammerwatch 2 folder; returns its status, null when unloaded */
   setHw2Path(path: string): Promise<Hw2Status | null>
+  /** Load custom: look for class mods again */
+  getClassMods(): Promise<ClassModsState>
+  /** Load custom: tick or untick a class mod */
+  setClassModEnabled(id: string, enabled: boolean): Promise<ClassModsState>
+  /** Load custom: add a folder of unpacked class mods (a mod folder, or a folder of them); unchanged when cancelled */
+  addClassModFolder(): Promise<ClassModsState>
+  removeClassModFolder(path: string): Promise<ClassModsState>
   importParametersTxt(): Promise<ImportParamsResult | null>
   exportParametersTxt(params: DungeonParameters): Promise<ActionResult>
   importPlayerSettingsTxt(): Promise<ImportPlayerSettingsResult | null>

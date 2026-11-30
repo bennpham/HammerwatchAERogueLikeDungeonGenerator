@@ -1,4 +1,7 @@
+import { STOCK_DATA } from './fields'
+import type { PlayerData } from './fields'
 import type { PlayerChain, PlayerSkillFile, PlayerTier } from './model'
+import { modOfId, realId } from './mods'
 
 /**
  * Names for the Players tab. AE's skill files carry localisation keys
@@ -16,8 +19,11 @@ const CLASS_LABELS: Record<string, string> = {
   warlock: 'Warlock'
 }
 
-export function classLabel(id: string): string {
-  return CLASS_LABELS[id] ?? id
+/** A stock class by name; a class mod's by the name its class file gives, else its id. */
+export function classLabel(id: string, data: PlayerData = STOCK_DATA): string {
+  const fixed = CLASS_LABELS[id]
+  if (fixed !== undefined) return fixed
+  return data.classes.find((c) => c.id === id)?.name ?? words(realId(id))
 }
 
 const WORDS: Record<string, string> = {
@@ -51,6 +57,11 @@ const FILE_LABELS: Record<string, string> = {
 export function skillFileLabel(file: PlayerSkillFile): string {
   const fixed = FILE_LABELS[file.stem]
   if (fixed !== undefined) return fixed
+  if (modOfId(file.stem) !== undefined) {
+    // a class mod names its skills in plain text (Bastard Sword), AE by key
+    const name = file.chains.find((c) => c.key === file.stem)?.name ?? ''
+    return name !== '' && !name.startsWith('.') ? name : words(realId(file.stem))
+  }
   const stem = file.stem.replace(/^(wiz|pal|ran|thief|sorc|priest|warlock)_/, '')
   return words(stem)
 }
@@ -59,10 +70,10 @@ export function skillFileLabel(file: PlayerSkillFile): string {
 export function chainLabel(file: PlayerSkillFile, chain: PlayerChain): string {
   if (chain.key === file.stem) return 'Skill'
   if (chain.id === 'shared_misc_speed_modifier') return 'Speed upgrades'
-  if (chain.id === chain.key) return 'Upgrades' // a modifier with no id of its own
+  if (chain.id === realId(chain.key)) return 'Upgrades' // a modifier with no id of its own
   // what the id adds to the file's name: `warlock_dagger_dmg` → dmg,
   // `sorc_orb_time` (in sorc_ice_orb) → time
-  const stemWords = new Set(file.stem.split('_'))
+  const stemWords = new Set(realId(file.stem).split('_'))
   const own = chain.id.split('_')
   while (own.length > 1 && stemWords.has(own[0])) own.shift()
   return words(own.join('_'))

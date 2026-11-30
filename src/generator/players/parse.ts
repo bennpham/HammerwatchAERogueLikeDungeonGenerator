@@ -252,6 +252,23 @@ export function parseExtras(buffs: string, bolt: string): PlayerExtraValue[] {
   return out
 }
 
+/**
+ * The names a classes file gives its classes in plain text, by id: a class
+ * mod's (`Dragonslayer`). AE's own are localisation keys (`.class-wizard`),
+ * left out like any other name starting with a dot.
+ */
+export function parseClassNames(text: string): Map<string, string> {
+  const doc = parseSval(`<doc>${text}</doc>`)
+  const out = new Map<string, string>()
+  for (const d of doc.children.find((c) => c.tag === 'array')?.children ?? []) {
+    if (d.tag !== 'dict') continue
+    const id = svalString(svalGet(d, 'id'))
+    const name = svalString(svalGet(d, 'name'))?.trim()
+    if (id !== undefined && name !== undefined && name !== '' && !name.startsWith('.')) out.set(id, name)
+  }
+  return out
+}
+
 export function parseClasses(text: string): PlayerClass[] {
   // the file is `<loader>…</loader><array>…</array>`: two top-level elements
   const doc = parseSval(`<doc>${text}</doc>`)

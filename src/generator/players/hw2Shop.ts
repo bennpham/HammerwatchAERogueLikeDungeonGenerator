@@ -1,7 +1,6 @@
-import { CHAIN_BY_KEY, holdKey, levelsKey, unlockKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { STOCK_DATA, holdKey, levelsKey, unlockKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import { addedFieldSpecs, canAddTiers } from './ladder'
-import { PLAYER_STOCK } from './stock.generated'
 
 /**
  * What the Hammerwatch 2 player presets do to AE's shop (asked 2026-11-28):
@@ -131,10 +130,10 @@ export const HELD_NUMBERS: ReadonlySet<string> = new Set([
  * a chain with only held numbers stays at its stock tiers. A number in neither
  * set is held (tests keep both sets covering the snapshot).
  */
-export function hw2Shop(): PlayerTweaks {
+export function hw2Shop(data: PlayerData = STOCK_DATA): PlayerTweaks {
   const out: PlayerTweaks = {}
   for (const stems of Object.values(HW2_OWNED_SKILLS)) for (const stem of stems) out[unlockKey(stem)] = 1
-  for (const file of PLAYER_STOCK.skills) {
+  for (const file of data.skills) {
     for (const chain of file.chains) {
       if (!canAddTiers(chain)) continue
       const numbers = addedFieldSpecs(chain).filter((s) => s.kind !== 'cost')
@@ -147,6 +146,6 @@ export function hw2Shop(): PlayerTweaks {
 }
 
 /** Whether a chain key names a skill file root (sanity for {@link HW2_OWNED_SKILLS}). */
-export function isRootChain(stem: string): boolean {
-  return CHAIN_BY_KEY.get(stem)?.file.stem === stem
+export function isRootChain(stem: string, data: PlayerData = STOCK_DATA): boolean {
+  return data.chainByKey.get(stem)?.file.stem === stem
 }

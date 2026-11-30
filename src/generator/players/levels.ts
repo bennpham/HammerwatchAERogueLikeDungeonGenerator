@@ -1,7 +1,7 @@
 import { fmtNum } from '../ae/sval'
 import { deriveGroupFactor } from './bulk'
-import { CHAIN_BY_KEY, PLAYER_FIELD_MAP, chainLevels, extraKey, holdKey, levelsKey, skillKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { STOCK_DATA, chainLevels, extraKey, holdKey, levelsKey, skillKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import {
   addedCategory,
   addedFieldSpecs,
@@ -13,7 +13,6 @@ import {
 } from './ladder'
 import type { AddedFieldSpec, AddedTier, LadderBase } from './ladder'
 import type { LineEdit, PlayerBuffLevel, PlayerChain, PlayerSkillFile } from './model'
-import { PLAYER_STOCK } from './stock.generated'
 
 /**
  * Turning `player.<chain>.levels` into edits: a removed tier's upgrade dict
@@ -27,8 +26,8 @@ function fmt(type: 'int' | 'float', v: number): string {
 }
 
 /** The extras entry (`combo_heal_5`) a buff level is edited through, if any. */
-function extraOfBuff(buff: PlayerBuffLevel, level: number): { id: string; stock: number } | undefined {
-  return PLAYER_STOCK.extras.find((e) => e.path === buff.path && e.prefix.endsWith(` ${buff.name}${level} `))
+function extraOfBuff(buff: PlayerBuffLevel, level: number, data: PlayerData): { id: string; stock: number } | undefined {
+  return data.extras.find((e) => e.path === buff.path && e.prefix.endsWith(` ${buff.name}${level} `))
 }
 
 /**
@@ -36,7 +35,7 @@ function extraOfBuff(buff: PlayerBuffLevel, level: number): { id: string; stock:
  * class's copy of a shared file) on the last two stock tiers, the combo regen
  * extras for a combo buff, and the Prices knob.
  */
-function effectiveBase(file: PlayerSkillFile, chain: PlayerChain, tweaks: PlayerTweaks, classId?: string): LadderBase {
+function effectiveBase(file: PlayerSkillFile, chain: PlayerChain, tweaks: PlayerTweaks, data: PlayerData, classId?: string): LadderBase {
   const at = (chainKey: string, tier: number, name: string, stock: number): number =>
     (classId === undefined ? undefined : tweaks[skillKey(chainKey, tier, name, classId)]) ??
     tweaks[skillKey(chainKey, tier, name)] ??
@@ -44,7 +43,7 @@ function effectiveBase(file: PlayerSkillFile, chain: PlayerChain, tweaks: Player
   const stock = chain.tiers.length
   const last = templateTier(chain)
   const buffArg = (s: AddedFieldSpec, level: number, fallback: number): number => {
-    const extra = s.buff!.args.length === 1 ? extraOfBuff(s.buff!, level) : undefined
+    const extra = s.buff!.args.length === 1 ? extraOfBuff(s.buff!, level, data) : undefined
     return extra === undefined ? fallback : (tweaks[extraKey(extra.id)] ?? fallback)
   }
   return {
@@ -61,15 +60,15 @@ function effectiveBase(file: PlayerSkillFile, chain: PlayerChain, tweaks: Player
     },
     override: (t, name) => tweaks[skillKey(chain.key, t, name)],
     held: (s) => tweaks[holdKey(chain.key, s.name)] === 1,
-    costFactor: deriveGroupFactor('cost', tweaks) ?? 1
+    costFactor: deriveGroupFactor('cost', tweaks, data) ?? 1
   }
 }
 
 /** The tiers a chain has past stock with these overrides (lowercased keys); none when it has stock or fewer. */
-export function addedTiers(chainKey: string, tweaks: PlayerTweaks, classId?: string): AddedTier[] {
-  const found = CHAIN_BY_KEY.get(chainKey)
+export function addedTiers(chainKey: string, tweaks: PlayerTweaks, classId?: string, data: PlayerData = STOCK_DATA): AddedTier[] {
+  const found = data.chainByKey.get(chainKey)
   if (found === undefined || !canAddTiers(found.chain)) return []
-  return extendLadder(found.chain, chainLevels(chainKey, tweaks), effectiveBase(found.file, found.chain, tweaks, classId))
+  return extendLadder(found.chain, chainLevels(chainKey, tweaks, data), effectiveBase(found.file, found.chain, tweaks, data, classId))
 }
 
 /**
@@ -120,18 +119,24 @@ function buffName(buff: PlayerBuffLevel, stockLevels: number, tier: number): str
  * The edits a chain's tier count makes to its skill file (or a class's copy
  * of it): a `drop` per removed upgrade, a `clone` per added tier.
  */
-export function chainLevelEdits(file: PlayerSkillFile, chain: PlayerChain, tweaks: PlayerTweaks, classId?: string): LineEdit[] {
+export function chainLevelEdits(
+  file: PlayerSkillFile,
+  chain: PlayerChain,
+  tweaks: PlayerTweaks,
+  classId?: string,
+  data: PlayerData = STOCK_DATA
+): LineEdit[] {
   if (!hasUpgrades(chain)) return []
   const stock = chain.tiers.length
-  const levels = chainLevels(chain.key, tweaks)
+  const levels = chainLevels(chain.key, tweaks, data)
   if (levels < stock) {
     return chain.tiers.slice(levels).map((t) => ({ line: t.block!.start, kind: 'drop', to: t.block!.end }))
   }
-  const added = addedTiers(chain.key, tweaks, classId)
+  const added = addedTiers(chain.key, tweaks, classId, data)
   if (added.length === 0) return []
   const last = templateTier(chain)
   const specs = addedFieldSpecs(chain)
-  const base = effectiveBase(file, chain, tweaks, classId)
+  const base = effectiveBase(file, chain, tweaks, data, classId)
   const stockOf = (s: AddedFieldSpec): number =>
     s.kind === 'cost' ? last.cost!.stock : s.kind === 'bind' ? last.binds[s.name].stock : s.buff!.args[s.arg!]
   const category = addedCategory(chain)
@@ -193,13 +198,13 @@ export function chainLevelEdits(file: PlayerSkillFile, chain: PlayerChain, tweak
  * of the template's buff line under the next number, with its own arguments.
  * Shared by every class, so from the all-classes values.
  */
-export function buffLevelEdits(tweaks: PlayerTweaks): Map<string, LineEdit[]> {
+export function buffLevelEdits(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): Map<string, LineEdit[]> {
   const out = new Map<string, LineEdit[]>()
-  for (const file of PLAYER_STOCK.skills) {
+  for (const file of data.skills) {
     for (const chain of file.chains) {
       const buffs = Object.values(templateTier(chain).strings ?? {}).filter((s) => s.buff !== undefined)
       if (buffs.length === 0) continue
-      const added = addedTiers(chain.key, tweaks)
+      const added = addedTiers(chain.key, tweaks, undefined, data)
       if (added.length === 0) continue
       const specs = addedFieldSpecs(chain)
       for (const { buff } of buffs) {
@@ -222,15 +227,15 @@ export function buffLevelEdits(tweaks: PlayerTweaks): Map<string, LineEdit[]> {
  * past stock included and removed ones not (potions and items are bought
  * again and again).
  */
-export function totalShopCost(tweaks: PlayerTweaks): number {
+export function totalShopCost(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): number {
   let sum = 0
-  for (const f of PLAYER_FIELD_MAP.values()) {
+  for (const f of data.fields) {
     if (f.kind !== 'cost' || f.classId !== undefined || f.shopId !== undefined) continue
-    if (f.chainKey !== undefined && f.tier! > chainLevels(f.chainKey, tweaks)) continue
+    if (f.chainKey !== undefined && f.tier! > chainLevels(f.chainKey, tweaks, data)) continue
     sum += tweaks[f.key] ?? f.stock
   }
-  for (const { chain } of CHAIN_BY_KEY.values()) {
-    for (const a of addedTiers(chain.key, tweaks)) sum += a.values.cost ?? 0
+  for (const { chain } of data.chainByKey.values()) {
+    for (const a of addedTiers(chain.key, tweaks, undefined, data)) sum += a.values.cost ?? 0
   }
   return sum
 }
@@ -239,38 +244,38 @@ export function totalShopCost(tweaks: PlayerTweaks): number {
  * Every chain with upgrades at `n` tiers (as far as each can go), or back at
  * stock; the numbers of tiers past the new count are dropped.
  */
-export function applyChainLevels(tweaks: PlayerTweaks, n: number | 'stock'): PlayerTweaks {
+export function applyChainLevels(tweaks: PlayerTweaks, n: number | 'stock', data: PlayerData = STOCK_DATA): PlayerTweaks {
   const out = { ...tweaks }
-  for (const f of PLAYER_FIELD_MAP.values()) {
+  for (const f of data.fields) {
     if (f.kind !== 'levels') continue
     const v = n === 'stock' ? f.stock : Math.min(f.maxLevel ?? f.stock, Math.max(1, Math.trunc(n)))
     if (v === f.stock) delete out[f.key]
     else out[f.key] = v
   }
-  return dropTiersPast(out)
+  return dropTiersPast(out, data)
 }
 
 /** A chain at `n` tiers; the numbers of tiers past `n` are dropped, so adding one back starts fresh. */
-export function setChainLevels(tweaks: PlayerTweaks, chainKey: string, n: number): PlayerTweaks {
-  const f = PLAYER_FIELD_MAP.get(levelsKey(chainKey))
+export function setChainLevels(tweaks: PlayerTweaks, chainKey: string, n: number, data: PlayerData = STOCK_DATA): PlayerTweaks {
+  const f = data.fieldMap.get(levelsKey(chainKey))
   if (f === undefined) return tweaks
   const out = { ...tweaks }
   const v = Math.min(f.maxLevel ?? f.stock, Math.max(1, Math.trunc(n)))
   if (v === f.stock) delete out[f.key]
   else out[f.key] = v
-  return dropTiersPast(out, chainKey)
+  return dropTiersPast(out, data, chainKey)
 }
 
 /** Overrides of tiers a chain no longer has (stock tiers it dropped, added tiers past its count). */
-function dropTiersPast(tweaks: PlayerTweaks, onlyChain?: string): PlayerTweaks {
+function dropTiersPast(tweaks: PlayerTweaks, data: PlayerData, onlyChain?: string): PlayerTweaks {
   const out: PlayerTweaks = {}
   for (const [key, value] of Object.entries(tweaks)) {
     const m = /^player\.(?:[^.@]+@)?([^.@]+)\.(\d+)\.[^.]+$/.exec(key)
     const keep =
       m === null ||
       (onlyChain !== undefined && m[1] !== onlyChain) ||
-      !CHAIN_BY_KEY.has(m[1]) ||
-      Number(m[2]) <= chainLevels(m[1], tweaks)
+      !data.chainByKey.has(m[1]) ||
+      Number(m[2]) <= chainLevels(m[1], tweaks, data)
     if (keep) out[key] = value
   }
   return out

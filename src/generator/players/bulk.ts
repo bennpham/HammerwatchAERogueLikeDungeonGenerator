@@ -1,5 +1,5 @@
-import { PLAYER_FIELDS, chainLevels, prunePlayerTweaks } from './fields'
-import type { PlayerFieldDef, PlayerTweaks } from './fields'
+import { STOCK_DATA, chainLevels, prunePlayerTweaks } from './fields'
+import type { PlayerData, PlayerFieldDef, PlayerTweaks } from './fields'
 
 /**
  * The Players tab's quick setup: whole-game knobs that write ordinary
@@ -73,9 +73,9 @@ export function statGroup(id: StatGroupId): StatGroup {
   return STAT_GROUPS.find((g) => g.id === id)!
 }
 
-export function fieldsOfGroup(id: StatGroupId): PlayerFieldDef[] {
+export function fieldsOfGroup(id: StatGroupId, data: PlayerData = STOCK_DATA): PlayerFieldDef[] {
   const group = statGroup(id)
-  return PLAYER_FIELDS.filter((f) => group.matches(f))
+  return data.fields.filter((f) => group.matches(f))
 }
 
 /** stock × factor, rounded the way the field is stored. */
@@ -90,10 +90,10 @@ function setField(out: PlayerTweaks, field: PlayerFieldDef, value: number): void
 }
 
 /** Every field of the group at stock × `factor`; other overrides are kept. */
-export function applyGroupFactor(id: StatGroupId, factor: number, tweaks: PlayerTweaks): PlayerTweaks {
+export function applyGroupFactor(id: StatGroupId, factor: number, tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const out = { ...tweaks }
   if (!Number.isFinite(factor) || factor < 0) return out
-  for (const f of fieldsOfGroup(id)) setField(out, f, scaled(f, factor))
+  for (const f of fieldsOfGroup(id, data)) setField(out, f, scaled(f, factor))
   return out
 }
 
@@ -102,8 +102,8 @@ export function applyGroupFactor(id: StatGroupId, factor: number, tweaks: Player
  * the common factor when every non-zero field is stock × it, else null (the
  * values were edited by hand).
  */
-export function deriveGroupFactor(id: StatGroupId, tweaks: PlayerTweaks): number | null {
-  const fields = fieldsOfGroup(id).filter((f) => f.stock !== 0)
+export function deriveGroupFactor(id: StatGroupId, tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): number | null {
+  const fields = fieldsOfGroup(id, data).filter((f) => f.stock !== 0)
   let factor: number | undefined
   for (const f of fields) {
     const v = tweaks[f.key]
@@ -128,16 +128,16 @@ export function deriveGroupFactor(id: StatGroupId, tweaks: PlayerTweaks): number
  * to sell. Tiers added after this stay for sale (the shop script is patched
  * to list them, `SHOP_OWNED_LEVEL_FIXES`). Every stock skill price is 0 too.
  */
-export function applyFullyUpgraded(tweaks: PlayerTweaks): PlayerTweaks {
+export function applyFullyUpgraded(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
   const out = { ...tweaks }
-  for (const f of PLAYER_FIELDS) {
-    if (f.kind === 'unlock') setField(out, f, chainLevels(f.chainKey!, tweaks))
+  for (const f of data.fields) {
+    if (f.kind === 'unlock') setField(out, f, chainLevels(f.chainKey!, tweaks, data))
     else if (f.kind === 'cost' && f.chainKey !== undefined && f.classId === undefined) setField(out, f, 0)
   }
-  return prunePlayerTweaks(out)
+  return prunePlayerTweaks(out, data)
 }
 
 /** Every price at 0, nothing else touched. */
-export function applyEverythingFree(tweaks: PlayerTweaks): PlayerTweaks {
-  return applyGroupFactor('cost', 0, tweaks)
+export function applyEverythingFree(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerTweaks {
+  return applyGroupFactor('cost', 0, tweaks, data)
 }

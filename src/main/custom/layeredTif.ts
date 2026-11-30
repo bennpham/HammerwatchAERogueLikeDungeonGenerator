@@ -53,6 +53,108 @@ function emptySheet(width: number, height: number): TintSheet {
   return { width, height, rgba: new Uint8Array(n * 4), slot: new Int8Array(n).fill(-1), tone: new Float32Array(n) }
 }
 
+/** Where an uncompressed, single-strip, 8-bit TIFF keeps its pixels (RGBA, then one mask per slot). */
+interface RawTifLayout {
+  width: number
+  height: number
+  channels: number
+  offset: number
+}
+
+function rawTifLayout(data: Uint8Array): RawTifLayout | null {
+  if (data.length < 8) return null
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const le = data[0] === 0x49 && data[1] === 0x49
+  if (!le && !(data[0] === 0x4d && data[1] === 0x4d)) return null
+  const u16 = (o: number): number => view.getUint16(o, le)
+  const u32 = (o: number): number => view.getUint32(o, le)
+  if (u16(2) !== 42) return null
+  const ifd = u32(4)
+  if (ifd + 2 > data.length) return null
+  const count = u16(ifd)
+  const tags = new Map<number, number>()
+  for (let i = 0; i < count && i < 64; i++) {
+    const e = ifd + 2 + i * 12
+    if (e + 12 > data.length) return null
+    const type = u16(e + 2)
+    const n = u32(e + 4)
+    // single values only: SHORT sits in the first two bytes, LONG in all four
+    tags.set(u16(e), n === 1 && type === 3 ? u16(e + 8) : u32(e + 8))
+  }
+  const width = tags.get(256) ?? 0
+  const height = tags.get(257) ?? 0
+  const channels = tags.get(277) ?? 0
+  const offset = tags.get(273) ?? 0
+  if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) return null
+  if (channels < 4 || (tags.get(259) ?? 1) !== 1 || (tags.get(284) ?? 1) !== 1) return null
+  if (offset + width * height * channels > data.length) return null
+  return { width, height, channels, offset }
+}
+
+/**
+ * A raw sheet's colour byte back to the packed (linear) one. An unpacked
+ * extract writes each packed byte p as floor(sRGB(p / 255) × 255); this picks
+ * the p that writes it (the largest when several do), or the nearest.
+ */
+const LINEAR_OF_RAW: Uint8Array = (() => {
+  const written = (p: number): number => Math.floor(toSrgb(p / 255) * 255)
+  const out = new Uint8Array(256)
+  for (let r = 0; r < 256; r++) {
+    let best = 0
+    for (let p = 0; p < 256; p++) {
+      const d = Math.abs(written(p) - r)
+      if (d < Math.abs(written(best) - r) || (d === 0 && written(best) === r)) best = p
+    }
+    out[r] = best
+  }
+  return out
+})()
+
+/**
+ * An unpacked `.tif` sheet compiled into the packed form AE's own packs carry
+ * (flag 3; layout above): AE draws a raw `.tif` shipped in a scenario as
+ * nothing [VERIFIED 2026-11-30: a class mod's unpacked sheets went invisible],
+ * and the packed form keeps the colorize slots a player's colours tint.
+ * Matches 44 of AE's 45 player sheets in `assets.bin` byte for byte; the other
+ * is one pixel where two packed values extract to the same raw one. Null when
+ * the file isn't such a TIFF.
+ */
+export function compileRawTif(data: Uint8Array): Uint8Array | null {
+  const layout = rawTifLayout(data)
+  if (layout === null) return null
+  const { width, height, channels, offset } = layout
+  const out = new Uint8Array(12 + width * height * 4)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, width, true)
+  view.setUint32(4, height, true)
+  view.setUint32(8, channels - 4, true)
+  for (let p = 0; p < width * height; p++) {
+    const at = offset + p * channels
+    const to = 12 + p * 4
+    // the strongest mask, if any, is the pixel's slot
+    let best = 0
+    let slot = -1
+    for (let j = 4; j < channels; j++) {
+      if (data[at + j] > best) {
+        best = data[at + j]
+        slot = j - 4
+      }
+    }
+    const alpha = data[at + 3] >> 1
+    if (slot >= 0) {
+      out[to] = LINEAR_OF_RAW[data[at]]
+      out[to + 1] = slot
+      out[to + 3] = 128 | alpha
+    } else {
+      out[to] = LINEAR_OF_RAW[data[at]]
+      out[to + 1] = LINEAR_OF_RAW[data[at + 1]]
+      out[to + 2] = LINEAR_OF_RAW[data[at + 2]]
+      out[to + 3] = alpha
+    }
+  }
+  return out
+}
+
 /** HW2's packed sheet (an `assets.bin` entry); null if it isn't one. */
 export function readPackedTif(data: Uint8Array): TintSheet | null {
   if (data.length < 12) return null
@@ -84,32 +186,9 @@ export function readPackedTif(data: Uint8Array): TintSheet | null {
 
 /** An unpacked sheet: an uncompressed, 8-bit, single-strip, interleaved TIFF with more than 4 channels; null otherwise. */
 export function readLayeredTif(data: Uint8Array): TintSheet | null {
-  if (data.length < 8) return null
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
-  const le = data[0] === 0x49 && data[1] === 0x49
-  if (!le && !(data[0] === 0x4d && data[1] === 0x4d)) return null
-  const u16 = (o: number): number => view.getUint16(o, le)
-  const u32 = (o: number): number => view.getUint32(o, le)
-  if (u16(2) !== 42) return null
-  const ifd = u32(4)
-  if (ifd + 2 > data.length) return null
-  const count = u16(ifd)
-  const tags = new Map<number, number>()
-  for (let i = 0; i < count && i < 64; i++) {
-    const e = ifd + 2 + i * 12
-    if (e + 12 > data.length) return null
-    const type = u16(e + 2)
-    const n = u32(e + 4)
-    // single values only: SHORT sits in the first two bytes, LONG in all four
-    tags.set(u16(e), n === 1 && type === 3 ? u16(e + 8) : u32(e + 8))
-  }
-  const width = tags.get(256) ?? 0
-  const height = tags.get(257) ?? 0
-  const channels = tags.get(277) ?? 0
-  const offset = tags.get(273) ?? 0
-  if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) return null
-  if (channels <= 4 || (tags.get(259) ?? 1) !== 1 || (tags.get(284) ?? 1) !== 1) return null
-  if (offset + width * height * channels > data.length) return null
+  const layout = rawTifLayout(data)
+  if (layout === null || layout.channels <= 4) return null
+  const { width, height, channels, offset } = layout
   const sheet = emptySheet(width, height)
   const linear = new Float32Array(256)
   for (let v = 0; v < 256; v++) linear[v] = toLinear(v / 255)

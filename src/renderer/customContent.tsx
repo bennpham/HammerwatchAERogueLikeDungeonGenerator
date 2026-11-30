@@ -1,6 +1,6 @@
-import React, { createContext, useContext } from 'react'
-import { AE_ONLY, SOURCE_LABELS, sourceOfId } from '../generator'
-import type { ContentContext } from '../generator'
+import React, { createContext, useContext, useMemo } from 'react'
+import { AE_ONLY, SOURCE_LABELS, playerDataFor, sourceOfId } from '../generator'
+import type { ContentContext, PlayerData } from '../generator'
 
 /**
  * Which custom content sources ("Load custom", experimental) the app has
@@ -11,6 +11,12 @@ export const ContentSourcesContext = createContext<ContentContext>(AE_ONLY)
 
 export function useContentSources(): ContentContext {
   return useContext(ContentSourcesContext)
+}
+
+/** The players data the forms edit: AE's own and the class mods ticked in Load custom (players/mods.ts). */
+export function usePlayerData(): PlayerData {
+  const ctx = useContentSources()
+  return useMemo(() => playerDataFor(ctx), [ctx])
 }
 
 /** Display groups made of one source's content (themes' 'Hammerwatch 2', MONSTER_GROUPS' four). */

@@ -1,8 +1,8 @@
-import { chainLevels, playerField, skillKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { STOCK_DATA, chainLevels, isUnloadedModKey, playerField, skillKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import { PLAYER_COST_MAX } from './ladder'
 import { addedTiers } from './levels'
-import { PLAYER_STOCK } from './stock.generated'
+import { modIdOfKey } from './mods'
 
 /**
  * The Players tab's checks. Issues use the override's key as `field`, so the
@@ -16,16 +16,25 @@ export interface PlayerIssue {
 
 export { PLAYER_COST_MAX }
 
-export function validatePlayerTweaks(tweaks: PlayerTweaks): { errors: PlayerIssue[]; warnings: PlayerIssue[] } {
+export function validatePlayerTweaks(
+  tweaks: PlayerTweaks,
+  data: PlayerData = STOCK_DATA
+): { errors: PlayerIssue[]; warnings: PlayerIssue[] } {
   const errors: PlayerIssue[] = []
   const warnings: PlayerIssue[] = []
   const unknown: string[] = []
+  const unloaded = new Map<string, string[]>()
   const lower: PlayerTweaks = {}
   for (const [raw, value] of Object.entries(tweaks)) lower[raw.toLowerCase()] = value
 
   for (const [raw, value] of Object.entries(tweaks)) {
     const key = raw.toLowerCase()
-    const field = playerField(key)
+    const field = playerField(key, data)
+    if (field === undefined && isUnloadedModKey(key, data)) {
+      const mod = modIdOfKey(key)!
+      unloaded.set(mod, [...(unloaded.get(mod) ?? []), key])
+      continue
+    }
     if (field === undefined) {
       unknown.push(raw)
       continue
@@ -52,14 +61,14 @@ export function validatePlayerTweaks(tweaks: PlayerTweaks): { errors: PlayerIssu
       errors.push({ field: key, message: 'Must be 1 (held at its last stock value past stock) or 0.' })
       continue
     }
-    if (field.added === true && field.tier! > chainLevels(field.chainKey!, lower)) {
+    if (field.added === true && field.tier! > chainLevels(field.chainKey!, lower, data)) {
       warnings.push({
         field: key,
-        message: `Tier ${field.tier} is past the ${chainLevels(field.chainKey!, lower)} tiers this skill has; it will be ignored.`
+        message: `Tier ${field.tier} is past the ${chainLevels(field.chainKey!, lower, data)} tiers this skill has; it will be ignored.`
       })
       continue
     }
-    const levels = field.kind === 'unlock' ? chainLevels(field.chainKey!, lower) : 0
+    const levels = field.kind === 'unlock' ? chainLevels(field.chainKey!, lower, data) : 0
     if (field.kind === 'unlock' && (value < 0 || value > levels)) {
       errors.push({
         field: key,
@@ -94,6 +103,16 @@ export function validatePlayerTweaks(tweaks: PlayerTweaks): { errors: PlayerIssu
     }
   }
 
+  for (const [mod, keys] of [...unloaded].sort(([a], [b]) => a.localeCompare(b))) {
+    keys.sort()
+    errors.push({
+      field: keys[0],
+      message:
+        `${keys.length === 1 ? 'One player setting is' : `${keys.length} player settings are`} for the class mod ` +
+        `"${mod}", which isn't loaded. Load it with Load custom, or reset those settings.`
+    })
+  }
+
   if (unknown.length > 0) {
     unknown.sort()
     warnings.push({
@@ -105,7 +124,7 @@ export function validatePlayerTweaks(tweaks: PlayerTweaks): { errors: PlayerIssu
     })
   }
 
-  warnings.push(...downgrades(tweaks))
+  warnings.push(...downgrades(tweaks, data))
   return { errors, warnings }
 }
 
@@ -115,14 +134,14 @@ export function validatePlayerTweaks(tweaks: PlayerTweaks): { errors: PlayerIssu
  * direction, so a cooldown that shrinks per tier is checked the right way.
  * One warning per chain and bind, at the first tier that goes backwards.
  */
-function downgrades(raw: PlayerTweaks): PlayerIssue[] {
+function downgrades(raw: PlayerTweaks, data: PlayerData): PlayerIssue[] {
   const tweaks: PlayerTweaks = {}
   for (const [k, v] of Object.entries(raw)) tweaks[k.toLowerCase()] = v
   const out: PlayerIssue[] = []
-  for (const file of PLAYER_STOCK.skills) {
+  for (const file of data.skills) {
     for (const chain of file.chains) {
-      const levels = chainLevels(chain.key, tweaks)
-      const added = addedTiers(chain.key, tweaks)
+      const levels = chainLevels(chain.key, tweaks, data)
+      const added = addedTiers(chain.key, tweaks, undefined, data)
       const names = new Set(chain.tiers.flatMap((t) => Object.keys(t.binds)))
       for (const name of names) {
         const stockLadder = chain.tiers
@@ -155,9 +174,9 @@ function downgrades(raw: PlayerTweaks): PlayerIssue[] {
 }
 
 /** How many purchases each shop column holds, from the stock skill files. */
-export function playerCategoryCounts(): Record<string, number> {
+export function playerCategoryCounts(data: PlayerData = STOCK_DATA): Record<string, number> {
   const counts: Record<string, number> = {}
-  for (const file of PLAYER_STOCK.skills) {
+  for (const file of data.skills) {
     for (const chain of file.chains) {
       for (const tier of chain.tiers) {
         if (tier.category !== undefined && tier.cost !== undefined) counts[tier.category] = (counts[tier.category] ?? 0) + 1

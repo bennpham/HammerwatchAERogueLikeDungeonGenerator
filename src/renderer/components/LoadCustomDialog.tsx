@@ -1,12 +1,18 @@
 import React, { useRef, useState } from 'react'
 import { BIOME_DEFS, MONSTER_TYPES, MUSIC_TRACKS, THEME_DEFS } from '../../generator'
-import type { Hw2Status } from '../../shared/ipc'
+import type { ClassModsState, Hw2Status } from '../../shared/ipc'
 
 interface LoadCustomDialogProps {
   hw2: Hw2Status | null
   /** pick a folder (main saves it); resolves with its status, or null when cancelled */
   onPick: () => Promise<void>
   onUnload: () => Promise<void>
+  /** the workshop class mods found, and the ticked ones */
+  classMods: ClassModsState
+  onToggleClassMod: (id: string, enabled: boolean) => Promise<void>
+  onAddClassModFolder: () => Promise<void>
+  onRemoveClassModFolder: (path: string) => Promise<void>
+  onRefreshClassMods: () => Promise<void>
   disabled?: boolean
 }
 
@@ -17,9 +23,22 @@ const countHw2 = (defs: ReadonlyArray<{ id: string }>): number => defs.filter((d
  * now the one source is a Hammerwatch 2 install: loaded, the Dungeon, Arena
  * and World tabs offer HW2 themes, monsters and music, and installs copy the
  * HW2 files a campaign uses into its pack. Unloaded, none of it is shown.
- * Custom asset folders and presets come later, in this same dialog.
+ *
+ * Workshop class mods are the second source (docs/discovery/class-mods.md):
+ * each one found is listed with a box to tick. Ticked, its classes join the
+ * Player tab under "Custom classes" and the campaign carries the whole mod.
  */
-export function LoadCustomDialog({ hw2, onPick, onUnload, disabled }: LoadCustomDialogProps) {
+export function LoadCustomDialog({
+  hw2,
+  onPick,
+  onUnload,
+  classMods,
+  onToggleClassMod,
+  onAddClassModFolder,
+  onRemoveClassModFolder,
+  onRefreshClassMods,
+  disabled
+}: LoadCustomDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [working, setWorking] = useState(false)
   const close = () => dialog.current?.close()
@@ -32,6 +51,12 @@ export function LoadCustomDialog({ hw2, onPick, onUnload, disabled }: LoadCustom
     }
   }
   const loaded = hw2?.ok === true
+  const classCount = classMods.loaded.reduce((n, m) => n + m.classes.length, 0)
+  const label = [
+    'Load custom',
+    ...(loaded ? ['HW2'] : []),
+    ...(classCount > 0 ? [`${classCount} class${classCount === 1 ? '' : 'es'}`] : [])
+  ].join(' · ')
   // only what the registries hold so far
   const counts = (
     [
@@ -53,7 +78,7 @@ export function LoadCustomDialog({ hw2, onPick, onUnload, disabled }: LoadCustom
         title="Load content from other games (experimental)"
         onClick={() => dialog.current?.showModal()}
       >
-        Load custom{loaded ? ' · HW2' : ''}
+        {label}
       </button>
       <dialog
         ref={dialog}
@@ -98,6 +123,80 @@ export function LoadCustomDialog({ hw2, onPick, onUnload, disabled }: LoadCustom
                 <code>docs/discovery/hammerwatch-2-spikes.md</code>.
               </p>
             )}
+          </section>
+
+          <section className="load-custom-source">
+            <h3>Class mods</h3>
+            <p className="preset-guide-note">
+              New classes other players made for Anniversary Edition. Tick one and its classes show in the Player tab under{' '}
+              <strong>Custom classes</strong>, to edit like AE&apos;s own; the campaign then carries the whole mod in its own
+              pack, so nobody needs the mod enabled in game.
+            </p>
+            <p className="preset-guide-note">
+              Mods you subscribed to on the Steam workshop, and folders in <code>&lt;AE&gt;\mods</code>, are found by
+              themselves. For a mod you have as files somewhere else (no Steam), add its folder: the one that holds{' '}
+              <code>players\classes_&lt;name&gt;.sval</code>, or a folder of such mods. Keep unpacked copies out of{' '}
+              <code>&lt;AE&gt;\mods</code> when you also subscribe to them, or the game lists every class twice.
+            </p>
+            {classMods.mods.length === 0 ? (
+              <p className="load-custom-status">No class mods found.</p>
+            ) : (
+              <ul className="load-custom-mods">
+                {classMods.mods.map((m) => (
+                  <li key={m.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={m.enabled && m.ok}
+                        disabled={disabled === true || working || !m.ok}
+                        onChange={(e) => void run(() => onToggleClassMod(m.id, e.target.checked))()}
+                      />
+                      <strong>{m.label}</strong>
+                      {m.author !== undefined && <span> by {m.author}</span>}
+                      {m.classes.length > 0 && <span>: {m.classes.join(', ')}</span>}
+                    </label>
+                    <div className="load-custom-where" title={m.location}>
+                      {m.origin === 'workshop' ? 'Workshop' : 'Folder'}: {m.location}
+                    </div>
+                    {m.problems.map((p) => (
+                      <p key={p} className={m.ok ? 'load-custom-status' : 'load-custom-status bad'}>
+                        {m.ok ? 'Note' : "Can't load it"}: {p}.
+                      </p>
+                    ))}
+                    {m.replaces.length > 0 && (
+                      <p className="load-custom-status">
+                        Replaces {m.replaces.length} of the game&apos;s own files for every class (
+                        {m.replaces.slice(0, 2).join(', ')}
+                        {m.replaces.length > 2 ? ', …' : ''}), as it does with the mod enabled.
+                      </p>
+                    )}
+                    {m.shadows.length > 0 && (
+                      <p className="load-custom-status">This copy is used; it hides {m.shadows.join(', ')}.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {classMods.folders.length > 0 && (
+              <ul className="load-custom-folders">
+                {classMods.folders.map((f) => (
+                  <li key={f}>
+                    <span title={f}>{f}</span>
+                    <button type="button" disabled={disabled === true || working} onClick={run(() => onRemoveClassModFolder(f))}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="load-custom-path">
+              <button type="button" disabled={disabled === true || working} onClick={run(onAddClassModFolder)}>
+                Add folder…
+              </button>
+              <button type="button" disabled={disabled === true || working} onClick={run(onRefreshClassMods)}>
+                Look again
+              </button>
+            </div>
           </section>
         </div>
       </dialog>

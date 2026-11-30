@@ -1,9 +1,9 @@
 import { fmtNum } from '../ae/sval'
-import { PLAYER_FIELDS, chainLevels, extraKey, prunePlayerTweaks, shopKey, skillKey, statKey } from './fields'
-import type { PlayerTweaks } from './fields'
+import { STOCK_DATA, chainLevels, extraKey, prunePlayerTweaks, shopKey, skillKey, statKey } from './fields'
+import type { PlayerData, PlayerTweaks } from './fields'
 import { buffLevelEdits, chainLevelEdits } from './levels'
+import { realId } from './mods'
 import type { LineEdit, PlayerFileOverride, PlayerSkillFile, PlayerTier } from './model'
-import { PLAYER_STOCK } from './stock.generated'
 
 /**
  * Turn the Players tab's overrides into the files the scenario ships. Pure:
@@ -14,9 +14,9 @@ import { PLAYER_STOCK } from './stock.generated'
 
 export const CLASSES_PATH = 'players/classes.sval'
 
-/** Where a class's own copy of a shared skill file goes. */
+/** Where a class's own copy of a shared skill file goes (a class mod's by its id in game: `sam~sam` → `_sam`). */
 export function sharedCopyPath(path: string, classId: string): string {
-  return path.replace(/\.sval$/, `_${classId}.sval`)
+  return path.replace(/\.sval$/, `_${realId(classId)}.sval`)
 }
 
 function fmt(type: 'int' | 'float', v: number): string {
@@ -28,7 +28,7 @@ function fmt(type: 'int' | 'float', v: number): string {
  * class's own override, else the all-classes one, else stock) differs from
  * stock, plus the description arguments that echo those values.
  */
-function skillFileEdits(file: PlayerSkillFile, tweaks: PlayerTweaks, classId?: string): LineEdit[] {
+function skillFileEdits(file: PlayerSkillFile, tweaks: PlayerTweaks, data: PlayerData, classId?: string): LineEdit[] {
   const effective = (chainKey: string, tier: number, name: string, stock: number): number =>
     (classId === undefined ? undefined : tweaks[skillKey(chainKey, tier, name, classId)]) ??
     tweaks[skillKey(chainKey, tier, name)] ??
@@ -36,7 +36,7 @@ function skillFileEdits(file: PlayerSkillFile, tweaks: PlayerTweaks, classId?: s
   const edits: LineEdit[] = []
   const root = file.chains.find((c) => c.key === file.stem)
   for (const chain of file.chains) {
-    const levels = chainLevels(chain.key, tweaks)
+    const levels = chainLevels(chain.key, tweaks, data)
     chain.tiers.forEach((tier, i) => {
       const t = i + 1
       // a removed tier's dict is dropped whole
@@ -92,11 +92,11 @@ function skillFileEdits(file: PlayerSkillFile, tweaks: PlayerTweaks, classId?: s
     // AE's shop lists a modifier skill nobody has bought whatever its starting
     // level (`SkillShopMenuContent.AddModifiersToShop`), and buying one already
     // at its top does nothing; a column no vendor sells keeps it off the shelf
-    if (chain.key !== file.stem && level >= chainLevels(chain.key, tweaks) && first.categoryLine !== undefined) {
+    if (chain.key !== file.stem && level >= chainLevels(chain.key, tweaks, data) && first.categoryLine !== undefined) {
       edits.push({ line: first.categoryLine, kind: 'value', name: 'category', value: OWNED_CATEGORY })
     }
     // tiers removed, or added past stock
-    edits.push(...chainLevelEdits(file, chain, tweaks, classId))
+    edits.push(...chainLevelEdits(file, chain, tweaks, classId, data))
   }
   return edits
 }
@@ -136,13 +136,13 @@ export const SHOP_OWNED_LEVEL_FIXES: ReadonlyArray<{ path: string; line: number;
 ]
 
 /** Some chain owns part of its levels from the start and sells the rest: the shop needs {@link SHOP_OWNED_LEVEL_FIXES}. */
-export function needsShopOwnedLevelFix(tweaks: PlayerTweaks): boolean {
-  for (const file of PLAYER_STOCK.skills) {
+export function needsShopOwnedLevelFix(tweaks: PlayerTweaks, data: PlayerData = STOCK_DATA): boolean {
+  for (const file of data.skills) {
     for (const chain of file.chains) {
       const first = chain.tiers[0]
       const stock = first.startingLevel?.stock ?? 0
       const level = tweaks[skillKey(chain.key, 1, 'starting-level')] ?? stock
-      if (level !== stock && level > 0 && level < chainLevels(chain.key, tweaks)) return true
+      if (level !== stock && level > 0 && level < chainLevels(chain.key, tweaks, data)) return true
     }
   }
   return false
@@ -224,45 +224,50 @@ function descriptionEdits(
   return edits
 }
 
-export function playerOverrides(raw: PlayerTweaks): PlayerFileOverride[] {
-  const tweaks = prunePlayerTweaks(raw)
+export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerFileOverride[] {
+  const tweaks = prunePlayerTweaks(raw, data)
   if (Object.keys(tweaks).length === 0) return []
   const out: PlayerFileOverride[] = []
 
   // which shared files a class forks: any class-scoped override of it
   const forks = new Map<string, Set<string>>()
-  for (const f of PLAYER_FIELDS) {
+  for (const f of data.fields) {
     if (f.kind === 'stat' || f.classId === undefined || tweaks[f.key] === undefined) continue
     const set = forks.get(f.path) ?? new Set<string>()
     set.add(f.classId)
     forks.set(f.path, set)
   }
 
-  for (const file of PLAYER_STOCK.skills) {
-    const edits = skillFileEdits(file, tweaks)
+  for (const file of data.skills) {
+    const edits = skillFileEdits(file, tweaks, data)
     if (edits.length > 0) out.push({ path: file.path, source: file.path, edits })
     for (const classId of [...(forks.get(file.path) ?? [])].sort()) {
-      out.push({ path: sharedCopyPath(file.path, classId), source: file.path, edits: skillFileEdits(file, tweaks, classId) })
+      out.push({ path: sharedCopyPath(file.path, classId), source: file.path, edits: skillFileEdits(file, tweaks, data, classId) })
     }
   }
 
-  const classEdits: LineEdit[] = []
-  for (const c of PLAYER_STOCK.classes) {
+  // each class's stats and repointed skill lines, in the file that defines it
+  // (a class mod's `classes_<x>.sval`)
+  const classEdits = new Map<string, LineEdit[]>()
+  for (const c of data.classes) {
+    const file = c.file ?? CLASSES_PATH
+    const edits = classEdits.get(file) ?? []
     for (const [stat, v] of Object.entries(c.stats)) {
       const value = tweaks[statKey(c.id, stat)]
-      if (value !== undefined) classEdits.push({ line: v.line, kind: 'value', name: stat, value: fmt(v.type, value) })
+      if (value !== undefined) edits.push({ line: v.line, kind: 'value', name: stat, value: fmt(v.type, value) })
     }
     for (const s of c.skills) {
       if (forks.get(s.path)?.has(c.id) === true) {
-        classEdits.push({ line: s.line, kind: 'text', find: s.path, replace: sharedCopyPath(s.path, c.id) })
+        edits.push({ line: s.line, kind: 'text', find: s.path, replace: sharedCopyPath(s.path, c.id) })
       }
     }
+    if (edits.length > 0) classEdits.set(file, edits)
   }
-  if (classEdits.length > 0) out.push({ path: CLASSES_PATH, source: CLASSES_PATH, edits: classEdits })
+  for (const [file, edits] of classEdits) out.push({ path: file, source: file, edits })
 
   // potion and item prices, in the shop scripts
   const scripts = new Map<string, LineEdit[]>()
-  for (const p of PLAYER_STOCK.shop) {
+  for (const p of data.shop) {
     const value = tweaks[shopKey(p.id)]
     if (value === undefined) continue
     const edits = scripts.get(p.path) ?? []
@@ -270,7 +275,7 @@ export function playerOverrides(raw: PlayerTweaks): PlayerFileOverride[] {
     scripts.set(p.path, edits)
   }
   // skill numbers outside players/: the combo buffs, the lightning bolt
-  for (const e of PLAYER_STOCK.extras) {
+  for (const e of data.extras) {
     const value = tweaks[extraKey(e.id)]
     if (value === undefined) continue
     const edits = scripts.get(e.path) ?? []
@@ -278,13 +283,13 @@ export function playerOverrides(raw: PlayerTweaks): PlayerFileOverride[] {
     scripts.set(e.path, edits)
   }
   // the numbered buffs of tiers added past stock
-  for (const [path, edits] of buffLevelEdits(tweaks)) scripts.set(path, [...(scripts.get(path) ?? []), ...edits])
+  for (const [path, edits] of buffLevelEdits(tweaks, data)) scripts.set(path, [...(scripts.get(path) ?? []), ...edits])
   // combo owned from the start: AE counts combo kills only for a combo that
   // was bought, so the scenario's scripts ask for its level instead; levels
   // owned with more for sale: the skill shop lists by the real level
   const fixes = [
     ...((tweaks[skillKey(COMBO_STEM, 1, 'starting-level')] ?? 0) >= 1 ? COMBO_OWNED_FIXES : []),
-    ...(needsShopOwnedLevelFix(tweaks) ? SHOP_OWNED_LEVEL_FIXES : [])
+    ...(needsShopOwnedLevelFix(tweaks, data) ? SHOP_OWNED_LEVEL_FIXES : [])
   ]
   for (const fix of fixes) {
     const edits = scripts.get(fix.path) ?? []

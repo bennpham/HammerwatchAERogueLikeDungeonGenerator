@@ -20,7 +20,6 @@ import {
   GeneratedFile,
   PlayerTweaks
 } from '../generator'
-import type { PlayerFileOverride } from '../generator/players'
 import { findParametersOverride, loadSettings, saveSettings } from './settings'
 import { assetOverrideFiles, installScenario, writeCampaign } from './packer'
 import type {
@@ -38,7 +37,9 @@ import * as llmStore from './llm/store'
 import { detectHw2 } from './custom/hw2/detect'
 import { customFiles } from './custom/hw2/files'
 import type { ContentSource } from '../generator/custom/sources'
-import type { Hw2Status } from '../shared/ipc'
+import type { ClassModsState, Hw2Status } from '../shared/ipc'
+import { classModsState } from './custom/classMods/state'
+import { classModFiles, withClassModFiles } from './custom/classMods/files'
 
 /** The last successful generation, kept in main so exports don't re-send MBs over IPC. */
 let lastResult: DungeonResult | null = null
@@ -57,8 +58,9 @@ const CANCELLED = 'Generation cancelled.'
 function generateInWorker(params: DungeonParameters, seed?: number): Promise<DungeonResult | DungeonError> {
   running?.cancel()
   const sources = loadedSources()
+  const classMods = classModsNow().loaded
   return new Promise((resolve) => {
-    const worker = new Worker(generateWorkerPath, { workerData: { params, seed, sources } })
+    const worker = new Worker(generateWorkerPath, { workerData: { params, seed, sources, classMods } })
     let settled = false
     const settle = (result: DungeonResult | DungeonError) => {
       if (settled) return
@@ -91,6 +93,11 @@ function hw2Status(): Hw2Status | null {
  */
 function loadedSources(): ContentSource[] {
   return hw2Status()?.ok === true ? ['hw2'] : []
+}
+
+/** The class mods Load custom finds, and the ticked ones' snapshots (custom/classMods). */
+function classModsNow(): ClassModsState {
+  return classModsState(loadSettings())
 }
 
 /** The description text when the setting asks for one, else undefined. */
@@ -129,10 +136,16 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         settings,
         paramsSource: 'parameters.txt override',
         unknownKeys: parsed.unknownKeys,
-        custom: { hw2: hw2Status() }
+        custom: { hw2: hw2Status(), classMods: classModsNow() }
       }
     }
-    return { params: defaultParameters(), settings, paramsSource: 'defaults', unknownKeys: [], custom: { hw2: hw2Status() } }
+    return {
+      params: defaultParameters(),
+      settings,
+      paramsSource: 'defaults',
+      unknownKeys: [],
+      custom: { hw2: hw2Status(), classMods: classModsNow() }
+    }
   })
 
   ipcMain.handle('dungeon:generate', async (_event, params: DungeonParameters, seed?: number) => {
@@ -158,15 +171,22 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     // the Hammerwatch 2 files the campaign uses (Load custom), copied from the user's HW2
     const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install')
     if (custom.error !== undefined) return { ok: false, message: custom.error }
+    // the class mods it carries, whole, from the user's own copies
+    const mods = classModFiles(result.classMods, settings.hammerwatchPath, settings.classModFolders, 'install')
+    if (mods.error !== undefined) return { ok: false, message: mods.error }
+    const files = withClassModFiles(mods.files, [...result.files, ...custom.files])
     const installed = await installScenario(
       settings.hammerwatchPath,
       result.campaignName,
-      [...result.files, ...custom.files],
+      files.files,
       !settings.cleanupFiles,
       result.assetOverrides,
-      descriptionFor(result)
+      descriptionFor(result),
+      undefined,
+      mods.read
     )
-    return installed.ok && custom.note !== '' ? { ...installed, message: `${installed.message}${custom.note}` } : installed
+    const note = `${custom.note}${mods.note}${files.note}`
+    return installed.ok && note !== '' ? { ...installed, message: `${installed.message}${note}` } : installed
   })
 
   /**
@@ -174,22 +194,25 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
    * folder is set (they are read from it); without it, the player settings
    * and the power-shop fix are left out and the message says so.
    */
-  const exportFiles = (result: { files: GeneratedFile[]; assetOverrides: PlayerFileOverride[]; customAssets: string[] }) => {
+  const exportFiles = (result: Pick<DungeonResult, 'files' | 'assetOverrides' | 'customAssets' | 'classMods'>) => {
     const settings = loadSettings()
     const aePath = settings.hammerwatchPath
     const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export')
     if (custom.error !== undefined) return { error: custom.error, files: [], note: '' }
+    const mods = classModFiles(result.classMods, aePath, settings.classModFolders, 'export')
+    if (mods.error !== undefined) return { error: mods.error, files: [], note: '' }
+    const own = withClassModFiles(mods.files, [...result.files, ...custom.files])
     if (!aePath) {
       const lost = result.assetOverrides.length > 0 ? ' and the player settings' : ''
       return {
-        files: [...result.files, ...custom.files],
-        note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.${custom.note}`
+        files: own.files,
+        note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.${custom.note}${mods.note}${own.note}`
       }
     }
-    const patched = assetOverrideFiles(aePath, result.assetOverrides)
+    const patched = assetOverrideFiles(aePath, result.assetOverrides, mods.read)
     return {
-      files: [...result.files, ...custom.files, ...patched.files],
-      note: (patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : '') + custom.note
+      files: [...own.files, ...patched.files],
+      note: (patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : '') + custom.note + mods.note + own.note
     }
   }
 
@@ -310,6 +333,41 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   })
 
   ipcMain.handle('custom:set-hw2-path', (_event, dir: unknown): Hw2Status | null => setHw2(typeof dir === 'string' ? dir : ''))
+
+  // Load custom: workshop class mods (custom/classMods). A mod loads once
+  // ticked; the folders the user adds are kept even when they hold none yet
+  ipcMain.handle('custom:class-mods', (): ClassModsState => classModsNow())
+
+  ipcMain.handle('custom:set-class-mod-enabled', (_event, id: unknown, enabled: unknown): ClassModsState => {
+    const settings = loadSettings()
+    if (typeof id === 'string') {
+      const others = settings.enabledClassMods.filter((m) => m !== id)
+      saveSettings({ ...settings, enabledClassMods: enabled === true ? [...others, id] : others })
+    }
+    return classModsNow()
+  })
+
+  ipcMain.handle('custom:add-class-mod-folder', async (): Promise<ClassModsState> => {
+    const window = getWindow()
+    if (window) {
+      const picked = await dialog.showOpenDialog(window, {
+        title: 'Select an unpacked class mod (the folder with players/classes_<name>.sval), or a folder of them',
+        properties: ['openDirectory']
+      })
+      if (!picked.canceled && picked.filePaths.length > 0) {
+        const settings = loadSettings()
+        const dir = picked.filePaths[0]
+        if (!settings.classModFolders.includes(dir)) saveSettings({ ...settings, classModFolders: [...settings.classModFolders, dir] })
+      }
+    }
+    return classModsNow()
+  })
+
+  ipcMain.handle('custom:remove-class-mod-folder', (_event, dir: unknown): ClassModsState => {
+    const settings = loadSettings()
+    saveSettings({ ...settings, classModFolders: settings.classModFolders.filter((f) => f !== dir) })
+    return classModsNow()
+  })
 
   ipcMain.handle('params:import', async (): Promise<ImportParamsResult | null> => {
     const window = getWindow()
