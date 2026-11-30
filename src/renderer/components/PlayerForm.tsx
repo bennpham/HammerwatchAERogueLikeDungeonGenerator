@@ -1,6 +1,5 @@
 import React from 'react'
 import {
-  PLAYER_FIELD_MAP,
   PLAYER_STOCK,
   SHARED_SKILL_PATHS,
   addedCategory,
@@ -25,7 +24,8 @@ import {
   tierLabel,
   unlockKey
 } from '../../generator'
-import type { PlayerChain, PlayerFieldDef, PlayerSkillFile, PlayerTweaks, ValidationIssue } from '../../generator'
+import type { PlayerChain, PlayerClass, PlayerData, PlayerFieldDef, PlayerSkillFile, PlayerTweaks, ValidationIssue } from '../../generator'
+import { usePlayerData } from '../customContent'
 import { BoolField, NumberField, Section, Subsection, TierBlock } from './fields'
 import { QuickSetup } from './QuickSetup'
 import { TierStepper } from './TierStepper'
@@ -53,22 +53,22 @@ const CLASS_EXTRA_KEYS: Record<string, string[]> = {
 }
 
 /** The numbers of a chain's tiers added past stock, with these overrides. */
-function addedKeysOf(chain: PlayerChain, tweaks: PlayerTweaks): string[] {
+function addedKeysOf(chain: PlayerChain, tweaks: PlayerTweaks, data: PlayerData): string[] {
   const names = addedFieldSpecs(chain).map((s) => s.name)
   const keys: string[] = []
-  for (let t = chain.tiers.length + 1; t <= chainLevels(chain.key, tweaks); t++) {
+  for (let t = chain.tiers.length + 1; t <= chainLevels(chain.key, tweaks, data); t++) {
     for (const name of names) keys.push(skillKey(chain.key, t, name))
   }
   return keys
 }
 
 /** Every all-classes key a skill file holds, for its "n changed" badge. */
-function keysOfFile(file: PlayerSkillFile, tweaks: PlayerTweaks): string[] {
+function keysOfFile(file: PlayerSkillFile, tweaks: PlayerTweaks, data: PlayerData): string[] {
   const keys: string[] = []
   for (const chain of file.chains) {
-    if (PLAYER_FIELD_MAP.has(startingLevelKey(chain.key))) keys.push(startingLevelKey(chain.key))
-    if (PLAYER_FIELD_MAP.has(levelsKey(chain.key))) keys.push(levelsKey(chain.key), ...addedKeysOf(chain, tweaks))
-    for (const spec of addedFieldSpecs(chain)) if (PLAYER_FIELD_MAP.has(holdKey(chain.key, spec.name))) keys.push(holdKey(chain.key, spec.name))
+    if (data.fieldMap.has(startingLevelKey(chain.key))) keys.push(startingLevelKey(chain.key))
+    if (data.fieldMap.has(levelsKey(chain.key))) keys.push(levelsKey(chain.key), ...addedKeysOf(chain, tweaks, data))
+    for (const spec of addedFieldSpecs(chain)) if (data.fieldMap.has(holdKey(chain.key, spec.name))) keys.push(holdKey(chain.key, spec.name))
     chain.tiers.forEach((tier, i) => {
       if (tier.cost !== undefined) keys.push(skillKey(chain.key, i + 1, 'cost'))
       for (const name of Object.keys(tier.binds)) keys.push(skillKey(chain.key, i + 1, name))
@@ -83,9 +83,12 @@ function keysOfFile(file: PlayerSkillFile, tweaks: PlayerTweaks): string[] {
  * (players/classes.sval) and every skill's prices and numbers, tier by tier
  * (players/<class>/skills/*.sval). A value back at stock is deleted rather
  * than stored, so "nothing changed" stays empty and no player file ships.
- * The install patches the changed lines into the game's own files.
+ * The install patches the changed lines into the game's own files. The
+ * classes of the class mods ticked in Load custom follow AE's, under "Custom
+ * classes", and patch the mods' own files the same way.
  */
 export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
+  const data = usePlayerData()
   const set = (field: PlayerFieldDef, value: number) => {
     const next = { ...tweaks }
     if (Number.isNaN(value) || value === field.stock) delete next[field.key]
@@ -99,7 +102,7 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
   }
 
   const input = (key: string, label: string) => {
-    const field = PLAYER_FIELD_MAP.get(key)
+    const field = data.fieldMap.get(key)
     if (field === undefined) return null
     const step = field.kind === 'cost' ? 50 : field.type === 'float' ? 0.05 : 1
     return (
@@ -117,7 +120,7 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
   }
 
   const unlock = (file: PlayerSkillFile) => {
-    const field = PLAYER_FIELD_MAP.get(unlockKey(file.stem))
+    const field = data.fieldMap.get(unlockKey(file.stem))
     if (field === undefined || boughtRoot(file) === undefined) return null
     return (
       <BoolField
@@ -149,8 +152,8 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
   )
 
   const chainEditor = (file: PlayerSkillFile, chain: PlayerChain) => {
-    const levelsField = PLAYER_FIELD_MAP.get(levelsKey(chain.key))
-    const levels = chainLevels(chain.key, tweaks)
+    const levelsField = data.fieldMap.get(levelsKey(chain.key))
+    const levels = chainLevels(chain.key, tweaks, data)
     const specs = addedFieldSpecs(chain)
     const category = addedCategory(chain)
     return (
@@ -165,7 +168,7 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
                 stock={levelsField.stock}
                 max={levelsField.maxLevel ?? levelsField.stock}
                 issues={issues}
-                onChange={(n) => onChange(setChainLevels(tweaks, chain.key, n))}
+                onChange={(n) => onChange(setChainLevels(tweaks, chain.key, n, data))}
               />
             )}
           </div>
@@ -173,9 +176,9 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
         {levels > chain.tiers.length && (
           <div className="player-chain-holds">
             {specs
-              .filter((s) => PLAYER_FIELD_MAP.has(holdKey(chain.key, s.name)))
+              .filter((s) => data.fieldMap.has(holdKey(chain.key, s.name)))
               .map((s) => {
-                const field = PLAYER_FIELD_MAP.get(holdKey(chain.key, s.name))!
+                const field = data.fieldMap.get(holdKey(chain.key, s.name))!
                 return (
                   <BoolField
                     key={field.key}
@@ -195,7 +198,7 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
             {Object.keys(tier.params ?? {}).map((name) => input(skillKey(chain.key, i + 1, name), name))}
           </TierBlock>
         ))}
-        {addedTiers(chain.key, tweaks).map((a) => (
+        {addedTiers(chain.key, tweaks, undefined, data).map((a) => (
           <TierBlock key={`added-${a.tier}`} id={`Tier ${a.tier}${category === undefined ? '' : ` · ${category}`} · added`}>
             {specs.map((s) => addedInput(skillKey(chain.key, a.tier, s.name), s.name, a.values[s.name], a.defaults[s.name], s.type))}
           </TierBlock>
@@ -205,13 +208,53 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
   }
 
   const skillEditor = (file: PlayerSkillFile) => (
-    <Subsection key={file.path} title={skillFileLabel(file)} badge={badge(keysOfFile(file, tweaks))} lazy>
+    <Subsection key={file.path} title={skillFileLabel(file)} badge={badge(keysOfFile(file, tweaks, data))} lazy>
       {unlock(file)}
       {file.chains.map((chain) => chainEditor(file, chain))}
     </Subsection>
   )
 
-  const allKeys = Object.keys(tweaks).filter((k) => playerField(k) !== undefined)
+  const allKeys = Object.keys(tweaks).filter((k) => playerField(k, data) !== undefined)
+
+  const classSection = (c: PlayerClass) => {
+    const own = c.skills
+      .filter((s) => !SHARED_SKILL_PATHS.has(s.path))
+      .map((s) => data.skillByPath.get(s.path))
+      .filter((f): f is PlayerSkillFile => f !== undefined && f.chains.length > 0)
+    const statKeys = Object.keys(c.stats).map((stat) => statKey(c.id, stat))
+    const extraKeys = CLASS_EXTRA_KEYS[c.id] ?? []
+    const classKeys = [
+      ...statKeys,
+      ...extraKeys,
+      ...own.flatMap((f) => keysOfFile(f, tweaks, data)),
+      ...allKeys.filter((k) => data.fieldMap.get(k)?.classId === c.id && !statKeys.includes(k))
+    ]
+    const mod = c.modId === undefined ? undefined : data.mods.find((m) => m.id === c.modId)
+    return (
+      <Section key={c.id} title={classLabel(c.id, data)} badge={badge(classKeys)}>
+        {mod !== undefined && (
+          <p className="hint">
+            From the class mod <strong>{mod.label}</strong>. The install carries the whole mod and patches what you change
+            here into the scenario&apos;s copy of <code>{c.file}</code> and its skill files.
+          </p>
+        )}
+        <Subsection title="Base stats" badge={badge(statKeys)} defaultOpen>
+          <div className="field-grid">{statKeys.map((key) => input(key, data.fieldMap.get(key)!.name))}</div>
+        </Subsection>
+        {own.map(skillEditor)}
+        {extraKeys.length > 0 && (
+          <Subsection title="Lightning bolt" badge={badge(extraKeys)}>
+            <p className="hint">
+              Where the lightning orb lands, its bolts strike enemies within this reach, one at a time; hitting the same
+              enemy again in a row does this much of the damage. From <code>players/warlock/projectiles/lightning_bolt.unit</code>.
+            </p>
+            <div className="field-grid">{extraKeys.map((key) => input(key, extraLabel(data.fieldMap.get(key)!.name)))}</div>
+          </Subsection>
+        )}
+      </Section>
+    )
+  }
+  const modClasses = data.classes.filter((c) => c.modId !== undefined)
 
   return (
     <div className="parameter-form">
@@ -225,39 +268,20 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
         <QuickSetup tweaks={tweaks} onChange={onChange} />
       </Section>
 
-      {PLAYER_STOCK.classes.map((c) => {
-        const own = c.skills
-          .filter((s) => !SHARED_SKILL_PATHS.has(s.path))
-          .map((s) => PLAYER_STOCK.skills.find((f) => f.path === s.path))
-          .filter((f): f is PlayerSkillFile => f !== undefined && f.chains.length > 0)
-        const statKeys = Object.keys(c.stats).map((stat) => statKey(c.id, stat))
-        const extraKeys = CLASS_EXTRA_KEYS[c.id] ?? []
-        const classKeys = [
-          ...statKeys,
-          ...extraKeys,
-          ...own.flatMap((f) => keysOfFile(f, tweaks)),
-          ...allKeys.filter((k) => PLAYER_FIELD_MAP.get(k)?.classId === c.id && !statKeys.includes(k))
-        ]
-        return (
-          <Section key={c.id} title={classLabel(c.id)} badge={badge(classKeys)}>
-            <Subsection title="Base stats" badge={badge(statKeys)} defaultOpen>
-              <div className="field-grid">{statKeys.map((key) => input(key, PLAYER_FIELD_MAP.get(key)!.name))}</div>
-            </Subsection>
-            {own.map(skillEditor)}
-            {extraKeys.length > 0 && (
-              <Subsection title="Lightning bolt" badge={badge(extraKeys)}>
-                <p className="hint">
-                  Where the lightning orb lands, its bolts strike enemies within this reach, one at a time; hitting the same
-                  enemy again in a row does this much of the damage. From <code>players/warlock/projectiles/lightning_bolt.unit</code>.
-                </p>
-                <div className="field-grid">{extraKeys.map((key) => input(key, extraLabel(PLAYER_FIELD_MAP.get(key)!.name)))}</div>
-              </Subsection>
-            )}
-          </Section>
-        )
-      })}
+      {data.classes.filter((c) => c.modId === undefined).map(classSection)}
 
-      <Section title="Shared skills" badge={badge([...SHARED_FILES.flatMap((f) => keysOfFile(f, tweaks)), ...COMBO_KEYS])}>
+      {modClasses.length > 0 && (
+        <>
+          <h3 className="player-group-heading">Custom classes</h3>
+          <p className="hint">
+            The classes of the class mods ticked in <strong>Load custom</strong>. The scenario carries each mod whole, so
+            every player can pick them with no mod enabled.
+          </p>
+          {modClasses.map(classSection)}
+        </>
+      )}
+
+      <Section title="Shared skills" badge={badge([...SHARED_FILES.flatMap((f) => keysOfFile(f, tweaks, data)), ...COMBO_KEYS])}>
         <p className="hint">
           Skills several classes own. A change here applies to every class that has the skill; a class with its own move
           speed (set under <strong>All characters</strong>) keeps its own.
@@ -269,7 +293,7 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
             <code>tweak/buffs/buffs.sval</code>; the install patches the scenario&apos;s copy. A tier added to the combo heal or
             mana upgrade sets its own, in that tier.
           </p>
-          <div className="field-grid">{COMBO_KEYS.map((key) => input(key, extraLabel(PLAYER_FIELD_MAP.get(key)!.name)))}</div>
+          <div className="field-grid">{COMBO_KEYS.map((key) => input(key, extraLabel(data.fieldMap.get(key)!.name)))}</div>
         </Subsection>
       </Section>
 

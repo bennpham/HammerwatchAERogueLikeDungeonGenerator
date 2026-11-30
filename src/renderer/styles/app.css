@@ -1088,6 +1088,65 @@ button.custom:hover:not(:disabled) {
   color: var(--error);
 }
 
+/* Load custom: the class mods found, and the folders the user added */
+.load-custom-mods,
+.load-custom-folders {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.load-custom-mods li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.load-custom-mods label {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.load-custom-where {
+  margin: 2px 0 0 22px;
+  font-size: 12px;
+  opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.load-custom-mods .load-custom-status {
+  margin: 4px 0 0 22px;
+}
+
+.load-custom-folders li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  padding: 2px 0;
+}
+
+.load-custom-folders span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Player tab: the heading above the class mods' classes, after AE's seven */
+.player-group-heading {
+  margin: 18px 12px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.85;
+}
+
 /* destructive actions — Reset all and its confirm */
 button.danger {
   background: #a8382c;

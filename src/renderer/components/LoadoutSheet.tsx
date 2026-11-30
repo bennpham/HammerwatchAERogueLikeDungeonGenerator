@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { buildLoadouts } from '../../generator'
 import type { PlayerTweaks } from '../../generator'
+import { usePlayerData } from '../customContent'
 
 interface LoadoutSheetProps {
   tweaks: PlayerTweaks
@@ -11,12 +12,13 @@ const gold = (value: number) => value.toLocaleString('en-US')
 const number = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(2))
 
 /**
- * Read-only character sheet for the seven classes: what you start with, what
+ * Read-only character sheet for every class (AE's seven, then the class mods' ticked in Load custom): what you start with, what
  * you end up with after buying the whole tree, and what that costs — with the
  * Players tab's overrides applied and anything they changed flagged.
  */
 export function LoadoutSheet({ tweaks }: LoadoutSheetProps) {
-  const loadouts = useMemo(() => buildLoadouts(tweaks), [tweaks])
+  const data = usePlayerData()
+  const loadouts = useMemo(() => buildLoadouts(tweaks, data), [tweaks, data])
   const [active, setActive] = useState(0)
   const loadout = loadouts[Math.min(active, loadouts.length - 1)]
 

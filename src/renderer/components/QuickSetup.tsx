@@ -2,7 +2,6 @@ import React from 'react'
 import {
   ORIGINAL_TOGGLES,
   PLAYER_LEVELS_MAX,
-  PLAYER_STOCK,
   STAT_GROUPS,
   applyChainLevels,
   applyEverythingFree,
@@ -24,6 +23,7 @@ import {
 } from '../../generator'
 import type { PlayerTweaks, SpeedMode } from '../../generator'
 import { BoolField, CurveField, Subsection, ToggleGroup } from './fields'
+import { usePlayerData } from '../customContent'
 
 interface QuickSetupProps {
   tweaks: PlayerTweaks
@@ -41,7 +41,7 @@ const SPEED_MODES: Array<{ value: SpeedMode; label: string; title: string }> = [
   {
     value: 'group',
     label: 'Melee vs ranged',
-    title: 'Melee classes (paladin, thief, warlock) and ranged classes apart, like AE ships'
+    title: 'Melee classes (paladin, thief, warlock, and class mods that use the melee speed) and ranged classes apart, like AE ships'
   },
   {
     value: 'class',
@@ -58,7 +58,8 @@ const SPEED_MODES: Array<{ value: SpeedMode; label: string; title: string }> = [
  * set twice is still ×2.
  */
 export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
-  const speedMode = deriveSpeedMode(tweaks)
+  const data = usePlayerData()
+  const speedMode = deriveSpeedMode(tweaks, data)
   const [tierCount, setTierCount] = React.useState(10)
 
   return (
@@ -72,7 +73,7 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
       <Subsection title="Multipliers" defaultOpen>
         <div className="field-grid">
           {STAT_GROUPS.map((group) => {
-            const factor = deriveGroupFactor(group.id, tweaks)
+            const factor = deriveGroupFactor(group.id, tweaks, data)
             return (
               <CurveField
                 key={group.id}
@@ -80,14 +81,14 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
                 value={factor ?? 1}
                 step={0.1}
                 onChange={(v) => {
-                  if (Number.isFinite(v) && v >= 0) onChange(applyGroupFactor(group.id, v, tweaks))
+                  if (Number.isFinite(v) && v >= 0) onChange(applyGroupFactor(group.id, v, tweaks, data))
                 }}
                 title={group.description}
               />
             )
           })}
         </div>
-        <p className="hint">Gold to buy every skill and upgrade, all classes: {gold(totalShopCost(tweaks))}.</p>
+        <p className="hint">Gold to buy every skill and upgrade, all classes: {gold(totalShopCost(tweaks, data))}.</p>
       </Subsection>
 
       <Subsection title="Move speed" defaultOpen>
@@ -95,7 +96,7 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
           label="set speed for"
           value={speedMode}
           options={SPEED_MODES}
-          onChange={(mode) => onChange(applySpeedMode(mode, tweaks))}
+          onChange={(mode) => onChange(applySpeedMode(mode, tweaks, data))}
         />
         <div className="field-grid">
           {speedMode === 'everyone' && (
@@ -103,27 +104,27 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
               label="everyone"
               value={speedOf(tweaks, 'ranged')}
               step={0.05}
-              onChange={(v) => Number.isFinite(v) && onChange(setEveryoneSpeed(tweaks, v))}
+              onChange={(v) => Number.isFinite(v) && onChange(setEveryoneSpeed(tweaks, v, data))}
             />
           )}
           {speedMode === 'group' &&
             (['melee', 'ranged'] as const).map((group) => (
               <CurveField
                 key={group}
-                label={`${group} (${classesIn(group).map((id) => classLabel(id)).join(', ')})`}
+                label={`${group} (${classesIn(group, data).map((id) => classLabel(id, data)).join(', ')})`}
                 value={speedOf(tweaks, group)}
                 step={0.05}
                 onChange={(v) => Number.isFinite(v) && onChange(setGroupSpeed(tweaks, group, v))}
               />
             ))}
           {speedMode === 'class' &&
-            PLAYER_STOCK.classes.map((c) => (
+            data.classes.map((c) => (
               <CurveField
                 key={c.id}
-                label={classLabel(c.id)}
-                value={speedOf(tweaks, speedGroupOf(c.id), c.id)}
+                label={classLabel(c.id, data)}
+                value={speedOf(tweaks, speedGroupOf(c.id, data), c.id)}
                 step={0.05}
-                onChange={(v) => Number.isFinite(v) && onChange(setClassSpeed(tweaks, c.id, v))}
+                onChange={(v) => Number.isFinite(v) && onChange(setClassSpeed(tweaks, c.id, v, data))}
               />
             ))}
         </div>
@@ -139,11 +140,11 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
           <button
             type="button"
             disabled={!Number.isInteger(tierCount) || tierCount < 1 || tierCount > PLAYER_LEVELS_MAX}
-            onClick={() => onChange(applyChainLevels(tweaks, tierCount))}
+            onClick={() => onChange(applyChainLevels(tweaks, tierCount, data))}
           >
             Apply to every upgrade
           </button>
-          <button type="button" onClick={() => onChange(applyChainLevels(tweaks, 'stock'))}>
+          <button type="button" onClick={() => onChange(applyChainLevels(tweaks, 'stock', data))}>
             Stock tiers
           </button>
         </div>
@@ -174,10 +175,10 @@ export function QuickSetup({ tweaks, onChange }: QuickSetupProps) {
 
       <Subsection title="Shortcuts" defaultOpen>
         <div className="quick-setup-presets">
-          <button type="button" onClick={() => onChange(applyEverythingFree(tweaks))}>
+          <button type="button" onClick={() => onChange(applyEverythingFree(tweaks, data))}>
             Everything free
           </button>
-          <button type="button" onClick={() => onChange(applyFullyUpgraded(tweaks))}>
+          <button type="button" onClick={() => onChange(applyFullyUpgraded(tweaks, data))}>
             Fully upgraded
           </button>
           <button type="button" onClick={() => onChange({})}>

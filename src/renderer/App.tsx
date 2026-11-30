@@ -4,12 +4,14 @@ import {
   campaignPresetById,
   defaultParameters,
   floorMystery,
+  playerDataFor,
   playerPresetById,
+  presetModTweaks,
   prunePlayerTweaks,
   validateParameters
 } from '../generator'
 import type { DungeonParameters, PlayerTweaks } from '../generator'
-import type { AppSettings, GenerateResponse, Hw2Status } from '../shared/ipc'
+import type { AppSettings, ClassModsState, GenerateResponse, Hw2Status } from '../shared/ipc'
 import type { ContentContext } from '../generator'
 import { LoadCustomDialog } from './components/LoadCustomDialog'
 import { ContentSourcesContext } from './customContent'
@@ -27,6 +29,16 @@ import { HeaderGuide } from './components/HeaderGuide'
 import { ConfirmButton } from './components/ConfirmButton'
 import { PresetChat } from './components/PresetChat'
 import type { LlmConfig } from '../shared/llm/types'
+
+/**
+ * The ticked class mods (Load custom) are app state, like a loaded HW2: a
+ * campaign carries them unless its parameters already name the mods it
+ * carries (an imported parameters.txt).
+ */
+function carryingTicked(p: DungeonParameters, ticked: ClassModsState): DungeonParameters {
+  if (p.classMods !== undefined || ticked.loaded.length === 0) return p
+  return { ...p, classMods: ticked.loaded.map((m) => m.id) }
+}
 
 interface Toast {
   kind: 'ok' | 'error' | 'info'
@@ -61,11 +73,17 @@ export function App() {
 
   // Load custom (experimental): the Hammerwatch 2 folder's status, null when none is set
   const [hw2, setHw2] = useState<Hw2Status | null>(null)
-  const content = useMemo<ContentContext>(() => ({ sources: hw2?.ok === true ? ['hw2'] : [] }), [hw2])
+  // and the workshop class mods found, with the ticked ones' snapshots
+  const [classMods, setClassMods] = useState<ClassModsState>({ mods: [], folders: [], loaded: [] })
+  const content = useMemo<ContentContext>(
+    () => ({ sources: hw2?.ok === true ? ['hw2'] : [], classMods: classMods.loaded }),
+    [hw2, classMods]
+  )
+  const playerData = useMemo(() => playerDataFor(content), [content])
   const validation = useMemo(() => validateParameters(params, content), [params, content])
   const tweakCount = useMemo(
-    () => Object.keys(prunePlayerTweaks(params.playerTweaks ?? {})).length,
-    [params.playerTweaks]
+    () => Object.keys(prunePlayerTweaks(params.playerTweaks ?? {}, playerData)).length,
+    [params.playerTweaks, playerData]
   )
 
   const dungeonTabBadge = useMemo(() => {
@@ -108,9 +126,10 @@ export function App() {
 
   useEffect(() => {
     window.api.getInitialState().then((initial) => {
-      setParams(initial.params)
+      setParams(carryingTicked(initial.params, initial.custom.classMods))
       setSettings(initial.settings)
       setHw2(initial.custom.hw2)
+      setClassMods(initial.custom.classMods)
       if (initial.paramsSource === 'parameters.txt override') {
         const unknown =
           initial.unknownKeys.length > 0 ? ` (ignored unknown keys: ${initial.unknownKeys.join(', ')})` : ''
@@ -143,6 +162,36 @@ export function App() {
     setSettings((prev) => ({ ...prev, hw2Path: '' }))
     showToast('info', 'Hammerwatch 2 unloaded: its content is no longer offered.')
   }
+
+  /**
+   * A class mod ticked or unticked in Load custom: the campaign carries the
+   * ticked ones (`classMods`). Unticking keeps the mod's player settings
+   * (validation asks to load it again or reset them).
+   */
+  const toggleClassMod = async (id: string, enabled: boolean) => {
+    const state = await window.api.setClassModEnabled(id, enabled)
+    setClassMods(state)
+    const usable = state.loaded.some((m) => m.id === id)
+    setParams((current) => {
+      const others = (current.classMods ?? []).filter((m) => m !== id)
+      const next = enabled && usable ? [...others, id] : others
+      const out = { ...current }
+      if (next.length > 0) out.classMods = next
+      else delete out.classMods
+      return out
+    })
+    const mod = state.mods.find((m) => m.id === id)
+    showToast(
+      'info',
+      enabled
+        ? `${mod?.label ?? id}: its classes are under Custom classes in the Player tab, and this campaign carries the mod.`
+        : `${mod?.label ?? id} unloaded: this campaign no longer carries it.`
+    )
+  }
+
+  const addClassModFolder = async () => setClassMods(await window.api.addClassModFolder())
+  const removeClassModFolder = async (path: string) => setClassMods(await window.api.removeClassModFolder(path))
+  const refreshClassMods = async () => setClassMods(await window.api.getClassMods())
 
   const generate = async () => {
     if (!validation.valid) return
@@ -210,6 +259,7 @@ export function App() {
       next = {
         ...defaultParameters(),
         playerTweaks: params.playerTweaks,
+        ...(params.classMods === undefined ? {} : { classMods: params.classMods }),
         lobbies: params.lobbies,
         boss: params.boss,
         world: params.world
@@ -241,7 +291,7 @@ export function App() {
    */
   const resetAll = () => {
     const previous = params
-    setParams(defaultParameters())
+    setParams(carryingTicked(defaultParameters(), classMods))
     showToast('info', 'Every tab reset to the defaults.', () => {
       setParams(previous)
       showToast('info', 'Restored your settings from before Reset all.')
@@ -258,6 +308,13 @@ export function App() {
     const preset = campaignPresetById(id)
     if (preset === undefined) return
     const next = preset.build()
+    // the ticked class mods come along, and a preset that starts on a player
+    // preset (the HW2 ones) gives their classes that preset's settings too
+    if (classMods.loaded.length > 0) {
+      next.classMods = classMods.loaded.map((m) => m.id)
+      const player = preset.playerPreset === undefined ? undefined : playerPresetById(preset.playerPreset)
+      if (player !== undefined) next.playerTweaks = { ...next.playerTweaks, ...presetModTweaks(player, playerData) }
+    }
     setParams(next)
     const lost = tweakCount > 0 ? ' Player settings were cleared.' : ''
     showToast('ok', `Loaded the ${preset.label} preset — ${next.levels} floors.${lost}`)
@@ -271,7 +328,7 @@ export function App() {
     const preset = playerPresetById(id)
     if (preset === undefined) return
     const previous = params.playerTweaks ?? {}
-    setParams({ ...params, playerTweaks: preset.build() })
+    setParams({ ...params, playerTweaks: preset.build(playerData) })
     showToast('ok', `Loaded the ${preset.label} player preset.`, () => {
       setParams((current) => ({ ...current, playerTweaks: previous }))
       showToast('info', 'Restored the previous player settings.')
@@ -524,7 +581,17 @@ export function App() {
                 {busy ? 'Working…' : 'Generate dungeon'}
               </button>
             )}
-            <LoadCustomDialog hw2={hw2} onPick={pickHw2} onUnload={unloadHw2} disabled={busy} />
+            <LoadCustomDialog
+              hw2={hw2}
+              onPick={pickHw2}
+              onUnload={unloadHw2}
+              classMods={classMods}
+              onToggleClassMod={toggleClassMod}
+              onAddClassModFolder={addClassModFolder}
+              onRemoveClassModFolder={removeClassModFolder}
+              onRefreshClassMods={refreshClassMods}
+              disabled={busy}
+            />
           </div>
 
           {validation.errors.length > 0 && (
