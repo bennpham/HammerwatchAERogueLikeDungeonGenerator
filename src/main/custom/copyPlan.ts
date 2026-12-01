@@ -24,7 +24,7 @@
 import { dirOf, extractRefs, isTextAsset, maskComments, resolveRelative } from './refs'
 import { binarySvalToText } from '../h1c/read'
 import type { Ref } from './refs'
-import { bakeTintSheet, encodePng, parseColorize, readTintSheet } from './layeredTif'
+import { bakeTintSheet, compileRawTif, encodePng, parseColorize, readTintSheet } from './layeredTif'
 import type { TintSheet } from './layeredTif'
 import { planScripts } from './scriptPlan'
 import type { ScriptBase, ScriptIndex, ScriptPatch } from './scriptPlan'
@@ -72,6 +72,11 @@ export interface CopyInput {
    * `.ogg` files beside it; one it can't is blanked, as without it.
    */
   sounds?: SoundSource | null
+  /**
+   * `.tif` sheets that ship as sheets, compiled, never swapped for the `.png`
+   * beside them or baked: a player class's, which AE dyes in the player's colours.
+   */
+  dyeable?: (path: string) => boolean
 }
 
 /** What an event plays, and its samples as Ogg files. */
@@ -138,7 +143,13 @@ const SPAWN_LOOT = /[ \t]*<dict>\s*<string name="class">SpawnLoot<\/string>[\s\S
  */
 const TAG_HAS = /(<s>tag<\/s>)(\s*)<s>has<\/s>/g
 const TAG_HASNT = /<s>tag<\/s>\s*<s>hasnt<\/s>/
-const CLASS_NAMES = /\bclass="(\w+)"|<string name="class">(\w+)<\/string>/g
+/** A script class a file names, bare (`NewProjectile`) or in its namespace (`Skills::Charge`). */
+const CLASS_NAMES = /\bclass="(\w+(?:::\w+)*)"|<string name="class">(\w+(?:::\w+)*)<\/string>/g
+
+/** `Skills::Charge` as `Charge`: AE's runtime list holds bare names. */
+function bareClass(cls: string): string {
+  return cls.slice(cls.lastIndexOf(':') + 1)
+}
 const SOUND_EVENT = /event:\/[\w/\-.]+/g
 
 /** Paths kept at AE's own copy, never shipped: the engine's materials and shaders. */
@@ -457,9 +468,11 @@ export function planCopy(input: CopyInput): CopyPlan {
         continue
       }
       if (isTif(target)) {
-        // the colour sheet beside it draws in AE; without one, the sheet stays (compiled)
+        // the colour sheet beside it draws in AE; without one, the sheet stays (compiled).
+        // A player's sheet always stays: AE dyes it in the player's colours.
         const png = pngOf(target)
-        if (source.has(png)) target = png
+        if (input.dyeable?.(target) === true) keptTif.add(`${path}\n${ref.start}`)
+        else if (source.has(png)) target = png
         else if (baked.has(png) || layeredOf(target) !== null) {
           if (!baked.has(png)) baked.set(png, { tif: target, root })
           continue
@@ -534,10 +547,18 @@ export function planCopy(input: CopyInput): CopyPlan {
         out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
         if (TAG_HASNT.test(out)) notes.push(`${prefix}${path}: a "tag hasnt" condition, which AE can't read`)
         out = out.replace(SOUND_EVENT, soundRef)
-        // a commented-out block is never loaded, so its classes aren't needed
+      }
+      // a unit's behaviours, and a skill file's skills, actions, effects and modifiers;
+      // a commented-out block is never loaded, so its classes aren't needed
+      if (/\.(unit|inc|sval|pfb)$/.test(path)) {
+        const unit = /\.(unit|inc)$/.test(path)
         for (const m of maskComments(out).matchAll(CLASS_NAMES)) {
           const cls = m[1] ?? m[2]
-          if (input.aeClasses.has(cls)) continue
+          // A unit's namespaced classes (`Projectile::TimeToLive`) stay uncarried, as
+          // the HW2 bosses were confirmed in game: AE skips a modifier it lacks, and
+          // HW2's projectile modifiers are cut from a NewProjectile.as far from AE's.
+          if (unit && cls.includes('::')) continue
+          if (input.aeClasses.has(bareClass(cls))) continue
           if (!neededClasses.has(cls)) neededClasses.set(cls, `${prefix}${path}`)
         }
       }
@@ -547,6 +568,13 @@ export function planCopy(input: CopyInput): CopyPlan {
       const plain = isTif(path) ? null : (input.plain?.read(path) ?? null)
       const f = plain ?? source.read(path)
       if (f === null) continue
+      if (isTif(path) && input.dyeable?.(path) === true) {
+        // a raw sheet draws as nothing in a scenario: it ships compiled, as AE's packer would
+        const data = f.flag === 3 ? f.data : compileRawTif(f.data)
+        if (data === null) errors.push(`${prefix}${path}: a player sheet AE's packer wouldn't take`)
+        else files.push({ path: prefix + path, data, flag: 3 })
+        continue
+      }
       if (isTif(path)) notes.push(`${prefix}${path}: not a sheet the copy can read, shipped as is; AE may not draw it`)
       files.push({ path: prefix + path, data: f.data, flag: f.flag })
     }

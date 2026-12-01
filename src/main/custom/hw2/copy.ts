@@ -3,7 +3,7 @@ import { ASSETS_MAGIC } from '../../h1c/read'
 import { folderSource, newestUnpacked, packSource } from '../binSource'
 import type { BinSource } from '../binSource'
 import { planCopy } from '../copyPlan'
-import type { CopyPlan } from '../copyPlan'
+import type { CopyPlan, CopySource } from '../copyPlan'
 import { AE_SCRIPT_CLASSES, AE_SOUND_EVENTS } from '../aeRuntime.generated'
 import { indexScripts, scriptBase } from '../scriptPlan'
 import type { ScriptBase, ScriptIndex, ScriptPatch } from '../scriptPlan'
@@ -23,6 +23,21 @@ export function aeBinSource(aePath: string): BinSource | null {
   const extract = newestUnpacked(aePath)
   return extract === null ? null : folderSource(extract)
 }
+
+/** `source`, with `overlay`'s text files in front of its own. */
+export function withOverlay(source: CopySource, overlay: ReadonlyMap<string, string>): CopySource {
+  const enc = new TextEncoder()
+  return {
+    has: (path) => overlay.has(path) || source.has(path),
+    read: (path) => {
+      const text = overlay.get(path)
+      return text === undefined ? source.read(path) : { flag: 1, data: enc.encode(text) }
+    }
+  }
+}
+
+/** A HW2 player class's own sprite sheet, which AE dyes in the player's colours. */
+const HW2_PLAYER_SHEET = /^players\/(?:paladin|ranger|rogue|wizard|warlock)\/[^/]+\.tif$/
 
 const scriptIndexes = new Map<string, ScriptIndex>()
 
@@ -55,7 +70,13 @@ export function hw2Scripts(hw2: BinSource, ae: BinSource | null): { source: Scri
  * Null when there's nothing to copy; a plan with one error when HW2 isn't
  * usable.
  */
-export function hw2CopyPlan(hw2Path: string, aePath: string, roots: readonly string[]): CopyPlan | null {
+export function hw2CopyPlan(
+  hw2Path: string,
+  aePath: string,
+  roots: readonly string[],
+  /** text files read over HW2's own, by HW2 path: the HW2 classes' translated skills and units */
+  overlay: ReadonlyMap<string, string> = new Map()
+): CopyPlan | null {
   if (roots.length === 0) return null
   const hw2 = hw2Sources(hw2Path)
   if (hw2 === null) {
@@ -70,13 +91,14 @@ export function hw2CopyPlan(hw2Path: string, aePath: string, roots: readonly str
   return planCopy({
     roots,
     prefix: 'hw2/',
-    source: hw2.primary,
+    source: overlay.size === 0 ? hw2.primary : withOverlay(hw2.primary, overlay),
     plain: hw2.unpacked,
     ae,
     aeClasses: AE_CLASSES,
     aeEvents: AE_EVENTS,
     scripts: hw2Scripts(hw2.primary, ae),
     filePatches: HW2_FILE_PATCHES,
-    sounds: hw2SoundSource(hw2.sfxBank, hw2.stringsBank)
+    sounds: hw2SoundSource(hw2.sfxBank, hw2.stringsBank),
+    dyeable: (path) => HW2_PLAYER_SHEET.test(path)
   })
 }

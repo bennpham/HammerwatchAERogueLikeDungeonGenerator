@@ -177,10 +177,20 @@ export function planScripts(
     })
 
   const missing: string[] = []
-  for (const cls of [...new Set(classes)].sort()) {
+  for (const named of [...new Set(classes)].sort()) {
+    // `Skills::Charge`: the namespace picks among same-named declarations
+    const parts = named.split('::')
+    const cls = parts[parts.length - 1]
+    const ns = parts.length > 1 ? parts[parts.length - 2] : null
     if (ae.names.has(cls)) continue
-    const defs = meant(cls, null, new Set()).length > 0 ? meant(cls, null, new Set()) : (source.byName.get(cls) ?? [])
-    if (defs.length === 0) missing.push(cls)
+    const qualified = ns === null ? [] : meant(cls, ns, new Set())
+    const defs =
+      qualified.length > 0
+        ? qualified
+        : meant(cls, null, new Set()).length > 0
+          ? meant(cls, null, new Set())
+          : (source.byName.get(cls) ?? [])
+    if (defs.length === 0) missing.push(named)
     for (const d of defs) ship(d.path, d.decl)
   }
   while (queue.length > 0) {

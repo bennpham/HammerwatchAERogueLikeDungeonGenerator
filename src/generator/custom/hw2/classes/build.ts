@@ -1,0 +1,242 @@
+/**
+ * A Hammerwatch 2 class's build variants as one AE class mod's files. Pure:
+ * the caller reads HW2's and AE's files and passes the text.
+ *
+ * The result has three parts:
+ * - `overlay`: translated HW2 files (skills, and the units whose damage or
+ *   element changed), at HW2 paths, that the copy (main's `hw2CopyPlan`) reads
+ *   over HW2's own; it carries them under `hw2/` with everything they use;
+ * - `roots`: the `hw2/` paths that copy starts from;
+ * - `files`: the class and colour files, shipped as they are at AE's paths
+ *   (`players/classes_hw2_wizard.sval`), since AE finds class files there.
+ */
+import { parseSval, writeSvalNode } from '../../../ae/sval'
+import type { SvalNode } from '../../../ae/sval'
+import { translateSkill, translateUnit } from './translate'
+import type { Hand, Hw2Lang, ShopColumn } from './translate'
+import { HW2_CLASS_BASES, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
+import type { Hw2ClassId, Hw2Variant, WeaponDamage } from './variants'
+
+export interface Hw2ClassSources {
+  /** a HW2 text file by path (`players/wizard/skills/wiz_meteor.sval`), or null */
+  read(path: string): string | null
+  /** HW2's English `skills.lang` */
+  lang: Hw2Lang
+  /** AE's `players/classes.sval` */
+  aeClasses: string
+  /** AE's `players/colors.sval` */
+  aeColors: string
+}
+
+export interface Hw2ClassModBuild {
+  modId: string
+  overlay: Map<string, string>
+  roots: string[]
+  files: Array<{ path: string; text: string }>
+  notes: string[]
+}
+
+/** `<string name="k">text</string>` lines of a `.lang` file, by key. */
+export function parseLang(text: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const m of text.matchAll(/<string name="([^"]+)">([\s\S]*?)<\/string>/g)) {
+    out.set(m[1], m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&'))
+  }
+  return out
+}
+
+export const HW2_PREFIX = 'hw2/'
+
+/** Where a variant's copy of a HW2 skill sits (HW2-relative): its stem unique across the mod. */
+export function variantSkillPath(v: Hw2Variant, stem: string): string {
+  return `players/${v.base}/skills/${v.id}/${stem}_${v.id}.sval`
+}
+
+/** The class's weapons, the main hand turned to the build's element (its damage summed). */
+export function weaponsOf(v: Hw2Variant): Record<Hand, WeaponDamage> {
+  const base = HW2_CLASS_BASES[v.base]
+  const total = base.mainhand.reduce((n, w) => n + w.damage, 0)
+  return { main: v.element === undefined ? base.mainhand : [{ element: v.element, damage: total }], off: base.offhand }
+}
+
+/** HW2's `players/<class>/…` unit and include paths a text names. */
+function classUnitRefs(text: string, base: Hw2ClassId): string[] {
+  const re = new RegExp(`players/${base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g')
+  return [...new Set([...text.matchAll(re)].map((m) => m[0]))].sort()
+}
+
+/** Bounds the unit walk; a class's skills fire a few dozen units. */
+const MAX_UNITS = 400
+
+/** A translated unit's path: beside the original, so its relative references still hold. */
+function unitCopyPath(path: string, tag: string): string {
+  return path.replace(/\.(unit|inc)$/, `__${tag}.$1`)
+}
+
+function renamePaths(text: string, renames: ReadonlyMap<string, string>): string {
+  if (renames.size === 0) return text
+  return text.replace(/players\/[\w/.-]+?\.(?:unit|inc)\b/g, (p) => renames.get(p) ?? p)
+}
+
+/** One AE class dict for a variant. */
+function classDict(v: Hw2Variant, skills: string[], body: SvalNode, twin: SvalNode | undefined): SvalNode {
+  const s = (tag: string, name: string, text: string): SvalNode => ({ tag, name, text, children: [] })
+  const num = (name: string): string => body.children.find((c) => c.name === name)?.text.trim() ?? '0'
+  const base = HW2_CLASS_BASES[v.base]
+  const kids: SvalNode[] = [s('string', 'id', hw2VariantClassId(v)), s('string', 'unit', `${HW2_PREFIX}players/${v.base}/${v.base}.unit`)]
+  const icon = twin?.children.find((c) => c.name === 'icon')
+  if (icon !== undefined) kids.push(icon)
+  kids.push({ tag: 'array', name: 'skills', text: '', children: skills.map((p) => ({ tag: 'string', text: p, children: [] })) })
+  for (const k of ['base-str', 'base-dex', 'base-int', 'level-str', 'level-dex', 'level-int']) kids.push(s('int', k, '0'))
+  kids.push(s('int', 'base-health', num('base-health')), s('int', 'base-mana', num('base-mana')), s('int', 'base-stamina', '1'))
+  for (const k of ['level-health', 'level-mana', 'level-stamina']) kids.push(s('int', k, '0'))
+  kids.push(s('float', 'base-health-regen', num('base-health-regen')), s('float', 'base-mana-regen', num('base-mana-regen')), s('float', 'base-stamina-regen', '0'))
+  for (const k of ['level-health-regen', 'level-mana-regen', 'level-stamina-regen']) kids.push(s('float', k, '0'))
+  kids.push(s('string', 'name', `HW2 ${base.label} - ${v.label}`))
+  return { tag: 'dict', text: '', children: kids }
+}
+
+/** A class's dict in HW2's `players/classes.inc` (its `%defblock Wizard`). */
+function hw2Body(classesInc: string, label: string): SvalNode {
+  const m = new RegExp(`%defblock ${label}\\s*\\r?\\n([\\s\\S]*?)%endblock`).exec(classesInc)
+  if (m === null) throw new Error(`players/classes.inc has no ${label}`)
+  return parseSval(m[1].replace(/^\s*%\/\/.*$/gm, ''))
+}
+
+/** A loader file's list: what follows its `<loader>` line, less `%//` comments. */
+function loaderList(text: string): SvalNode {
+  return parseSval(text.replace(/<loader[^>]*>[^<]*<\/loader>/, '').replace(/^\s*%\/\/.*$/gm, ''))
+}
+
+function aeClassDict(aeClasses: string, id: string): SvalNode | undefined {
+  const list = loaderList(aeClasses)
+  return list.children.find((d) => d.children.some((c) => c.name === 'id' && c.text.trim() === id))
+}
+
+export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variants: readonly Hw2Variant[] = hw2VariantsOf(base)): Hw2ClassModBuild {
+  const cls = HW2_CLASS_BASES[base]
+  const notes: string[] = []
+  const overlay = new Map<string, string>()
+  const read = (path: string): string => {
+    const t = src.read(path)
+    if (t === null) throw new Error(`Hammerwatch 2 has no ${path}`)
+    return t
+  }
+  const body = hw2Body(read('players/classes.inc'), cls.label)
+  const twin = aeClassDict(src.aeClasses, cls.aeTwin)
+  if (twin === undefined) notes.push(`AE has no ${cls.aeTwin} class to take misc skills, icon and colours from`)
+  const twinSkills = (twin?.children.find((c) => c.name === 'skills')?.children ?? []).map((c) => c.text.trim())
+  // AE's classes list six class skills, then the misc and shared ones
+  const aeExtras = twinSkills.slice(6)
+
+  const classDicts: SvalNode[] = []
+  for (const v of variants) {
+    if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
+    const weapons = weaponsOf(v)
+    const tag = weapons.main.map((w) => w.element).join('_') || 'none'
+    const stems = [v.attack, ...v.actives, ...v.passives]
+    const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
+
+    // the units the skills fire, walked; those whose damage or visual changes get a copy
+    const translated = new Map<string, ReturnType<typeof translateUnit>>()
+    const refs = new Map<string, string[]>()
+    const queue = texts.flatMap((t) => classUnitRefs(t, base))
+    while (queue.length > 0) {
+      const path = queue.shift()!
+      if (refs.has(path)) continue
+      if (refs.size > MAX_UNITS) throw new Error(`more than ${MAX_UNITS} ${base} units to look at`)
+      const text = src.read(path)
+      if (text === null) {
+        refs.set(path, [])
+        notes.push(`${path}: named by a skill, not in Hammerwatch 2`)
+        continue
+      }
+      const r = translateUnit(text, { weapons })
+      translated.set(path, r)
+      const next = classUnitRefs(text, base)
+      refs.set(path, next)
+      queue.push(...next)
+    }
+    // a unit needs its own copy when it changed, or names one that has one
+    const copied = new Set([...translated].filter(([, r]) => r.changed).map(([p]) => p))
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const [p, next] of refs) {
+        if (!copied.has(p) && next.some((n) => copied.has(n))) {
+          copied.add(p)
+          grew = true
+        }
+      }
+    }
+    const renames = new Map([...copied].map((p) => [p, unitCopyPath(p, tag)]))
+    for (const p of copied) {
+      overlay.set(renames.get(p)!, renamePaths(translated.get(p)!.text, renames))
+      for (const n of translated.get(p)!.notes) notes.push(`${p}: ${n}`)
+    }
+
+    const skillPaths: string[] = []
+    stems.forEach((stem, i) => {
+      // the binds this skill's units deal weapon damage through
+      const unitBinds = new Map<string, Hand>()
+      const seen = new Set<string>()
+      const stack = classUnitRefs(texts[i], base)
+      while (stack.length > 0) {
+        const p = stack.pop()!
+        if (seen.has(p)) continue
+        seen.add(p)
+        for (const [b, h] of translated.get(p)?.binds ?? []) unitBinds.set(b, h)
+        stack.push(...(refs.get(p) ?? []))
+      }
+      const column: ShopColumn = i >= 4 ? 'def' : 'off'
+      const r = translateSkill(texts[i], {
+        lang: src.lang,
+        weapons,
+        owned: i <= 1,
+        column,
+        drop: new Set(v.drop ?? []),
+        unitBinds
+      })
+      const path = variantSkillPath(v, stem)
+      overlay.set(path, renamePaths(r.text, renames))
+      for (const n of r.notes) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
+      skillPaths.push(HW2_PREFIX + path)
+    })
+    classDicts.push(classDict(v, [...skillPaths, ...aeExtras], body, twin))
+  }
+
+  const files: Array<{ path: string; text: string }> = [
+    {
+      path: `players/classes_hw2_${base}.sval`,
+      text: `<loader order="1">PlayerClass::LoadMultiple</loader>\n${writeSvalNode({ tag: 'array', text: '', children: classDicts })}`
+    }
+  ]
+  // the twin's colours, for each variant
+  const colors = loaderList(src.aeColors)
+  const ours: SvalNode[] = []
+  for (const v of variants) {
+    for (const d of colors.children) {
+      const plr = d.children.find((c) => c.name === 'plr-class')?.text.trim()
+      const id = d.children.find((c) => c.name === 'id')?.text.trim() ?? ''
+      if (plr !== cls.aeTwin) continue
+      const copy: SvalNode = {
+        ...d,
+        children: d.children.map((c) =>
+          c.name === 'id'
+            ? { ...c, text: `${hw2VariantClassId(v)}${id.slice(cls.aeTwin.length)}` }
+            : c.name === 'plr-class'
+              ? { ...c, text: hw2VariantClassId(v) }
+              : c
+        )
+      }
+      ours.push(copy)
+    }
+  }
+  if (ours.length === 0) notes.push(`AE's colours have none for ${cls.aeTwin}`)
+  files.push({
+    path: `players/colors_hw2_${base}.sval`,
+    text: `<loader order="1">PlayerColor::LoadMultiple</loader>\n${writeSvalNode({ tag: 'array', text: '', children: ours })}`
+  })
+
+  const roots = [`${HW2_PREFIX}players/${base}/${base}.unit`, ...[...overlay.keys()].filter((p) => p.endsWith('.sval')).map((p) => HW2_PREFIX + p)].sort()
+  return { modId: hw2ClassModId(base), overlay, roots, files, notes }
+}

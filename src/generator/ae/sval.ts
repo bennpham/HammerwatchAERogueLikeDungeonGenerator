@@ -27,7 +27,14 @@ export const SVAL_SCALAR_TAGS = new Set([
   'ivec4',
   'bytes',
   'color',
-  'null'
+  'null',
+  // the short forms the game's data files use inside arrays (`<s>bolt</s>`, `<i>120</i>`)
+  's',
+  'i',
+  'f',
+  'b',
+  'v2',
+  'i2'
 ])
 
 export interface SvalNode {
@@ -124,6 +131,22 @@ export function parseSval(text: string): SvalNode {
   const first = root.children[0]
   if (first === undefined) throw new Error('SVAL: empty document')
   return first
+}
+
+/**
+ * A parsed node back to SVAL text, tab-indented, one value per line: what
+ * {@link parseSval} read, less its comments. Scalars keep their tag (`<s>`,
+ * `<ivec2>` …) and text as read.
+ */
+export function writeSvalNode(node: SvalNode, depth = 0): string {
+  const pad = '\t'.repeat(depth)
+  const attr = node.name === undefined ? '' : ` name="${escapeXml(node.name)}"`
+  if (SVAL_SCALAR_TAGS.has(node.tag)) {
+    if (node.tag === 'null' && node.text === '') return `${pad}<null${attr}/>\n`
+    return `${pad}<${node.tag}${attr}>${escapeXml(node.text)}</${node.tag}>\n`
+  }
+  if (node.children.length === 0) return `${pad}<${node.tag}${attr}></${node.tag}>\n`
+  return `${pad}<${node.tag}${attr}>\n${node.children.map((c) => writeSvalNode(c, depth + 1)).join('')}${pad}</${node.tag}>\n`
 }
 
 /**
