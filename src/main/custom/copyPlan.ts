@@ -127,6 +127,15 @@ export const MAX_COPY_FILES = 20_000
 /** Unit parameters naming the other game's own tables. */
 const FOREIGN_PARAMS = /[ \t]*<string name="(?:team|loot|gore)">[^<]*<\/string>[ \t]*\r?\n?/g
 /**
+ * The same for a player class's own units (`players/`), but team `player`
+ * stays: AE has it, and a player's summon needs it (HW2's ranger wolf, stripped
+ * to no team, attacked its owner, 2026-11-30). AE's gargoyle and the Druid
+ * mod's fairies are `PlayerOwnedActor`s of team `player` too. Monsters keep
+ * the plain strip: HW2's Empire soldiers name `player` only in a state their
+ * HW2 boss fight sets, and they are confirmed in game as they are.
+ */
+const FOREIGN_PARAMS_BUT_PLAYER = /[ \t]*<string name="(?:team|loot|gore)">(?!player<)[^<]*<\/string>[ \t]*\r?\n?/g
+/**
  * A `SpawnLoot` action, whole. Its `loot` names one of the other game's loot
  * tables, which AE lacks; with that line stripped, AE's SpawnLoot dereferences
  * a missing table (Sinkage's death: "Null pointer access" in SpawnLoot.as).
@@ -544,7 +553,7 @@ export function planCopy(input: CopyInput): CopyPlan {
       }
       if (/\.(sval|pfb)$/.test(path)) out = out.replace(SOUND_EVENT, soundRef)
       if (path.endsWith('.unit') || path.endsWith('.inc')) {
-        out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
+        out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(path.startsWith('players/') ? FOREIGN_PARAMS_BUT_PLAYER : FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
         if (TAG_HASNT.test(out)) notes.push(`${prefix}${path}: a "tag hasnt" condition, which AE can't read`)
         out = out.replace(SOUND_EVENT, soundRef)
       }

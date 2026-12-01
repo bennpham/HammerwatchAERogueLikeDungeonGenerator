@@ -223,6 +223,22 @@ describe('planning a copy', () => {
     expect(p.errors).toEqual(["hw2/actors/troll.unit: needs the script class DashStrike, which AE doesn't have"])
   })
 
+  it("keeps a player's summon on the player's team, which AE has", () => {
+    const p = plan(
+      {
+        'players/ranger/units/wolf.unit':
+          '<behavior class="PlayerOwnedStateActor">\n\t<string name="team">player</string>\n\t<string name="gore">wolf</string>\n</behavior>'
+      },
+      ['hw2/players/ranger/units/wolf.unit']
+    )
+    const t = textOf(p, 'hw2/players/ranger/units/wolf.unit')
+    expect(t).toContain('<string name="team">player</string>')
+    expect(t).not.toContain('gore')
+    // a monster's stays stripped (HW2's Empire soldiers turn `player` only in their boss's yield state)
+    const m = plan({ 'actors/footman.unit': '<behavior class="StateActorBehavior">\n\t<string name="team">player</string>\n</behavior>' }, ['hw2/actors/footman.unit'])
+    expect(textOf(m, 'hw2/actors/footman.unit')).not.toContain('team')
+  })
+
   it("ships the other game's sound effects as an .sbnk of .ogg files, keeping AE's and blanking the rest", () => {
     const sounds = {
       resolve: (event: string) =>
