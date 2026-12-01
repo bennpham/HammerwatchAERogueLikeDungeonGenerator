@@ -73,6 +73,29 @@ export function statsOf(v: Hw2Variant): Record<string, number> {
   return { str, dex, int, lvl: 1 }
 }
 
+/**
+ * What a class's HW2 starting weapons give besides their damage
+ * (`tweak/items/equipment/equipment_start.inc`): the warlock's orb holds 8 Soul
+ * Essence, the paladin's shield blocks. AE classes equip nothing, so the build's
+ * dash carries these (translate.ts `extraModifiers`). The damage is the flat
+ * weapon damage already; stamina parts go in the translation.
+ */
+export function startingItemModifiers(itemsText: string | null, base: Hw2ClassId): SvalNode[] {
+  if (itemsText === null) return []
+  const items = parseSval(`<array>${itemsText}</array>`)
+  const out: SvalNode[] = []
+  for (const hand of ['mainhand', 'offhand']) {
+    const item = items.children.find((d) => d.children.some((c) => c.name === 'id' && c.text.trim() === `start_${hand}_${base}`))
+    for (const m of item?.children.find((c) => c.name === 'modifiers')?.children ?? []) {
+      const cls = m.children.find((c) => c.name === 'class')?.text.trim()
+      if (cls === undefined || cls === 'Modifiers::DamageAdd') continue
+      // its text is the item's tooltip, a key AE lacks
+      out.push({ ...m, children: m.children.filter((c) => c.name !== 'description') })
+    }
+  }
+  return out
+}
+
 /** HW2's `players/<class>/…` unit and include paths a text names. */
 function classUnitRefs(text: string, base: Hw2ClassId): string[] {
   const re = new RegExp(`players/${base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g')
@@ -144,6 +167,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const twinSkills = (twin?.children.find((c) => c.name === 'skills')?.children ?? []).map((c) => c.text.trim())
   // AE's classes list six class skills, then the misc and shared ones
   const aeExtras = twinSkills.slice(6)
+  const startItemMods = startingItemModifiers(src.read('tweak/items/equipment/equipment_start.inc'), base)
 
   const classDicts: SvalNode[] = []
   /** files shipped as they are: each build's copies of AE's misc skills */
@@ -153,7 +177,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const weapons = weaponsOf(v)
     const stats = statsOf(v)
     const tag = weapons.main.map((w) => w.element).join('_') || 'none'
-    const stems = [v.attack, ...v.actives, ...v.passives]
+    const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
     const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
 
     // the units the skills fire, walked; those whose damage or visual changes get a copy
@@ -206,11 +230,14 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         for (const [b, h] of translated.get(p)?.binds ?? []) unitBinds.set(b, h)
         stack.push(...(refs.get(p) ?? []))
       }
-      const column: ShopColumn = i >= 4 ? 'def' : 'off'
+      // the passives sell in the defence column; an extra skill after them is owned
+      const column: ShopColumn = i >= 4 && i < 6 ? 'def' : 'off'
       const r = translateSkill(texts[i], {
         lang: src.lang,
         weapons,
-        owned: i <= 1,
+        owned: i <= 1 || i >= 6 || (v.owned ?? []).includes(stem),
+        // the dash, owned by every build, carries what the starting weapons gave besides damage
+        ...(i === 1 && startItemMods.length > 0 ? { extraModifiers: startItemMods } : {}),
         column,
         drop: new Set(v.drop ?? []),
         stats,

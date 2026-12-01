@@ -353,6 +353,8 @@ export interface SkillContext {
   stats: Readonly<Record<string, number>>
   /** binds the translated units this skill fires deal weapon or stat damage through */
   unitBinds: ReadonlyMap<string, BindScale>
+  /** modifiers the skill carries for the class besides its own: the starting weapons' (build.ts startingItemModifiers) */
+  extraModifiers?: readonly SvalNode[]
 }
 
 export interface Translated {
@@ -360,7 +362,10 @@ export interface Translated {
   notes: string[]
 }
 
-const STAMINA_KEY = /^(?:charge-)?stamina-/
+/** Any stamina setting: `stamina-cost`, `charge-stamina-cost`, `curr-stamina-percent` (AE has no stamina). */
+const STAMINA_KEY = /stamina/
+/** A SkillCost's keys that say which skill it changes, not what it costs. */
+const COST_TARGET = new Set(['class', 'skill-id', 'skill-type', 'skill-tags', 'description', 'cond-target-self', 'conditional'])
 /** Effects that do nothing in AE: stamina, and HW2's debug logging. */
 const DROPPED_EFFECTS = new Set(['GivePercentageStamina', 'DebugLog'])
 
@@ -369,9 +374,26 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   const root = parseSval(expandSvalMacros(text))
   if (root.tag !== 'dict') throw new Error('a skill file is one <dict>')
 
+  // what the class's starting weapons gave, carried by this skill
+  if (ctx.extraModifiers !== undefined && ctx.extraModifiers.length > 0) {
+    const skill = get(root, 'skill')
+    if (skill !== undefined) {
+      let mods = get(skill, 'modifiers')
+      if (mods === undefined) skill.children.push((mods = container('array', 'modifiers', [])))
+      let first = mods.children.find((c) => c.tag === 'array')
+      if (first === undefined) mods.children.push((first = container('array', undefined, [])))
+      first.children.push(...ctx.extraModifiers.map(clone))
+    }
+  }
+
   // stamina and no-op effects
   walk(root, (n) => {
     n.children = n.children.filter((c) => !(c.name !== undefined && STAMINA_KEY.test(c.name)) && !DROPPED_EFFECTS.has(classOf(c) ?? ''))
+  })
+
+  // a skill cost left with no cost (the warlock's orb item cost stamina only)
+  walk(root, (n) => {
+    n.children = n.children.filter((c) => !(classOf(c) === 'Modifiers::SkillCost' && !c.children.some((k) => k.name !== undefined && !COST_TARGET.has(k.name))))
   })
 
   // weapon damage → flat

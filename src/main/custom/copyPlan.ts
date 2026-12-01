@@ -552,6 +552,9 @@ export function planCopy(input: CopyInput): CopyPlan {
         out = out.split(patch.find).join(patch.replace)
       }
       if (/\.(sval|pfb)$/.test(path)) out = out.replace(SOUND_EVENT, soundRef)
+      // a player class's skill files test tags the HW2 way too (the warlock's floating
+      // actions: "SValue::GetString can only be used on strings, not array", 2026-12-01)
+      if (path.startsWith('players/') && path.endsWith('.sval')) out = out.replace(TAG_HAS, '$1$2')
       if (path.endsWith('.unit') || path.endsWith('.inc')) {
         out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(path.startsWith('players/') ? FOREIGN_PARAMS_BUT_PLAYER : FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
         if (TAG_HASNT.test(out)) notes.push(`${prefix}${path}: a "tag hasnt" condition, which AE can't read`)

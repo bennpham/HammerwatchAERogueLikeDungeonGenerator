@@ -194,6 +194,38 @@ Reinstalled `dungeon_11300101`–`106`. Retest: the wolf fights for you.
     bleed chance, and talents' buff binds the base sets to `null`.
   - A Players tab edit of a summon's bind (`wolf-hp`) doesn't reach the copies, which are written from HW2's
     values.
+- **Play 2026-12-01:**
+  - The wolf works.
+  - Battle Banner and Banner of Protection "did nothing".
+  - Summon Fiends did nothing.
+  - Dark Pact hurt you and gave no boost.
+- **Battle Banner: no fault found.**
+  - [VERIFIED by reading] The shipped banner copy applies `hw2/tweak/buffs/buffs_paladin.sval:banner_N`
+    through AE's `CompositeActorAuraSkill` (`friendly`). AE reads that buff format (`dmg-mul`, `SpeedAdd`), as
+    its own buffs write it.
+  - HW2's numbers are small: +10/20/30% damage and attack speed by rank.
+  - Banner of Protection's levels II and III don't reach the banner (the ranks point it).
+- **Dark Pact: works as HW2 designed it** (+20% damage dealt, +10% taken). AE resolves binds in a skill's
+  modifiers; its own misc skills do it.
+- **BROKEN → fixed: Summon Fiends never summoned.**
+  - **The cause:** it spends Soul Essence, buff stacks on `stacks_warlock.sval:orb` (AE has the stack system; its
+    thief uses it).
+  - **First missing piece:** the most it can hold, 8, comes from HW2's starting orb item
+    (`Modifiers::ModifyStack add-max 8`), which AE classes don't equip.
+  - **Second missing piece:** it's gained only through Orb of Souls (channel, and a slow refill), Soul Harvester,
+    Soul Vortex or the Ritual's rift. The Demonologist had none of them.
+  - **The user's choice: the orb always owned.** The Demonologist, Reaper and Shadow own Orb of Souls after their
+    passives, with no key of its own. The Hexer owns its Skill 2 orb from the start.
+  - Only the warlock spends a resource like this. Every other class's stack tests are on states its own skills
+    make (Enchanted Arrows' charges, Guardian Angel's timer).
+- **Starting weapons, beyond damage.** Every build's dash now carries its class's HW2 starting-item effects
+  (`build.ts` `startingItemModifiers`):
+  - the warlock's Soul Essence maximum;
+  - the paladin's shield block (`ShieldBlock` 25 in a 160° arc) and its slow scale;
+  - not their stamina costs (any key with "stamina" goes, and a `SkillCost` left with no cost goes).
+- **The warlock's floating actions failed to load.** The log said "SValue::GetString can only be used on strings,
+  not array", from `hw2/players/warlock/skills/actions.sval`. Its `tag has <tags>` condition is now AE's
+  `tag <tags>` in a player class's skill files too, as it was in units.
 - **Was BROKEN: the wolf spawned with 1 health and dealt 0 damage.**
   - HW2's summons read their numbers from the summoning skill's binds (`hp-bind wolf-hp`, `physical-bind wolf-dmg`).
     In AE those come back empty, so health falls to the required default of 1, and damage to 0.

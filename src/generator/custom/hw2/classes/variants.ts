@@ -71,6 +71,14 @@ export interface Hw2Variant {
    * each other, the first kept in file order stays and the rest go.
    */
   drop?: readonly string[]
+  /** actives (Skill 2 or 3) owned from the start rather than bought */
+  owned?: readonly string[]
+  /**
+   * Skills owned from the start after the passives, with no key of their own:
+   * the warlock's Orb of Souls, whose Soul Essence his fiends and dagger spend
+   * (in HW2 every warlock holds the orb).
+   */
+  extra?: readonly string[]
 }
 
 /** Each class's HW2 dash: Skill 1 of every build (the user's choice, 2026-11-30). */
@@ -81,6 +89,9 @@ export const HW2_DASHES: Readonly<Record<Hw2ClassId, string>> = {
   rogue: 'rog_lunge',
   warlock: 'war_dash'
 }
+
+/** The warlock's off-hand: Soul Essence, which Summon Fiends and Soul Dagger spend. */
+const ORB = 'war_orb_of_souls'
 
 /** Master Elementalist's three exclusive talents: a wizard build keeps its element's. */
 const ELEMENTALIST = ['fire', 'ice', 'lightning'] as const
@@ -128,13 +139,18 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
   build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_arcane_trickster']),
   build('rogue', 'shade', 'Shade', 'rog_twin_daggers', ['rog_smoke_cloud', 'rog_throwing_knives'], ['rog_evasion', 'rog_sneak_attack']),
 
-  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
+  // every warlock owns Orb of Souls, the Soul Essence his fiends and dagger spend
+  // (the user's choice, 2026-12-01)
+  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve'], {
+    extra: [ORB]
+  }),
   build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_transmutation'], {
     // its mana talent: AE has no stamina
-    drop: ['war_transmutation_stamina']
+    drop: ['war_transmutation_stamina'],
+    extra: [ORB]
   }),
-  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
-  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_orb_of_souls', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
+  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura'], { extra: [ORB] }),
+  build('warlock', 'hexer', 'Hexer', 'war_dagger', [ORB, 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'], { owned: [ORB] })
 ]
 
 /** `hw2-wizard`: the class mod a base class's variants form. */

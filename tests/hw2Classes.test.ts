@@ -418,14 +418,39 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       for (const v of hw2VariantsOf(base)) {
         const dict = classes.children.find((d) => text(d, 'id') === hw2VariantClassId(v))!
         const skills = get(dict, 'skills')!.children.map((c) => c.text.trim())
-        expect(skills.slice(0, 6)).toEqual([v.attack, ...v.actives, ...v.passives].map((s) => `hw2/${variantSkillPath(v, s)}`))
-        expect(skills.length).toBeGreaterThan(6)
+        // its own skills, then any it owns past its passives (the warlock's orb)
+        const own = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
+        expect(skills.slice(0, own.length)).toEqual(own.map((s) => `hw2/${variantSkillPath(v, s)}`))
+        for (const s of own.slice(6)) expect(b.overlay.has(variantSkillPath(v, s)), s).toBe(true)
+        const rest = skills.slice(own.length)
+        expect(rest.length).toBeGreaterThan(0)
         // the twin's misc skills as the build's own copies, AE's shared ones as they are
-        for (const s of skills.slice(6)) expect(s.startsWith('players/shared/') || s.startsWith(`hw2/players/${base}/skills/${v.id}/`), s).toBe(true)
-        for (const s of skills.slice(6).filter((x) => x.startsWith('hw2/'))) expect(b.files.some((f) => f.path === s), s).toBe(true)
+        for (const s of rest) expect(s.startsWith('players/shared/') || s.startsWith(`hw2/players/${base}/skills/${v.id}/`), s).toBe(true)
+        for (const s of rest.filter((x) => x.startsWith('hw2/'))) expect(b.files.some((f) => f.path === s), s).toBe(true)
       }
       expect(b.files.find((f) => f.path === `players/colors_hw2_${base}.sval`)!.text).toContain(`<string name="plr-class">${hw2VariantClassId(hw2VariantsOf(base)[0])}</string>`)
     }
+  })
+
+  it("give every warlock Orb of Souls and every build its starting weapons' effects, stamina gone", () => {
+    const warlock = builds.get('warlock')!
+    for (const v of hw2VariantsOf('warlock')) {
+      const orb = parseSval(warlock.overlay.get(variantSkillPath(v, 'war_orb_of_souls'))!)
+      expect(text(orb, 'starting-level'), v.id).toBe('1')
+      // the orb item's Soul Essence: 8 at most
+      const dash = warlock.overlay.get(variantSkillPath(v, 'war_dash'))!
+      expect(dash).toContain('<string name="class">Modifiers::ModifyStack</string>')
+      expect(dash).toContain('<int name="add-max">8</int>')
+      expect(dash).not.toMatch(/stamina/)
+    }
+    // the paladin's shield blocks
+    for (const v of hw2VariantsOf('paladin')) {
+      const dash = builds.get('paladin')!.overlay.get(variantSkillPath(v, 'pal_shield_charge'))!
+      expect(dash).toContain('<string name="class">Modifiers::ShieldBlock</string>')
+      expect(dash).not.toMatch(/stamina/)
+    }
+    // a class whose starting weapons only deal damage gets nothing more
+    expect(builds.get('wizard')!.overlay.get(variantSkillPath(hw2VariantsOf('wizard')[0], 'wiz_phase_shift'))).not.toContain('ModifyStack')
   })
 
   it('build the same files every time', () => {

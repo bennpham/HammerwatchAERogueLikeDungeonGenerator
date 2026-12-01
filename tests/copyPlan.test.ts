@@ -223,6 +223,17 @@ describe('planning a copy', () => {
     expect(p.errors).toEqual(["hw2/actors/troll.unit: needs the script class DashStrike, which AE doesn't have"])
   })
 
+  it("reads a player class's skill-file tag tests the AE way", () => {
+    const p = plan(
+      {
+        'players/warlock/skills/actions.sval':
+          '<loader>FloatingAction::LoadMultiple</loader>\n<array><dict><array name="conditional"><s>tag</s><s>has</s><a><s>enemy</s></a></array></dict></array>'
+      },
+      ['hw2/players/warlock/skills/actions.sval']
+    )
+    expect(textOf(p, 'hw2/players/warlock/skills/actions.sval')).toContain('<s>tag</s><a><s>enemy</s></a>')
+  })
+
   it("keeps a player's summon on the player's team, which AE has", () => {
     const p = plan(
       {
