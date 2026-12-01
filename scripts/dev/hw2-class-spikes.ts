@@ -10,6 +10,9 @@
 //   dungeon_11300103  the paladin's (Crusader, Guardian, Zealot, Bulwark)
 //   dungeon_11300104  the rogue's (Assassin, Saboteur, Bladedancer, Shade)
 //   dungeon_11300105  the warlock's (Demonologist, Reaper, Shadow, Hexer)
+//   dungeon_11300106  all five classes' twenty builds at once (--all installs only this one): AE
+//                     lists every script compile error of a scenario together, so one launch
+//                     shows them all
 //
 // Each starts with 100 000 gold, to buy every skill and talent. Name classes to install only
 // those. --dump <dir> writes one class's translated files and the copy's notes there instead
@@ -18,7 +21,6 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { defaultParameters, generateDungeon } from '../../src/generator'
 import type { DungeonResult } from '../../src/generator'
-import { classModVersion } from '../../src/generator/players'
 import { installScenario } from '../../src/main/packer'
 import { hw2CopyPlan } from '../../src/main/custom/hw2/copy'
 import { customFiles } from '../../src/main/custom/hw2/files'
@@ -29,9 +31,10 @@ import type { Hw2ClassId } from '../../src/generator/custom/hw2/classes/variants
 const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch Anniversary Edition'
 const HW2 = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
 const SEEDS: Record<Hw2ClassId, number> = { wizard: 11300101, ranger: 11300102, paladin: 11300103, rogue: 11300104, warlock: 11300105 }
+const ALL_SEED = 11300106
 
 if (process.argv.includes('--remove')) {
-  for (const seed of Object.values(SEEDS)) {
+  for (const seed of [...Object.values(SEEDS), ALL_SEED]) {
     const p = join(AE, 'scenarios', `dungeon_${seed}.h1c`)
     if (existsSync(p)) {
       rmSync(p)
@@ -44,7 +47,29 @@ const args = process.argv.slice(2)
 const dumpAt = args.indexOf('--dump')
 const DUMP = dumpAt >= 0 ? args[dumpAt + 1] : null
 const asked = args.filter((a, i) => !a.startsWith('--') && (dumpAt < 0 || i !== dumpAt + 1)) as Hw2ClassId[]
-const bases = asked.length > 0 ? asked : HW2_CLASS_BASE_IDS
+const ALL = args.includes('--all')
+const bases = ALL ? [] : asked.length > 0 ? asked : HW2_CLASS_BASE_IDS
+
+/** Generate a campaign carrying these HW2 class mods and install it, the app's way. */
+async function install(seed: number, which: readonly Hw2ClassId[]): Promise<void> {
+  const snapshots = which.map((b) => {
+    const m = hw2ClassMod(b, HW2, AE)
+    if (m.read.snapshot === null) throw new Error(`${b}: ${m.read.problems.join('; ')}`)
+    return m.read.snapshot
+  })
+  const p = defaultParameters()
+  p.startingGold = 100_000
+  p.classMods = which.map(hw2ClassModId)
+  const gen = generateDungeon(p, seed, { sources: ['hw2'], classMods: snapshots })
+  if (!gen.ok) throw new Error(`${seed}: ${gen.errors.join('; ')}`)
+  const r = gen as DungeonResult
+  if (r.classMods.length !== which.length) throw new Error(`${seed}: the campaign carries ${r.classMods.length} of ${which.length} class mods`)
+  const custom = customFiles(r.customAssets, HW2, AE, 'install', r.classMods)
+  if (custom.error !== undefined) throw new Error(`${seed}: ${custom.error}`)
+  const result = await installScenario(AE, r.campaignName, [...r.files, ...custom.files], false, r.assetOverrides, undefined, undefined, custom.read)
+  if (!result.ok) throw new Error(`${r.campaignName}: ${result.message}`)
+  console.log(`${r.campaignName}: ${result.message}${custom.note}`)
+}
 
 for (const base of bases) {
   const mod = hw2ClassMod(base, HW2, AE)
@@ -67,16 +92,6 @@ for (const base of bases) {
     continue
   }
 
-  const p = defaultParameters()
-  p.startingGold = 100_000
-  p.classMods = [hw2ClassModId(base)]
-  const gen = generateDungeon(p, SEEDS[base], { sources: ['hw2'], classMods: [mod.read.snapshot] })
-  if (!gen.ok) throw new Error(`${base}: ${gen.errors.join('; ')}`)
-  const r = gen as DungeonResult
-  if (r.classMods[0]?.version !== classModVersion(mod.read.snapshot)) throw new Error(`${base}: the campaign doesn't carry ${hw2ClassModId(base)}`)
-  const custom = customFiles(r.customAssets, HW2, AE, 'install', r.classMods)
-  if (custom.error !== undefined) throw new Error(`${base}: ${custom.error}`)
-  const result = await installScenario(AE, r.campaignName, [...r.files, ...custom.files], false, r.assetOverrides, undefined, undefined, custom.read)
-  if (!result.ok) throw new Error(`${r.campaignName}: ${result.message}`)
-  console.log(`${r.campaignName}: ${result.message}${custom.note}`)
+  await install(SEEDS[base], [base])
 }
+if (ALL || asked.length === 0) await install(ALL_SEED, HW2_CLASS_BASE_IDS)

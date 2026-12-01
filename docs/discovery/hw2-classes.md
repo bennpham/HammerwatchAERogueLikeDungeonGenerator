@@ -106,3 +106,24 @@ What changed since the Frost spike:
 
 Each of these scenarios carries different scripts. If one sticks at character selection, the error is in
 `HW1A.exe.log`.
+
+`dungeon_11300106` carries all five classes at once. AE logs every compile error in a scenario's scripts together,
+so one launch of it checks every class's carried scripts (checklist #188).
+
+### First play of the builds (2026-11-30): wizard BROKEN → fixed
+
+`dungeon_11300101` froze at character selection:
+
+```
+ERR  : scripts/Behaviors/Actors/Enemies/Movements/RangedFollowerMovement.as (ln 69, col 30)
+SE : 'm_respawnPos' is not a member of 'CompositeActorBehavior'
+```
+
+- **The cause:** Duplicate's mirror image moves with HW2's `RangedFollowerMovement`. When idle, it roams around
+  its behaviour's `m_respawnPos`, which AE's `CompositeActorBehavior` lacks.
+- **The fix:** a script patch roams it around its own position instead (`hw2/scriptPatches.ts`). A player's
+  summon replaces that position with its owner's on the next lines anyway.
+- **Side effect:** after the error, the reload to the menu logged hundreds of "Resource name hash conflict"
+  lines, each naming the same `hw2/…` resource twice. They came after the failure; watch for them on a clean load.
+
+Reinstalled `dungeon_11300101`–`106`.
