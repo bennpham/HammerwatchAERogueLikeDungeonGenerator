@@ -27,7 +27,7 @@ import type { Ref } from './refs'
 import { bakeTintSheet, compileRawTif, encodePng, parseColorize, readTintSheet } from './layeredTif'
 import type { TintSheet } from './layeredTif'
 import { planScripts } from './scriptPlan'
-import type { ScriptBase, ScriptIndex, ScriptPatch } from './scriptPlan'
+import type { ScriptBase, ScriptIndex, ScriptPatch, SvoSpec } from './scriptPlan'
 
 export interface CopySourceFile {
   flag: number
@@ -58,7 +58,7 @@ export interface CopyInput {
    * The other game's scripts and AE's, to carry the classes its units need and
    * AE lacks (scriptPlan.ts). Without them, such a unit is an error.
    */
-  scripts?: { source: ScriptIndex; ae: ScriptBase; patches?: readonly ScriptPatch[] } | null
+  scripts?: { source: ScriptIndex; ae: ScriptBase; patches?: readonly ScriptPatch[]; svo?: ReadonlyMap<string, SvoSpec> } | null
   /**
    * Edits to the other game's own text files as they're carried, by source path:
    * every `find` becomes `replace` (HW2's Blight made mortal in his immortal
@@ -595,7 +595,7 @@ export function planCopy(input: CopyInput): CopyPlan {
   if (neededClasses.size > 0) {
     const missing = new Set(neededClasses.keys())
     if (input.scripts != null) {
-      const plan = planScripts(neededClasses.keys(), input.scripts.source, input.scripts.ae, input.scripts.patches)
+      const plan = planScripts(neededClasses.keys(), input.scripts.source, input.scripts.ae, input.scripts.patches, input.scripts.svo)
       if (plan.error !== undefined) errors.push(plan.error)
       missing.clear()
       for (const cls of plan.missing) missing.add(cls)

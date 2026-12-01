@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { maskScript, qualifiedNames, scriptDeclarations } from '../src/main/custom/angelscript'
-import { COMPAT_PATH, indexScripts, planScripts, scriptBase } from '../src/main/custom/scriptPlan'
+import { COMPAT_PATH, indexScripts, planScripts, scriptBase, svoCode, svoRegistrations } from '../src/main/custom/scriptPlan'
 import { planCopy } from '../src/main/custom/copyPlan'
 import type { CopySource } from '../src/main/custom/copyPlan'
 import { aeBinSource, hw2CopyPlan, scriptIndexOf } from '../src/main/custom/hw2/copy'
@@ -136,6 +136,36 @@ describe('planning the scripts a scenario carries', () => {
       Array.from({ length: 500 }, (_, i) => ({ path: `scripts/C${i}.as`, text: `class C${i} { C${i + 1}@ next; }` }))
     )
     expect(planScripts(['C0'], chain, scriptBase(indexScripts([]))).error).toMatch(/more than \d+ script pieces/)
+  })
+
+  it("generates the SValue-object API of a carried class only the other game's meta-scripts register", () => {
+    const mas = [
+      '%include "scripts/SValueObjects.inc"',
+      'void Execute()',
+      '{',
+      '\tAddWithId("PlayerClass");',
+      '\t// AddWithId("Commented");',
+      '\tAddWithId("FloatingAction", true);',
+      '\tAdd("Equipment::ItemNamePart");',
+      '}'
+    ].join('\n')
+    const regs = svoRegistrations(mas)
+    expect([...regs.keys()]).toEqual(['PlayerClass', 'FloatingAction', 'Equipment::ItemNamePart'])
+    expect(regs.get('FloatingAction')).toEqual({ hasId: true, idWithFile: true, unpack: false })
+    expect(regs.get('Equipment::ItemNamePart')).toEqual({ hasId: false, idWithFile: false, unpack: false })
+
+    const own = indexScripts([{ path: 'scripts/Perform.as', text: 'class FloatingAction : SVO { }\nclass Perform { FloatingAction@ a; }' }])
+    const plan = planScripts(['Perform'], own, scriptBase(indexScripts([])), [], new Map([['FloatingAction', regs.get('FloatingAction')!]]))
+    expect(plan.files.map((f) => f.path)).toEqual(['scripts/Perform.as'])
+    expect(plan.compat?.text).toContain('namespace FloatingAction {')
+    expect(plan.compat?.text).toContain('obj.SVO_Init(sv, filename, true);')
+    expect(plan.compat?.text).toContain('FloatingAction@ Get(const string &in id) {')
+    // without a registration, nothing is generated
+    expect(planScripts(['Perform'], own, scriptBase(indexScripts([]))).compat).toBeNull()
+    // a namespaced one opens its namespaces, and without an id has no Get
+    const code = svoCode('Equipment::ItemNamePart', regs.get('Equipment::ItemNamePart')!)
+    expect(code).toContain('namespace Equipment {\nnamespace ItemNamePart {')
+    expect(code).not.toContain('Get(')
   })
 })
 

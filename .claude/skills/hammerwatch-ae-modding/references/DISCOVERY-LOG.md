@@ -1783,3 +1783,14 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   in `<AE>/mods` and in added folders, and ticked in the dialog. Their classes are edited under `<modId>~` keys. A
   campaign carries the ticked ones (`classMods`), whole, with the Players tab's patches applied to the mods' own
   files. The HW2 player presets scale a mod class by the seven AE classes' HW2 growth.
+- `[VERIFIED]` (in game and by reading, 2026-11-30) Some script APIs aren't written in any `.as`: AE's
+  `scripts/SValueObjects.mas` meta-script generates them at load. Each `AddWithId("<Class>")` gets
+  `<Class>::LoadSingle`, `LoadMultiple` (the `<loader>`), `Instances` and `Get(id)` (`SValueObjects.inc`). HW2's list
+  has classes AE's lacks (`FloatingAction`). A carried HW2 script calling `FloatingAction::Get` failed to compile
+  ("No matching symbol"), which stopped every script: the game stuck with no character selection
+  (`dungeon_11300101`). The copy now generates the same code for a carried class only HW2 registers
+  (`scriptPlan.ts` `svoCode`).
+- `[EMITTED]` (2026-11-30) HW2 player classes as build-variant class mods (plan `docs/plans/hw2-classes.md`). Their
+  skills and the units they fire are translated in `generator/custom/hw2/classes/`: weapon damage becomes flat,
+  stamina goes, the shop columns are added, and ranks become a talent. Their sheets ship as compiled `.tif` under
+  `hw2/` so AE can dye them. Spike `dungeon_11300101` (wizard, Frost).

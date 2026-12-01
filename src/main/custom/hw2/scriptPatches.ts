@@ -27,5 +27,11 @@ export const HW2_SCRIPT_PATCHES: readonly ScriptPatch[] = [
     find: 'if (m_resetSceneTimeOnActivate)',
     replace: 'if (false)',
     why: "AE's ActorMovement has no m_resetSceneTimeOnActivate"
+  },
+  {
+    path: 'scripts/Behaviors/Effects/PerformFloatingAction.as',
+    find: '(Network::Message("PerformFloatingAction") << m_floatingAction.m_idHash << m_weaponInfo << owner.m_unit << pos << dir << param).SendToAll();',
+    replace: '// (HW2 replays it on the other players here; AE has no PerformFloatingAction message)',
+    why: "AE's messages.net has no PerformFloatingAction, and its UnitHandler no handler for it"
   }
 ]

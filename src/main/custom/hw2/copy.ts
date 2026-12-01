@@ -5,8 +5,8 @@ import type { BinSource } from '../binSource'
 import { planCopy } from '../copyPlan'
 import type { CopyPlan, CopySource } from '../copyPlan'
 import { AE_SCRIPT_CLASSES, AE_SOUND_EVENTS } from '../aeRuntime.generated'
-import { indexScripts, scriptBase } from '../scriptPlan'
-import type { ScriptBase, ScriptIndex, ScriptPatch } from '../scriptPlan'
+import { indexScripts, scriptBase, svoRegistrations } from '../scriptPlan'
+import type { ScriptBase, ScriptIndex, ScriptPatch, SvoSpec } from '../scriptPlan'
 import { HW2_SCRIPT_PATCHES } from './scriptPatches'
 import { HW2_FILE_PATCHES } from './filePatches'
 import { hw2Sources } from './detect'
@@ -58,10 +58,27 @@ export function scriptIndexOf(source: BinSource): ScriptIndex {
   return index
 }
 
+/** Every class a source's meta-scripts (`scripts/**.mas`) register as an SValue object. */
+function svoOf(source: BinSource): Map<string, SvoSpec> {
+  const dec = new TextDecoder('utf-8', { ignoreBOM: true })
+  const out = new Map<string, SvoSpec>()
+  for (const path of source.list()) {
+    if (!path.startsWith('scripts/') || !path.endsWith('.mas')) continue
+    const f = source.read(path)
+    if (f !== null) for (const [name, spec] of svoRegistrations(dec.decode(f.data))) out.set(name, spec)
+  }
+  return out
+}
+
 /** HW2's scripts and the user's own AE's, for carrying the classes HW2 units need; null without AE. */
-export function hw2Scripts(hw2: BinSource, ae: BinSource | null): { source: ScriptIndex; ae: ScriptBase; patches: readonly ScriptPatch[] } | null {
+export function hw2Scripts(
+  hw2: BinSource,
+  ae: BinSource | null
+): { source: ScriptIndex; ae: ScriptBase; patches: readonly ScriptPatch[]; svo: ReadonlyMap<string, SvoSpec> } | null {
   if (ae === null) return null
-  return { source: scriptIndexOf(hw2), ae: scriptBase(scriptIndexOf(ae)), patches: HW2_SCRIPT_PATCHES }
+  const aeSvo = svoOf(ae)
+  const svo = new Map([...svoOf(hw2)].filter(([name]) => !aeSvo.has(name)))
+  return { source: scriptIndexOf(hw2), ae: scriptBase(scriptIndexOf(ae)), patches: HW2_SCRIPT_PATCHES, svo }
 }
 
 /**

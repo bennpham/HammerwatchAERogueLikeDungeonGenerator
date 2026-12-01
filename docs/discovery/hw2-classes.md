@@ -45,4 +45,24 @@ Play it with HW2 not running and no class mod ticked.
 
 ## Results
 
-Not played yet.
+### First play (2026-11-30): BROKEN → fixed
+
+The game stuck with no character selection. One script failed to compile, which stops every script:
+
+```
+ERR  : scripts/Behaviors/Effects/PerformFloatingAction.as (ln 20, col 23)
+SE : No matching symbol 'FloatingAction::Get'
+```
+
+- **The cause [VERIFIED by reading both games' scripts]:** neither game writes `FloatingAction::Get` in a script. A
+  meta-script generates it at load: `scripts/SValueObjects.mas` calls `AddWithId(<class>)`, and
+  `SValueObjects.inc` writes `<Class>::LoadSingle`, `LoadMultiple`, `Instances` and `Get`. HW2's list has
+  `AddWithId("FloatingAction", true)`; AE's lacks it.
+- **The fix:** the script plan now generates that same code for any carried class that the other game's `.mas`
+  files register and AE's don't (`svoRegistrations`, `svoCode` in `src/main/custom/scriptPlan.ts`). It goes into
+  `Hw2Compat.as`.
+- **A second fix:** `PerformFloatingAction` also sends a `PerformFloatingAction` network message that AE's
+  `messages.net` doesn't define. A script patch drops that line. In a multiplayer game, the other players may then
+  not see a floating action (Master Elementalist's ice shards) replayed on their screens. [UNVERIFIED]
+
+Reinstalled; play again.
