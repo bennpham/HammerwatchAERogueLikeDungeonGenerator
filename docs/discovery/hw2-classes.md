@@ -66,3 +66,10 @@ SE : No matching symbol 'FloatingAction::Get'
   not see a floating action (Master Elementalist's ice shards) replayed on their screens. [UNVERIFIED]
 
 Reinstalled; play again.
+
+### Second play (2026-11-30)
+
+- **S1 CONFIRMED:** "class shows up". Whether a colour choice changes its colours wasn't reported.
+- **S3, partly:** the scripts compile; the game loads past character selection.
+- **S6 CONFIRMED:** "sound works".
+- Not reported yet: S2 (ice bolts and their damage), Arc Lightning's chaining, S4 (Phase Shift) and S5 (the shop).
