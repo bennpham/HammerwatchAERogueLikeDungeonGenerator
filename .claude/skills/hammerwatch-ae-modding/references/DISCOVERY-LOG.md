@@ -1783,3 +1783,34 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   in `<AE>/mods` and in added folders, and ticked in the dialog. Their classes are edited under `<modId>~` keys. A
   campaign carries the ticked ones (`classMods`), whole, with the Players tab's patches applied to the mods' own
   files. The HW2 player presets scale a mod class by the seven AE classes' HW2 growth.
+
+## 2026-12-01 — The Workshop showcase (`npm run showcase`)
+
+- `[VERIFIED]` source: AE has no `ShowSpeechBubble` and no hit event on a doodad (no `ObjectEventTrigger`;
+  this repo's `NodeObjectEventTrigger` is a `UnitDestroyedTrigger`). Its NPCs talk through dialog files:
+  `actors/npcs/npc_*.unit` carry `<array name="dialog">` entries like
+  `tweak/dialogs/dialog_shaftlocke.sval:mayor`, and the `StartDialog` WorldScript's `Dialog` names such an
+  entry (Castle `level_1.lvl`: `tweak/dialogs/dialog_castlehw.sval:guide1`). Custom words need a dialog file,
+  which a stock-only scenario cannot add, so the showcase's NPCs are `doodads/generic/npc_*.unit` sprites
+  (static, no dialog; the Sun Temple `level_hub.lvl` stands `npc_dungeonvendor_desert` as one) with a
+  press-F rig of their own.
+- `[VERIFIED]` source: `UsableIcon` (`scripts/Behaviors/IUsable.as`) runs None 0, Generic 1, Cross 2, Key 3,
+  Shop 4, Speech 5, Exit 6, Question 7, Revive 8, Light 9, Lockpick 10, Button 11 (`ICON_SPEECH` = 5).
+- `[VERIFIED]` source: `ShowFloatingText` (`scripts/WorldScript/GUI/ShowFloatingText.as`) has `Text` and
+  `FloatingType` (enum `FloatingTextType` in `scripts/FloatingText.as`, default 7; `Pickup` is 10 and uses the
+  big font) and floats the text up from the script's own position. It lives `Tweak::FloatingTextTime` and the
+  player's `ui_txt` setting hides every floating text. Stock: Shaftlocke `mines_bonus.lvl` floats
+  `.d.quest.needorechunk`.
+- `[EMITTED]` The showcase hub (`src/generator/showcase/hub.ts`): F on an NPC (`UseTrigger` Icon 5 over a 2×2
+  sensor) fires an `AnnounceText` (`region_enter`, Title `"<group>:"`, Text the preset, 4 s) and a
+  `ShowFloatingText` (Pickup) above the NPC. F on the portal (`teleport_mt`, 3×3 pad) is the generator's exit rig,
+  with `Level` naming another campaign's start level. Grass `tilesets/grass_1_default.tileset` under
+  `effects/lighting/outlook.env` (Shaftlocke `hwr/town.lvl`), fenced by the World tab's `coastFence`.
+- `[EMITTED]` One scenario holds 26 independent chains: `info.xml` starts at `levels/<id>/00_hub.lvl`, and each
+  campaign's levels move to `levels/<id>/<prefix>_<NN>_<what>.lvl` with every `LevelExit.Level` rewritten (the
+  only thing a generated level names another level by; `tests/showcase.test.ts`). StartIDs stay as they are: they
+  name a `LevelStart` inside the target. No chain leads to another, so each ends at its own orb or game over.
+- `[VERIFIED]` (2026-12-01) The app's own packer packs the 270-level showcase (4.8 MB `.h1c`) in seconds, so
+  `installScenario` needs no longer timeout. `AE_SOUND_EVENTS` is scanned from the unpacked assets alone and
+  misses six NPC voices the stock Shaftlocke `town.lvl` plays (`npc_male_6_positive`…); the stock-only check
+  also accepts the events a stock lobby template plays.
