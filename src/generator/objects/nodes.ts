@@ -52,6 +52,8 @@ export const HEALTH_LESS = 2
 
 /** `UseTrigger.Icon` (UsableIcon in scripts/Behaviors/IUsable.as) */
 export const ICON_SHOP = 4
+/** `UsableIcon::Speech` (scripts/Behaviors/IUsable.as): the talk prompt over an NPC */
+export const ICON_SPEECH = 5
 export const ICON_EXIT = 6
 export const ICON_BUTTON = 11
 
@@ -524,6 +526,35 @@ export class NodeAnnounceText extends ScriptNode {
     if (style !== undefined) out.push(P.str('Style', style))
     if (this.time !== undefined) out.push(P.int('TimeOverride', this.time))
     return out
+  }
+}
+
+/**
+ * `FloatingTextType::Pickup` (scripts/FloatingText.as, the enum's 11th value):
+ * the big font pickups float their names in.
+ */
+export const FLOATING_TEXT_PICKUP = 10
+
+/**
+ * `ShowFloatingText` — floats `text` up from where the script stands, in a
+ * `FloatingTextType` style (scripts/WorldScript/GUI/ShowFloatingText.as; stock
+ * Shaftlocke `mines_bonus.lvl` floats `.d.quest.needorechunk` this way). It
+ * lives `Tweak::FloatingTextTime` and the player's `ui_txt` setting hides it.
+ */
+export class NodeShowFloatingText extends ScriptNode {
+  floatingType = FLOATING_TEXT_PICKUP
+
+  constructor(
+    ctx: GenerationContext,
+    x: number,
+    y: number,
+    public text: string
+  ) {
+    super(ctx, x, y, 'ShowFloatingText')
+  }
+
+  params(): Param[] {
+    return [P.str('Text', this.text), P.int('FloatingType', this.floatingType)]
   }
 }
 
