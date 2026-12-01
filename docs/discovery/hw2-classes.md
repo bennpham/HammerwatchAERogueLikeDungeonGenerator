@@ -127,3 +127,20 @@ SE : 'm_respawnPos' is not a member of 'CompositeActorBehavior'
   lines, each naming the same `hw2/…` resource twice. They came after the failure; watch for them on a clean load.
 
 Reinstalled `dungeon_11300101`–`106`.
+
+### All five classes at once (2026-11-30): BROKEN → fixed
+
+`dungeon_11300106` froze too. The log's only errors, all in one file:
+
+```
+ERR  : scripts/Behaviors/DangerAreaRitualBehavior.as (ln 40–42)
+SE : No matching symbol 'm_weaponInfo'
+```
+
+- **The cause:** the warlock's Ritual uses HW2's `DangerAreaRitualBehaviorP`. It hands its effect lists the
+  `m_weaponInfo` that HW2's `DangerAreaBehavior` keeps; AE's only takes `weaponInfo` as a parameter of `Initialize`.
+- **The fix:** a script patch passes that parameter instead.
+- **What the log says about the rest:** the wizard, ranger, paladin and rogue scripts compiled, since no other file
+  is named. AngelScript may hold back errors of a later stage until these are gone, so this is not yet proven.
+
+Reinstalled `dungeon_11300101`–`106` again.

@@ -34,6 +34,12 @@ export const HW2_SCRIPT_PATCHES: readonly ScriptPatch[] = [
     replace: 'vec2 basePos = xy(m_unit.GetPosition());',
     why: "AE's CompositeActorBehavior has no m_respawnPos; a player's summon roams around its owner anyway (the next lines)"
   },
+  ...['m_startEffectList', 'm_doneEffectList', 'm_stopEffectList'].map((list) => ({
+    path: 'scripts/Behaviors/DangerAreaRitualBehavior.as',
+    find: `PropagateWeaponInformation(${list}, m_weaponInfo);`,
+    replace: `PropagateWeaponInformation(${list}, weaponInfo);`,
+    why: "AE's DangerAreaBehavior keeps no m_weaponInfo; Initialize's own weaponInfo is the same value (the warlock's Ritual)"
+  })),
   {
     path: 'scripts/Behaviors/Effects/PerformFloatingAction.as',
     find: '(Network::Message("PerformFloatingAction") << m_floatingAction.m_idHash << m_weaponInfo << owner.m_unit << pos << dir << param).SendToAll();',
