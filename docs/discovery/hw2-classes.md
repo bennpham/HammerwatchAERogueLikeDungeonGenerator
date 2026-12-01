@@ -237,6 +237,29 @@ Reinstalled `dungeon_11300101`–`106`. Retest: the wolf fights for you.
   - [VERIFIED in play] The timed stacks reach AE: the fiends spawned, and Summon Fiends stops at 0 stacks.
   - The beam's stacks sit behind a `tag has enemy` condition in the skill file, which AE couldn't read until the
     `.sval` tag fix. Retest that hitting enemies raises the count.
+- **Orb of Souls removed; Summon Fiends works like a totem (2026-12-01, the user's call).**
+  - Orb of Souls is "worthless in AE": no damage, only Soul Essence. No build carries it any more. The Hexer has
+    Shadow Tendrils in its place.
+  - Summon Fiends no longer needs or spends Soul Essence, and has no cooldown (`variants.ts`
+    `HW2_SKILL_TWEAKS`), like AE's own gargoyle and the Druid mod's flowers. For scale:
+    - AE's gargoyle: no cooldown, 35 mana, 9,999 health, a shot every 0.25 s for 15/20/25.
+    - The Druid mod's Man-Eater flower: no cooldown, 35 mana, 9,999 health, 10 s.
+  - Soul Harvester and Soul Vortex still give Soul Essence, for the dagger's soul projectiles and Possession's
+    talents.
+- **Paladin shield (open, to talk over with the user).**
+  - HW2's starting shield blocks a flat 25 damage per hit (`ShieldBlock any 25`, 160° front arc), now on the dash.
+    AE floors a blocked hit at 1 damage: a beetle bite blocked whole shows as 1. So it blocks, but a melee hit
+    over 25 mostly gets through.
+  - The user: the block should be **the vanilla AE paladin's**. AE's `pal_shield` is a starting passive,
+    `Modifiers::BlockProjectile`, "Blocks most incoming projectiles within a <arc> degree arc", its arc bought up
+    in three levels (750/1,500/3,000 gold).
+- **The lesson (the user, 2026-12-01): match AE, not HW2.** Hammerwatch and Hammerwatch 2 are completely
+  different games on one engine. Porting HW2's level-1 numbers (flat weapon damage, summons, banner buffs +10–30%,
+  the shield's flat 25) made many skills feel useless against AE's monsters. A next attempt should tune each HW2
+  class against its AE twin (e.g. Arcane Bolt against AE's Fireball: 16, upgraded to 40), not against HW2.
+- **Open: no class or skill descriptions on the loading screen** (character selection). The class dict writes
+  only a `name`, and the translator drops HW2's `description-params`. Give each build a `desc` (AE's class key),
+  and check what that screen reads for skills.
 - **Was BROKEN: the wolf spawned with 1 health and dealt 0 damage.**
   - HW2's summons read their numbers from the summoning skill's binds (`hp-bind wolf-hp`, `physical-bind wolf-dmg`).
     In AE those come back empty, so health falls to the required default of 1, and damage to 0.

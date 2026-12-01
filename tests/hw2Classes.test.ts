@@ -448,12 +448,16 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     }
   })
 
-  it("give every warlock Orb of Souls and every build its starting weapons' effects, stamina gone", () => {
+  it("free Summon Fiends of Soul Essence and its cooldown, and give every build its starting weapons' effects, stamina gone", () => {
     const warlock = builds.get('warlock')!
+    // no build carries Orb of Souls
+    expect([...warlock.overlay.keys()].some((p) => p.includes('war_orb_of_souls'))).toBe(false)
+    const fiends = warlock.overlay.get(variantSkillPath(hw2VariantsOf('warlock').find((v) => v.id === 'demonologist')!, 'war_summon_fiends'))!
+    expect(fiends).not.toContain('stacks_warlock.sval:orb')
+    expect(fiends).not.toContain('stop-conditional')
+    expect([...fiends.matchAll(/<int name="cooldown">(\d+)<\/int>/g)].map((m) => m[1])).toEqual(['0'])
     for (const v of hw2VariantsOf('warlock')) {
-      const orb = parseSval(warlock.overlay.get(variantSkillPath(v, 'war_orb_of_souls'))!)
-      expect(text(orb, 'starting-level'), v.id).toBe('1')
-      // the orb item's Soul Essence: 8 at most
+      // the orb item's Soul Essence: 8 at most (Soul Harvester and Soul Vortex still give it)
       const dash = warlock.overlay.get(variantSkillPath(v, 'war_dash'))!
       expect(dash).toContain('<string name="class">Modifiers::ModifyStack</string>')
       expect(dash).toContain('<int name="add-max">8</int>')

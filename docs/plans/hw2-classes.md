@@ -2,7 +2,7 @@
 
 ## Status (2026-11-30)
 
-Steps 0–5 are built (2026-11-30). The wizard spike is CONFIRMED in game (checklist #180–#182). The 20 builds are settled (step 6), and every class's four builds are installed for play (`dungeon_11300101`–`105`, checklist #183–#187). Two changes from the shape below: each build starts at HW2's level-1 body, attributes counted in, and has its own copy of its AE twin's misc skills. Because of those copies, the Players tab keeps the stock shared-skill filter (step 5's last point no longer applies). The wizard's Grimoire is in no build: it casts the equipped grimoire item's spell, and AE classes equip nothing. Next: the play, then step 7.
+**Stopped by the user on 2026-12-01.** Steps 0–6 are built: 20 builds, Load custom, install, presets, summons with their numbers written in, Soul Essence removed from Summon Fiends. In play they load and run, but many skills felt useless: they carry HW2's level-1 numbers, and the user's verdict is that a port must be tuned to AE's balance, not HW2's (see `docs/discovery/hw2-classes.md`, "The lesson"). Step 7 (final docs) wasn't done. Open: the paladin's block (the user wants vanilla AE's), and a balance pass against each AE twin class.
 
 ## Context
 

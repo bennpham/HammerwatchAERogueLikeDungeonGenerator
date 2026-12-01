@@ -29,7 +29,7 @@
 import { fmtNum, parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
-import type { WeaponDamage } from './variants'
+import type { Hw2SkillTweak, WeaponDamage } from './variants'
 
 export type Hand = 'main' | 'off'
 
@@ -355,6 +355,43 @@ export interface SkillContext {
   unitBinds: ReadonlyMap<string, BindScale>
   /** modifiers the skill carries for the class besides its own: the starting weapons' (build.ts startingItemModifiers) */
   extraModifiers?: readonly SvalNode[]
+  /** a change to this one skill (variants.ts HW2_SKILL_TWEAKS) */
+  tweak?: Hw2SkillTweak
+}
+
+/**
+ * A skill's tweak: its cooldowns set, and a buff's stacks it no longer needs
+ * (its stop condition on them, its conditions on them, the AddStacks that spend
+ * them) gone.
+ */
+function applyTweak(root: SvalNode, tweak: Hw2SkillTweak): void {
+  const names = (n: SvalNode): string[] => n.children.map((c) => c.text.trim())
+  walk(root, (n) => {
+    if (tweak.cooldown !== undefined) {
+      for (const c of n.children) if (c.name === 'cooldown' && (c.tag === 'int' || c.tag === 'float')) c.text = String(tweak.cooldown)
+    }
+    const buff = tweak.freeOf
+    if (buff === undefined) return
+    n.children = n.children.filter((c) => {
+      if (c.name === 'stop-conditional' && names(c).includes(buff)) return false
+      if (classOf(c) === 'AddStacks' && textOf(c, 'buff') === buff && Number(textOf(c, 'stacks') ?? '0') < 0) return false
+      return true
+    })
+    // a condition list: `buff stacks`, the buff, an operator, a number
+    for (const c of n.children) {
+      if (c.name !== 'conditional' || c.tag !== 'array') continue
+      const kept: SvalNode[] = []
+      for (let i = 0; i < c.children.length; i++) {
+        if (c.children[i].text.trim() === 'buff stacks' && c.children[i + 1]?.text.trim() === buff) {
+          i += 3
+          continue
+        }
+        kept.push(c.children[i])
+      }
+      c.children = kept
+    }
+    n.children = n.children.filter((c) => !(c.name === 'conditional' && c.tag === 'array' && c.children.length === 0))
+  })
 }
 
 export interface Translated {
@@ -373,6 +410,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   const notes: string[] = []
   const root = parseSval(expandSvalMacros(text))
   if (root.tag !== 'dict') throw new Error('a skill file is one <dict>')
+
+  if (ctx.tweak !== undefined) applyTweak(root, ctx.tweak)
 
   // what the class's starting weapons gave, carried by this skill
   if (ctx.extraModifiers !== undefined && ctx.extraModifiers.length > 0) {

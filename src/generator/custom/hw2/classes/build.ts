@@ -16,7 +16,7 @@ import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
 import { bakeSummons } from './summons'
 import { translateSkill, translateUnit } from './translate'
 import type { BindScale, Hand, Hw2Lang, ShopColumn } from './translate'
-import { HW2_CLASS_BASES, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
+import { HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
 import type { Hw2ClassId, Hw2Variant, WeaponDamage } from './variants'
 
 export interface Hw2ClassSources {
@@ -240,6 +240,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         ...(i === 1 && startItemMods.length > 0 ? { extraModifiers: startItemMods } : {}),
         column,
         drop: new Set(v.drop ?? []),
+        ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
         stats,
         unitBinds
       })

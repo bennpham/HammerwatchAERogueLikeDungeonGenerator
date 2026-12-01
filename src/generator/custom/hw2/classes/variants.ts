@@ -90,9 +90,6 @@ export const HW2_DASHES: Readonly<Record<Hw2ClassId, string>> = {
   warlock: 'war_dash'
 }
 
-/** The warlock's off-hand: Soul Essence, which Summon Fiends and Soul Dagger spend. */
-const ORB = 'war_orb_of_souls'
-
 /** Master Elementalist's three exclusive talents: a wizard build keeps its element's. */
 const ELEMENTALIST = ['fire', 'ice', 'lightning'] as const
 const elementalistOnly = (keep: (typeof ELEMENTALIST)[number]): string[] =>
@@ -139,19 +136,36 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
   build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_arcane_trickster']),
   build('rogue', 'shade', 'Shade', 'rog_twin_daggers', ['rog_smoke_cloud', 'rog_throwing_knives'], ['rog_evasion', 'rog_sneak_attack']),
 
-  // every warlock owns Orb of Souls, the Soul Essence his fiends and dagger spend
-  // (the user's choice, 2026-12-01)
-  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve'], {
-    extra: [ORB]
-  }),
+  // Orb of Souls is in no build: it deals nothing and only fed Soul Essence, which
+  // Summon Fiends no longer needs (HW2_SKILL_TWEAKS). The user, 2026-12-01: "ditch it".
+  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
   build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_transmutation'], {
     // its mana talent: AE has no stamina
-    drop: ['war_transmutation_stamina'],
-    extra: [ORB]
+    drop: ['war_transmutation_stamina']
   }),
-  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura'], { extra: [ORB] }),
-  build('warlock', 'hexer', 'Hexer', 'war_dagger', [ORB, 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'], { owned: [ORB] })
+  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
+  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
 ]
+
+/** A change to one HW2 skill beyond the general translation, the user's call. */
+export interface Hw2SkillTweak {
+  /** every cooldown of the skill and its ranks, in ms */
+  cooldown?: number
+  /**
+   * Stacks of this buff it no longer needs or spends: its `stop-conditional` on
+   * them, its conditions on them and the `AddStacks` that take them go.
+   */
+  freeOf?: string
+}
+
+/**
+ * By skill file stem. Summon Fiends works like AE's gargoyle and the Druid
+ * mod's flowers (no cooldown, mana only), not on Soul Essence, which only Orb of
+ * Souls fed (the user, 2026-12-01).
+ */
+export const HW2_SKILL_TWEAKS: Readonly<Record<string, Hw2SkillTweak>> = {
+  war_summon_fiends: { cooldown: 0, freeOf: 'tweak/buffs/stacks_warlock.sval:orb' }
+}
 
 /** `hw2-wizard`: the class mod a base class's variants form. */
 export function hw2ClassModId(base: Hw2ClassId): string {
