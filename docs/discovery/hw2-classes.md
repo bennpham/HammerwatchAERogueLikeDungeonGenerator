@@ -174,7 +174,27 @@ Reinstalled `dungeon_11300101`–`106`. Retest: the wolf fights for you.
 
 ### Summons and stat damage (2026-11-30)
 
-- **BROKEN (open): the wolf spawns with 1 health and deals 0 damage.**
+- **Fixed 2026-12-01, to retest (#190):** the translator now writes the binds into the summons
+  (`src/generator/custom/hw2/classes/summons.ts`). It works in four steps:
+  1. Each summon unit and its includes is copied once per level of the skill: the base, each rank, and each
+     talent level that swaps the summon or sets its numbers. Each copy has the level's binds written in as
+     numbers and text.
+  2. The skill's bind for the summon points at the level's copy.
+  3. A summon named literally in the skill's own actions (Duplicate) is spawned through a bind of its own. One
+     named literally elsewhere (a talent's trigger effect: Phase Shift's mirror images) becomes the copy itself.
+  4. A `ModifySummons` naming a summon names every copy.
+
+  The wolf's health is 300, then 500, 700, 900 and 1,100 by rank. Its damage is 30, then 40 to 70.
+
+  Also covered: the fiends, Duplicate, the mirror images, the Battle Banner and its protection banner, and the
+  rogue's traps. The traps are `OwnedTripMineP`, units the player owns, taking binds the same way.
+
+  **Limits:**
+  - A talent that only changes a summon's number while the ranks point the summon doesn't reach it: the wolf's
+    bleed chance, and talents' buff binds the base sets to `null`.
+  - A Players tab edit of a summon's bind (`wolf-hp`) doesn't reach the copies, which are written from HW2's
+    values.
+- **Was BROKEN: the wolf spawned with 1 health and dealt 0 damage.**
   - HW2's summons read their numbers from the summoning skill's binds (`hp-bind wolf-hp`, `physical-bind wolf-dmg`).
     In AE those come back empty, so health falls to the required default of 1, and damage to 0.
   - [VERIFIED by reading] Both games gather and hand over the binds with identical code: `PlayerOwnedActor`,

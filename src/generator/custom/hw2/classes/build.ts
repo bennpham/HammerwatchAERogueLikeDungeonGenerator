@@ -13,6 +13,7 @@
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
+import { bakeSummons } from './summons'
 import { translateSkill, translateUnit } from './translate'
 import type { BindScale, Hand, Hw2Lang, ShopColumn } from './translate'
 import { HW2_CLASS_BASES, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
@@ -216,8 +217,11 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         unitBinds
       })
       const path = variantSkillPath(v, stem)
-      overlay.set(path, renamePaths(r.text, renames))
-      for (const n of r.notes) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
+      // its summons, with the numbers they'd read from it written in (summons.ts)
+      const summons = bakeSummons(renamePaths(r.text, renames), { base, variant: v.id, read: (p) => overlay.get(p) ?? src.read(p) })
+      overlay.set(path, summons.text)
+      for (const [p, t] of summons.files) overlay.set(p, t)
+      for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
       skillPaths.push(HW2_PREFIX + path)
     })
     // the twin's misc skills (health, mana, armor), each build its own copy so their

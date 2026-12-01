@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSval } from '../src/generator/ae/sval'
 import type { SvalNode } from '../src/generator/ae/sval'
 import { expandSvalMacros } from '../src/generator/custom/hw2/classes/macros'
+import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
 import { plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
 import { buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
@@ -273,6 +274,92 @@ describe('translating a unit a HW2 skill fires', () => {
   it('leaves a unit with neither alone', () => {
     const plain = '<unit><behavior class="NewProjectile"></behavior></unit>'
     expect(translateUnit(plain, { weapons: { main: [], off: [] }, stats: {} })).toMatchObject({ text: plain, changed: false })
+  })
+})
+
+describe("a skill's summons with their numbers written in", () => {
+  const units: Record<string, string> = {
+    'players/ranger/units/wolf.unit': '%define DEFAULT\n%include "players/ranger/units/wolf.inc"',
+    'players/ranger/units/wolf.inc':
+      '<unit>\n<behavior class="PlayerOwnedStateActor">\n<string name="hp-bind">wolf-hp</string>\n<string name="buff-bind">wolf-buff</string>\n<string name="chance-bind">bleed</string>\n</behavior>\n</unit>',
+    'players/ranger/units/image.unit': '<unit><behavior class="PlayerOwnedActor"><string name="ttl-bind">image-ttl</string></behavior></unit>'
+  }
+  const ctx = { base: 'ranger', variant: 'beast', read: (p: string) => units[p] ?? null }
+  const SKILL = `<dict>
+  <string name="id">wolf</string>
+  <dict name="skill">
+    <dict name="binds">
+      <string name="wolf-unit">players/ranger/units/wolf.unit</string>
+      <int name="wolf-hp">300</int>
+      <string name="wolf-buff">tweak/buffs/b.sval:x</string>
+    </dict>
+    <dict name="actions"><array name="spawn">
+      <dict><string name="class">SpawnUnit</string><string name="unit-bind">wolf-unit</string></dict>
+    </array></dict>
+  </dict>
+  <array name="modifier-skills">
+    <dict>
+      <string name="id">wolf_rank</string>
+      <dict name="skill"><dict name="binds"><int name="wolf-hp">500</int></dict></dict>
+      <array name="upgrades">
+        <dict><dict name="binds"><int name="wolf-hp">700</int></dict></dict>
+      </array>
+    </dict>
+    <dict>
+      <string name="id">wolf_bleed</string>
+      <dict name="skill"><dict name="binds"><float name="bleed">0.25</float></dict></dict>
+    </dict>
+    <dict>
+      <string name="id">wolf_images</string>
+      <dict name="skill">
+        <dict name="binds"><int name="image-ttl">4000</int></dict>
+        <array name="modifiers"><array>
+          <dict><string name="class">Modifiers::ModifySummons</string><string name="unit">players/ranger/units/wolf.unit</string><int name="add-max-num">1</int></dict>
+          <dict><string name="class">Modifiers::SkillTriggerEffect</string><array name="effects">
+            <dict><string name="class">SpawnUnit</string><string name="unit">players/ranger/units/image.unit</string></dict>
+          </array></dict>
+        </array></array>
+      </dict>
+    </dict>
+  </array>
+</dict>`
+  const r = bakeSummons(SKILL, ctx)
+  const out = parseSval(r.text)
+  const talents = get(out, 'modifier-skills')!.children
+  const bindAt = (level: SvalNode | undefined, name: string): string | undefined => text(get(level, 'binds'), name)
+
+  it('copies the summon (and its include) once per rank, the numbers written in', () => {
+    expect(bindAt(get(out, 'skill'), 'wolf-unit')).toBe('players/ranger/units/wolf__beast_b.unit')
+    expect(bindAt(get(talents[0], 'skill'), 'wolf-unit')).toBe('players/ranger/units/wolf__beast_r1.unit')
+    expect(bindAt(get(talents[0], 'upgrades')!.children[0], 'wolf-unit')).toBe('players/ranger/units/wolf__beast_r2.unit')
+    expect(r.files.get('players/ranger/units/wolf__beast_b.unit')).toBe('%define DEFAULT\n%include "players/ranger/units/wolf__beast_b.inc"')
+    const inc = (tag: string): string => r.files.get(`players/ranger/units/wolf__beast_${tag}.inc`)!
+    expect(inc('b')).toContain('<int name="hp">300</int>')
+    expect(inc('r1')).toContain('<int name="hp">500</int>')
+    expect(inc('r2')).toContain('<int name="hp">700</int>')
+    // a buff path is written in too; a bind the skill never sets stays a bind
+    expect(inc('b')).toContain('<string name="buff">tweak/buffs/b.sval:x</string>')
+    expect(inc('b')).toContain('<string name="chance-bind">bleed</string>')
+  })
+
+  it("leaves the ranks' summon to the ranks, and copies a literal summon in a talent with that talent's numbers", () => {
+    // the bleed talent sets a number the wolf reads, but the ranks point the wolf
+    expect(bindAt(get(talents[1], 'skill'), 'wolf-unit')).toBeUndefined()
+    const effect = get(get(talents[2], 'skill'), 'modifiers')!.children[0].children.find((m) => text(m, 'class') === 'Modifiers::SkillTriggerEffect')
+    const spawn = get(effect, 'effects')!.children[0]
+    expect(text(spawn, 'unit')).toBe('players/ranger/units/image__beast_l1.unit')
+    expect(r.files.get('players/ranger/units/image__beast_l1.unit')).toContain('<int name="ttl">4000</int>')
+  })
+
+  it('names every copy where a ModifySummons named the summon', () => {
+    const mods = get(get(talents[2], 'skill'), 'modifiers')!.children[0].children
+    const named = mods.filter((m) => text(m, 'class') === 'Modifiers::ModifySummons').map((m) => text(m, 'unit'))
+    expect(named).toEqual(['players/ranger/units/wolf__beast_b.unit', 'players/ranger/units/wolf__beast_r1.unit', 'players/ranger/units/wolf__beast_r2.unit'])
+  })
+
+  it('leaves a skill with no summon as it is', () => {
+    const plain = '<dict><string name="id">x</string><dict name="skill"><dict name="binds"><int name="a">1</int></dict></dict></dict>'
+    expect(bakeSummons(plain, ctx)).toMatchObject({ text: plain, notes: [] })
   })
 })
 
