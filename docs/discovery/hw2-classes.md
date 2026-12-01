@@ -72,4 +72,12 @@ Reinstalled; play again.
 - **S1 CONFIRMED:** "class shows up". Whether a colour choice changes its colours wasn't reported.
 - **S3, partly:** the scripts compile; the game loads past character selection.
 - **S6 CONFIRMED:** "sound works".
-- Not reported yet: S2 (ice bolts and their damage), Arc Lightning's chaining, S4 (Phase Shift) and S5 (the shop).
+- Then:
+  - **S2 CONFIRMED:** "Bolts hurt".
+  - **S3 CONFIRMED:** "lightning chains": `ChainAction.as`, carried whole, works.
+  - **S4 CONFIRMED:** "dash works": HW2's `Charge` parameters run on AE's `Charge`.
+  - **S5 CONFIRMED:** "shop sells everything": the skills, their ranks and their talents.
+- Not reported: whether the bolts look icy, whether colours dye the sheets, and whether a talent changes its skill
+  once bought.
+
+**Verdict:** the translation and carrying approach works in game. Steps 1+ of the plan go ahead.
