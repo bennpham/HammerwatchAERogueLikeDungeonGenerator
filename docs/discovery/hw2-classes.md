@@ -226,6 +226,17 @@ Reinstalled `dungeon_11300101`–`106`. Retest: the wolf fights for you.
 - **The warlock's floating actions failed to load.** The log said "SValue::GetString can only be used on strings,
   not array", from `hw2/players/warlock/skills/actions.sval`. Its `tag has <tags>` condition is now AE's
   `tag <tags>` in a player class's skill files too, as it was in units.
+- **Play 2026-12-01 (after the orb): fiends summon, but deal 0; Orb of Souls "does nothing".**
+  - **Fiends, fixed.** Their bite is a `StatBasedDamage` whose stat is itself a bind (`stat-bind dmg-stat`, the
+    skill's `str`). The unit pass ran before the summon's binds were written in, so it was left for AE, which reads
+    0. The summon copies now go through the unit pass again (`summons.ts` `finish`): 0.5 × 12 str = 6 physical,
+    plus 0.25 × 10 dex = 3. That's small: HW2's level-1 numbers, for up to 10 fiends.
+  - **Orb of Souls deals no damage in HW2 either:**
+    - its beam drains souls, giving a Soul Essence stack and a `soul_drain` visual per enemy hit;
+    - it also gives a stack every 6 s on its own.
+  - [VERIFIED in play] The timed stacks reach AE: the fiends spawned, and Summon Fiends stops at 0 stacks.
+  - The beam's stacks sit behind a `tag has enemy` condition in the skill file, which AE couldn't read until the
+    `.sval` tag fix. Retest that hitting enemies raises the count.
 - **Was BROKEN: the wolf spawned with 1 health and dealt 0 damage.**
   - HW2's summons read their numbers from the summoning skill's binds (`hp-bind wolf-hp`, `physical-bind wolf-dmg`).
     In AE those come back empty, so health falls to the required default of 1, and damage to 0.

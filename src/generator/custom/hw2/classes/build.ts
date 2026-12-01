@@ -245,7 +245,12 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       })
       const path = variantSkillPath(v, stem)
       // its summons, with the numbers they'd read from it written in (summons.ts)
-      const summons = bakeSummons(renamePaths(r.text, renames), { base, variant: v.id, read: (p) => overlay.get(p) ?? src.read(p) })
+      const summons = bakeSummons(renamePaths(r.text, renames), {
+        base,
+        variant: v.id,
+        read: (p) => overlay.get(p) ?? src.read(p),
+        finish: (t) => translateUnit(t, { weapons, stats }).text
+      })
       overlay.set(path, summons.text)
       for (const [p, t] of summons.files) overlay.set(p, t)
       for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)

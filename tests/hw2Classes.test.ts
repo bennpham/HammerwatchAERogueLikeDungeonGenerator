@@ -357,6 +357,22 @@ describe("a skill's summons with their numbers written in", () => {
     expect(named).toEqual(['players/ranger/units/wolf__beast_b.unit', 'players/ranger/units/wolf__beast_r1.unit', 'players/ranger/units/wolf__beast_r2.unit'])
   })
 
+  it('runs the unit translation again over a copy, once its binds are written in', () => {
+    const fiend = {
+      'players/ranger/units/fiend.unit':
+        '<unit><behavior class="PlayerOwnedActor"><dict><string name="class">StatBasedDamage</string><string name="type">physical</string><string name="stat-bind">dmg-stat</string><float name="amount">0.5</float></dict></behavior></unit>'
+    } as Record<string, string>
+    const skill =
+      '<dict><string name="id">f</string><dict name="skill"><dict name="binds"><string name="u">players/ranger/units/fiend.unit</string><string name="dmg-stat">str</string></dict></dict></dict>'
+    const done = bakeSummons(skill, {
+      base: 'ranger',
+      variant: 'x',
+      read: (p) => fiend[p] ?? null,
+      finish: (t) => translateUnit(t, { weapons: { main: [], off: [] }, stats: { str: 12 } }).text
+    })
+    expect(done.files.get('players/ranger/units/fiend__x_b.unit')).toContain('<int name="physical">6</int>')
+  })
+
   it('leaves a skill with no summon as it is', () => {
     const plain = '<dict><string name="id">x</string><dict name="skill"><dict name="binds"><int name="a">1</int></dict></dict></dict>'
     expect(bakeSummons(plain, ctx)).toMatchObject({ text: plain, notes: [] })

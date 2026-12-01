@@ -28,6 +28,12 @@ export interface SummonContext {
   variant: string
   /** a unit or include by HW2 path: the translated copy if there is one, else HW2's */
   read(path: string): string | null
+  /**
+   * The unit translation, run again over a copy once its binds are written in:
+   * the fiend's StatBasedDamage names its stat through a bind (`stat-bind
+   * dmg-stat`), so only then can it be made flat (it dealt nothing, 2026-12-01).
+   */
+  finish?: (text: string) => string
 }
 
 export interface BakedSummons {
@@ -193,6 +199,7 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
         return v !== undefined && WRITTEN.has(v.tag) ? `<${v.tag} name="${param}">${escapeXml(v.text.trim())}</${v.tag}>` : all
       })
       t = t.replace(new RegExp(`players/${ctx.base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g'), (r) => named.get(r) ?? r)
+      if (ctx.finish !== undefined) t = ctx.finish(t)
       const at = named.get(p)!
       const before = copies.get(at)
       if (before !== undefined && before !== t) throw new Error(`two different copies at ${at}`)
