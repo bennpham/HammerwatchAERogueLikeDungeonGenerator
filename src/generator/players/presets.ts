@@ -201,6 +201,16 @@ export const HW2_CLASSES: readonly Hw2Class[] = [
   { cls: 'warlock', attributes: [12, 10, 18], baseHealth: 50, baseMana: 50, healthPerLevel: 3, manaPerLevel: 3, baseManaRegen: 1.0 }
 ]
 
+/**
+ * The HW2 class a Hammerwatch 2 class mod (`hw2-<class>`, custom/hw2/classes)
+ * builds; HW2's rogue is the `thief` entry here.
+ */
+export function hw2ClassOf(modId: string): Hw2Class | undefined {
+  const base = /^hw2-(\w+)$/.exec(modId)?.[1]
+  const cls = base === 'rogue' ? 'thief' : base
+  return HW2_CLASSES.find((c) => c.cls === cls)
+}
+
 // HW2's own constants (scripts/Data/Player.as, PlayerRecord.as)
 const HEALTH_PER_STR = 2
 const MANA_PER_INT = 2
@@ -404,12 +414,17 @@ function hw2ModClasses(level: number, data: PlayerData): PlayerTweaks {
   if (classes.length === 0) return out
   const m = hw2Multipliers(level)
   for (const c of classes) {
-    const body: Hw2Body = {
-      maxHealth: Math.round(stockStat(c.id, 'base-health', data) * m.health),
-      maxMana: Math.round(stockStat(c.id, 'base-mana', data) * m.mana),
-      manaRegen: Math.round(stockStat(c.id, 'base-mana-regen', data) * m.manaRegen * 100) / 100
+    // a Hammerwatch 2 class (custom/hw2/classes) is its own HW2 body at the level
+    const own = hw2ClassOf(c.modId!)
+    if (own !== undefined) Object.assign(out, bodyOverrides(c.id, hw2Body(own, level), data))
+    else {
+      const body: Hw2Body = {
+        maxHealth: Math.round(stockStat(c.id, 'base-health', data) * m.health),
+        maxMana: Math.round(stockStat(c.id, 'base-mana', data) * m.mana),
+        manaRegen: Math.round(stockStat(c.id, 'base-mana-regen', data) * m.manaRegen * 100) / 100
+      }
+      Object.assign(out, bodyOverrides(c.id, body, data, m.manaRegen))
     }
-    Object.assign(out, bodyOverrides(c.id, body, data, m.manaRegen))
     for (const s of c.skills.slice(2, 4)) {
       const file = data.skillByPath.get(s.path)
       if (file !== undefined && modOfId(file.stem) !== undefined && boughtRoot(file) !== undefined) out[unlockKey(file.stem)] = 1

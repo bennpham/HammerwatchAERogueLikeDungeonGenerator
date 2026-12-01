@@ -81,3 +81,28 @@ Reinstalled; play again.
   once bought.
 
 **Verdict:** the translation and carrying approach works in game. Steps 1+ of the plan go ahead.
+
+## Every class, every build (installed 2026-11-30)
+
+The builds are settled in `docs/plans/hw2-classes.md` (step 6). Each class's four builds are in one scenario, built
+the way the app builds them: the class mod as Load custom reads it, a campaign generated carrying it, and the
+install's HW2 copy. Each starts with 100 000 gold.
+
+| Scenario | Class | Checklist |
+|---|---|---|
+| `dungeon_11300101` | wizard (replaces the Frost-only spike) | #183 |
+| `dungeon_11300102` | ranger | #184 |
+| `dungeon_11300103` | paladin | #185 |
+| `dungeon_11300104` | rogue | #186 |
+| `dungeon_11300105` | warlock | #187 |
+
+`scripts/dev/hw2-class-spikes.ts [class…]` reinstalls them; `--remove` takes them out.
+
+What changed since the Frost spike:
+- **Starting body:** each build starts at its HW2 class's level-1 body, with strength and intelligence counted in.
+  The wizard has 60 health, not the bare 40.
+- **Misc upgrades:** each build has its own copy of its AE twin's health, mana and armor upgrades, so its ladders
+  are its own.
+
+Each of these scenarios carries different scripts. If one sticks at character selection, the error is in
+`HW1A.exe.log`.

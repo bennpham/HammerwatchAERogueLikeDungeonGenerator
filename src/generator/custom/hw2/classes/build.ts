@@ -12,6 +12,7 @@
  */
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
+import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
 import { translateSkill, translateUnit } from './translate'
 import type { Hand, Hw2Lang, ShopColumn } from './translate'
 import { HW2_CLASS_BASES, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
@@ -26,6 +27,8 @@ export interface Hw2ClassSources {
   aeClasses: string
   /** AE's `players/colors.sval` */
   aeColors: string
+  /** an AE text file by path (the twin's misc skills, which each build gets a copy of) */
+  aeRead(path: string): string | null
 }
 
 export interface Hw2ClassModBuild {
@@ -88,9 +91,11 @@ function classDict(v: Hw2Variant, skills: string[], body: SvalNode, twin: SvalNo
   if (icon !== undefined) kids.push(icon)
   kids.push({ tag: 'array', name: 'skills', text: '', children: skills.map((p) => ({ tag: 'string', text: p, children: [] })) })
   for (const k of ['base-str', 'base-dex', 'base-int', 'level-str', 'level-dex', 'level-int']) kids.push(s('int', k, '0'))
-  kids.push(s('int', 'base-health', num('base-health')), s('int', 'base-mana', num('base-mana')), s('int', 'base-stamina', '1'))
+  // HW2's level-1 body, its strength and intelligence counted in (players/presets.ts hw2Body)
+  const own = hw2BodyAt(hw2ClassOf(hw2ClassModId(v.base))!, 1)
+  kids.push(s('int', 'base-health', String(own.maxHealth)), s('int', 'base-mana', String(own.maxMana)), s('int', 'base-stamina', '1'))
   for (const k of ['level-health', 'level-mana', 'level-stamina']) kids.push(s('int', k, '0'))
-  kids.push(s('float', 'base-health-regen', num('base-health-regen')), s('float', 'base-mana-regen', num('base-mana-regen')), s('float', 'base-stamina-regen', '0'))
+  kids.push(s('float', 'base-health-regen', num('base-health-regen')), s('float', 'base-mana-regen', String(own.manaRegen)), s('float', 'base-stamina-regen', '0'))
   for (const k of ['level-health-regen', 'level-mana-regen', 'level-stamina-regen']) kids.push(s('float', k, '0'))
   kids.push(s('string', 'name', `HW2 ${base.label} - ${v.label}`))
   return { tag: 'dict', text: '', children: kids }
@@ -130,6 +135,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const aeExtras = twinSkills.slice(6)
 
   const classDicts: SvalNode[] = []
+  /** files shipped as they are: each build's copies of AE's misc skills */
+  const ownFiles: Array<{ path: string; text: string }> = []
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
     const weapons = weaponsOf(v)
@@ -201,7 +208,21 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       for (const n of r.notes) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
       skillPaths.push(HW2_PREFIX + path)
     })
-    classDicts.push(classDict(v, [...skillPaths, ...aeExtras], body, twin))
+    // the twin's misc skills (health, mana, armor), each build its own copy so their
+    // ladders are its own; AE's shared speed and combo stay shared
+    const extras = aeExtras.map((path) => {
+      if (path.startsWith('players/shared/')) return path
+      const text = src.aeRead(path)
+      if (text === null) {
+        notes.push(`${hw2VariantClassId(v)}: AE has no ${path} to copy; the build shares AE's`)
+        return path
+      }
+      const stem = path.slice(path.lastIndexOf('/') + 1, -'.sval'.length)
+      const copy = `${HW2_PREFIX}players/${base}/skills/${v.id}/${stem}_${v.id}.sval`
+      ownFiles.push({ path: copy, text })
+      return copy
+    })
+    classDicts.push(classDict(v, [...skillPaths, ...extras], body, twin))
   }
 
   const files: Array<{ path: string; text: string }> = [
@@ -210,6 +231,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       text: `<loader order="1">PlayerClass::LoadMultiple</loader>\n${writeSvalNode({ tag: 'array', text: '', children: classDicts })}`
     }
   ]
+  files.push(...ownFiles)
   // the twin's colours, for each variant
   const colors = loaderList(src.aeColors)
   const ours: SvalNode[] = []

@@ -169,7 +169,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (!('files' in result)) return result
     const settings = loadSettings()
     // the Hammerwatch 2 files the campaign uses (Load custom), copied from the user's HW2
-    const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install')
+    const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install', result.classMods)
     if (custom.error !== undefined) return { ok: false, message: custom.error }
     // the class mods it carries, whole, from the user's own copies
     const mods = classModFiles(result.classMods, settings.hammerwatchPath, settings.classModFolders, 'install')
@@ -183,7 +183,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       result.assetOverrides,
       descriptionFor(result),
       undefined,
-      mods.read
+      (path) => mods.read(path) ?? custom.read(path)
     )
     const note = `${custom.note}${mods.note}${files.note}`
     return installed.ok && note !== '' ? { ...installed, message: `${installed.message}${note}` } : installed
@@ -197,7 +197,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   const exportFiles = (result: Pick<DungeonResult, 'files' | 'assetOverrides' | 'customAssets' | 'classMods'>) => {
     const settings = loadSettings()
     const aePath = settings.hammerwatchPath
-    const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export')
+    const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export', result.classMods)
     if (custom.error !== undefined) return { error: custom.error, files: [], note: '' }
     const mods = classModFiles(result.classMods, aePath, settings.classModFolders, 'export')
     if (mods.error !== undefined) return { error: mods.error, files: [], note: '' }
@@ -209,7 +209,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.${custom.note}${mods.note}${own.note}`
       }
     }
-    const patched = assetOverrideFiles(aePath, result.assetOverrides, mods.read)
+    const patched = assetOverrideFiles(aePath, result.assetOverrides, (path) => mods.read(path) ?? custom.read(path))
     return {
       files: [...own.files, ...patched.files],
       note: (patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : '') + custom.note + mods.note + own.note

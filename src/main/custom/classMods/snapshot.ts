@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { parseClassNames, parseClasses, parseSkillFile } from '../../../generator/players/parse'
 import type { PlayerClass, PlayerSkillFile } from '../../../generator/players/model'
-import type { ClassModSnapshot } from '../../../generator/players/mods'
+import type { ClassModOrigin, ClassModSnapshot } from '../../../generator/players/mods'
 import type { BinSource } from '../binSource'
 
 /**
@@ -39,7 +39,7 @@ const text = (source: BinSource, path: string): string | null => {
 }
 
 export function snapshotClassMod(
-  mod: { id: string; label: string; origin: 'workshop' | 'folder'; source: BinSource },
+  mod: { id: string; label: string; origin: ClassModOrigin; source: BinSource },
   game: GameFiles
 ): ClassModRead {
   const problems: string[] = []

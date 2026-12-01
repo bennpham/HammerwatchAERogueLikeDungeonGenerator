@@ -73,17 +73,68 @@ export interface Hw2Variant {
   drop?: readonly string[]
 }
 
+/** Each class's HW2 dash: Skill 1 of every build (the user's choice, 2026-11-30). */
+export const HW2_DASHES: Readonly<Record<Hw2ClassId, string>> = {
+  wizard: 'wiz_phase_shift',
+  ranger: 'ran_dodge_roll',
+  paladin: 'pal_shield_charge',
+  rogue: 'rog_lunge',
+  warlock: 'war_dash'
+}
+
+/** Master Elementalist's three exclusive talents: a wizard build keeps its element's. */
+const ELEMENTALIST = ['fire', 'ice', 'lightning'] as const
+const elementalistOnly = (keep: (typeof ELEMENTALIST)[number]): string[] =>
+  ELEMENTALIST.filter((e) => e !== keep).map((e) => `wiz_master_elementalist_${e}`)
+
+function build(base: Hw2ClassId, id: string, label: string, attack: string, skills: [string, string], passives: [string, string], extra: Partial<Hw2Variant> = {}): Hw2Variant {
+  return { id, base, label, attack, actives: [HW2_DASHES[base], skills[0], skills[1]], passives, ...extra }
+}
+
+/**
+ * The builds (docs/plans/hw2-classes.md, settled with the user 2026-11-30):
+ * every HW2 active is in at least one, and a skill may be in several. Left
+ * out: the wizard's Arcane Grimoire, which casts the spell of the grimoire
+ * item equipped (AE classes equip nothing).
+ */
 export const HW2_VARIANTS: readonly Hw2Variant[] = [
-  {
-    id: 'frost',
-    base: 'wizard',
-    label: 'Frost',
-    attack: 'wiz_arcane_bolt',
-    actives: ['wiz_phase_shift', 'wiz_frost_nova', 'wiz_arc_lightning'],
-    passives: ['wiz_master_elementalist', 'wiz_elemental_ward'],
+  build('wizard', 'fire', 'Fire', 'wiz_arcane_bolt', ['wiz_meteor', 'wiz_wall'], ['wiz_incanters_flow', 'wiz_master_elementalist'], {
+    element: 'fire',
+    drop: elementalistOnly('fire')
+  }),
+  build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_elemental_ward'], {
     element: 'ice',
-    drop: ['wiz_master_elementalist_fire', 'wiz_master_elementalist_lightning']
-  }
+    // its Barrier's ice talent, not the fire one the file lists first
+    drop: [...elementalistOnly('ice'), 'wiz_barrier_fire', 'wiz_barrier_lightning']
+  }),
+  build('wizard', 'storm', 'Storm', 'wiz_arcane_bolt', ['wiz_arc_lightning', 'wiz_haste'], ['wiz_master_elementalist', 'wiz_arcanist'], {
+    element: 'lightning',
+    drop: elementalistOnly('lightning')
+  }),
+  build('wizard', 'arcanist', 'Arcanist', 'wiz_arcane_bolt', ['wiz_duplicate', 'wiz_wall'], ['wiz_arcane_intellect', 'wiz_time']),
+
+  build('ranger', 'beastmaster', 'Beastmaster', 'ran_sword_swing', ['ran_summon_wolf', 'ran_wolf_pack'], ['ran_hunter', 'ran_natures_blessing']),
+  build('ranger', 'marksman', 'Marksman', 'ran_bow_shot', ['ran_enchanted_arrows', 'ran_rain_of_arrows'], ['ran_marksman', 'ran_barkskin']),
+  build('ranger', 'wildwarden', 'Wildwarden', 'ran_bow_shot', ['ran_entangle', 'ran_wind_weaver'], ['ran_growth', 'ran_forces_of_nature']),
+  build('ranger', 'stalker', 'Stalker', 'ran_sword_swing', ['ran_on_the_prowl', 'ran_entangle'], ['ran_hunter', 'ran_barkskin']),
+
+  build('paladin', 'crusader', 'Crusader', 'pal_mace', ['pal_hammer', 'pal_judgement'], ['pal_crusader', 'pal_towering_strength']),
+  build('paladin', 'guardian', 'Guardian', 'pal_mace', ['pal_lay_on_hands', 'pal_battle_banner'], ['pal_guardian_angel', 'pal_shining_knight']),
+  build('paladin', 'zealot', 'Zealot', 'pal_mace', ['pal_zealous_onslaught', 'pal_pillars_of_justice'], ['pal_inner_flame', 'pal_lawbringer']),
+  build('paladin', 'bulwark', 'Bulwark', 'pal_mace', ['pal_shield', 'pal_champion'], ['pal_guardian_angel', 'pal_towering_strength']),
+
+  build('rogue', 'assassin', 'Assassin', 'rog_twin_daggers', ['rog_shadow_step', 'rog_mortal_strike'], ['rog_assassin', 'rog_sneak_attack']),
+  build('rogue', 'saboteur', 'Saboteur', 'rog_throwing_knives', ['rog_grenade', 'rog_trap'], ['rog_poisoner', 'rog_evasion']),
+  build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_arcane_trickster']),
+  build('rogue', 'shade', 'Shade', 'rog_twin_daggers', ['rog_smoke_cloud', 'rog_throwing_knives'], ['rog_evasion', 'rog_sneak_attack']),
+
+  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
+  build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_transmutation'], {
+    // its mana talent: AE has no stamina
+    drop: ['war_transmutation_stamina']
+  }),
+  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
+  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_orb_of_souls', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
 ]
 
 /** `hw2-wizard`: the class mod a base class's variants form. */

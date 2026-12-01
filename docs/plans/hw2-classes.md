@@ -2,7 +2,7 @@
 
 ## Status (2026-11-30)
 
-Step 0 (the wizard spike, `dungeon_11300101`) is CONFIRMED in game (checklist #180–#182), with the copier changes it needed: script classes collected from skill `.sval` files (namespaced ones too, but not a unit's), the SValue-object API HW2's meta-scripts generate, and player sheets shipped as compiled `.tif` so AE can dye them. The 21 builds are settled (step 6). Next: steps 2–5.
+Steps 0–5 are built (2026-11-30). The wizard spike is CONFIRMED in game (checklist #180–#182). The 20 builds are settled (step 6), and every class's four builds are installed for play (`dungeon_11300101`–`105`, checklist #183–#187). Two changes from the shape below: each build starts at HW2's level-1 body, attributes counted in, and has its own copy of its AE twin's misc skills. Because of those copies, the Players tab keeps the stock shared-skill filter (step 5's last point no longer applies). The wizard's Grimoire is in no build: it casts the equipped grimoire item's spell, and AE classes equip nothing. Next: the play, then step 7.
 
 ## Context
 
