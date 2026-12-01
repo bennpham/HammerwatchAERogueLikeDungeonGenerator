@@ -26,12 +26,15 @@
  *   default scene is that element's, and its hit effect plays from that
  *   element's bind.
  */
-import { parseSval, writeSvalNode } from '../../../ae/sval'
+import { fmtNum, parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
 import type { WeaponDamage } from './variants'
 
 export type Hand = 'main' | 'off'
+
+/** How a damage bind's value turns flat: by the weapon in a hand, or times a stat. */
+export type BindScale = Hand | { stat: string; times: number; /** false for a regen, which keeps its decimals */ whole?: boolean }
 
 /** HW2's English text by key (no leading dot). */
 export type Hw2Lang = ReadonlyMap<string, string>
@@ -106,7 +109,7 @@ export function elementBind(bind: string, index: number, element: string): strin
  * A `PlayerDamage` dict's children as AE `Damage`'s: one `<element>-bind` (or a
  * constant `<element>`) per element of the weapon. Records the bind and hand.
  */
-function flatDamage(dict: SvalNode, weapons: Readonly<Record<Hand, WeaponDamage>>, binds: Map<string, Hand>, notes: string[]): void {
+function flatDamage(dict: SvalNode, weapons: Readonly<Record<Hand, WeaponDamage>>, binds: Map<string, BindScale>, notes: string[]): void {
   const hand: Hand = textOf(dict, 'off-hand') === 'true' || textOf(dict, 'off-hand') === 't' ? 'off' : 'main'
   const weapon = weapons[hand]
   const bind = textOf(dict, 'mul-bind')
@@ -122,20 +125,122 @@ function flatDamage(dict: SvalNode, weapons: Readonly<Record<Hand, WeaponDamage>
   dict.children = [...out, ...kept]
 }
 
-/** Every `binds` value a weapon-damage bind names, times the weapon's damage (per element). */
-function scaleBinds(root: SvalNode, binds: ReadonlyMap<string, Hand>, weapons: Readonly<Record<Hand, WeaponDamage>>): void {
+/**
+ * HW2's `StatBasedDamage` (an amount per point of the player's strength,
+ * dexterity, intelligence or level) as AE `Damage`, flat at the build's HW2
+ * level-1 stats: AE classes have no attributes, and AE's own StatBasedDamage
+ * reads `str`/`dex`/`int` amounts, not HW2's `stat` and `amount`. So HW2's
+ * spectral wolves dealt nothing (2026-11-30). Stats the build has no number
+ * for (armor, current mana) stay as they are. Records the bind and its stat.
+ */
+function flatStatDamage(dict: SvalNode, stats: Readonly<Record<string, number>>, binds: Map<string, BindScale>): void {
+  const stat = textOf(dict, 'stat')
+  const times = stat === undefined ? undefined : stats[stat]
+  if (stat === undefined || times === undefined) return
+  const type = textOf(dict, 'type') ?? 'physical'
+  const bind = textOf(dict, 'amount-bind')
+  const amount = Number(textOf(dict, 'amount') ?? '0')
+  const kept = dict.children.filter((c) => !['class', 'type', 'stat', 'amount', 'amount-bind'].includes(c.name ?? ''))
+  const out: SvalNode[] = [scalar('string', 'class', 'Damage')]
+  if (bind !== undefined) {
+    out.push(scalar('string', `${type}-bind`, bind))
+    binds.set(bind, { stat, times })
+  } else out.push(scalar('int', type, String(Math.round(amount * times))))
+  dict.children = [...out, ...kept]
+}
+
+const ATTRIBUTES = new Set(['str', 'dex', 'int'])
+const isAttributeKey = (name: string | undefined): boolean => name !== undefined && ATTRIBUTES.has(name.replace(/-bind$/, ''))
+
+/**
+ * A modifier that only raises strength, dexterity or intelligence
+ * (`Modifiers::StatAdd`), which AE classes have no use for: true when nothing
+ * else is left in it. Its attribute keys go either way; the binds they read are
+ * noted as dead, so a level that only changes those does nothing.
+ */
+function attributeOnly(dict: SvalNode, dead: Set<string>): boolean {
+  if (classOf(dict) !== 'Modifiers::StatAdd') return false
+  for (const c of dict.children) if (isAttributeKey(c.name) && c.name!.endsWith('-bind')) dead.add(c.text.trim())
+  dict.children = dict.children.filter((c) => !isAttributeKey(c.name))
+  return !dict.children.some((c) => c.name !== undefined && !['class', 'target-self', 'chance'].includes(c.name))
+}
+
+/** HW2 `ConvertStat` targets as AE's flat stat modifiers: the class and the key. */
+const FLAT_STAT: Readonly<Record<string, { cls: string; key: string; whole: boolean }>> = {
+  armor: { cls: 'Modifiers::ArmorAdd', key: 'armor', whole: true },
+  armorpenetration: { cls: 'Modifiers::ArmorPenetration', key: 'armor-penetration', whole: true },
+  manaregen: { cls: 'Modifiers::AttribAdd', key: 'mana-regen', whole: false },
+  healthregen: { cls: 'Modifiers::AttribAdd', key: 'health-regen', whole: false },
+  mana: { cls: 'Modifiers::AttribAdd', key: 'mana', whole: true },
+  health: { cls: 'Modifiers::AttribAdd', key: 'health', whole: true }
+}
+
+/**
+ * HW2's `ConvertStat` from an attribute (the paladin's intelligence to armor)
+ * as the flat bonus it gave at the build's HW2 level-1 stats; a conversion
+ * between stats AE has stays.
+ */
+function flatConversion(dict: SvalNode, stats: Readonly<Record<string, number>>, binds: Map<string, BindScale>): void {
+  const from = textOf(dict, 'from')?.toLowerCase()
+  const to = FLAT_STAT[textOf(dict, 'to')?.toLowerCase() ?? '']
+  if (from === undefined || !ATTRIBUTES.has(from) || to === undefined) return
+  const times = stats[from] ?? 0
+  const bind = textOf(dict, 'mul-bind')
+  const kept = dict.children.filter((c) => !['class', 'from', 'to', 'mul', 'mul-bind', 'add'].includes(c.name ?? ''))
+  const out: SvalNode[] = [scalar('string', 'class', to.cls)]
+  if (bind !== undefined) {
+    out.push(scalar('string', `${to.key}-bind`, bind))
+    binds.set(bind, { stat: from, times, whole: to.whole })
+  } else {
+    const v = Number(textOf(dict, 'mul') ?? '0') * times
+    out.push(to.whole ? scalar('int', to.key, String(Math.round(v))) : scalar('float', to.key, fmtNum(Math.round(v * 100) / 100)))
+  }
+  dict.children = [...out, ...kept]
+}
+
+/** What a skill, talent or level holds that does something, rather than describe or price it. */
+const INERT = new Set(['skill-cost', 'category', 'cost', 'lvl', 'name', 'description', 'icon', 'id', 'tier', 'starting-level', 'tags', 'type', 'class', 'blocked-by-skills', 'required-skills', 'id-active'])
+
+/**
+ * Whether a skill dict, talent skill or level does anything in AE: any setting
+ * but its text, price and class, a modifier, or a bind other than the dead ones
+ * (read only by attribute bonuses that went).
+ */
+function effective(node: SvalNode, dead: ReadonlySet<string>): boolean {
+  for (const c of node.children) {
+    if (c.name !== undefined && INERT.has(c.name)) continue
+    if (c.name === 'binds') {
+      if (c.children.some((b) => b.name === undefined || !dead.has(b.name))) return true
+      continue
+    }
+    if (c.name === 'modifiers' || (c.name === undefined && c.tag === 'array')) {
+      if (effective(c, dead)) return true
+      continue
+    }
+    return true
+  }
+  return false
+}
+
+/** Every `binds` value a damage bind names, made flat: times the weapon's damage (per element), or times the stat. */
+function scaleBinds(root: SvalNode, binds: ReadonlyMap<string, BindScale>, weapons: Readonly<Record<Hand, WeaponDamage>>): void {
   if (binds.size === 0) return
   walk(root, (n) => {
     if (n.tag !== 'dict' || n.name !== 'binds') return
     const out: SvalNode[] = []
     for (const c of n.children) {
-      const hand = c.name === undefined ? undefined : binds.get(c.name)
-      if (hand === undefined || (c.tag !== 'int' && c.tag !== 'float')) {
+      const scale = c.name === undefined ? undefined : binds.get(c.name)
+      if (scale === undefined || (c.tag !== 'int' && c.tag !== 'float')) {
         out.push(c)
         continue
       }
       const v = Number(c.text.trim())
-      weapons[hand].forEach((w, i) => {
+      if (typeof scale !== 'string') {
+        if (scale.whole === false) out.push(scalar('float', c.name!, fmtNum(Math.round(v * scale.times * 100) / 100)))
+        else out.push(scalar('int', c.name!, String(v > 0 ? Math.max(1, Math.round(v * scale.times)) : 0)))
+        continue
+      }
+      weapons[scale].forEach((w, i) => {
         const dmg = v > 0 ? Math.max(1, Math.round(v * w.damage)) : 0
         out.push(scalar('int', elementBind(c.name!, i, w.element), String(dmg)))
       })
@@ -244,8 +349,10 @@ export interface SkillContext {
   column: ShopColumn
   /** talent ids the build leaves out */
   drop: ReadonlySet<string>
-  /** binds the translated units this skill fires deal weapon damage through */
-  unitBinds: ReadonlyMap<string, Hand>
+  /** the build's HW2 level-1 stats (`str`, `dex`, `int`, `lvl`), for stat-based damage */
+  stats: Readonly<Record<string, number>>
+  /** binds the translated units this skill fires deal weapon or stat damage through */
+  unitBinds: ReadonlyMap<string, BindScale>
 }
 
 export interface Translated {
@@ -271,14 +378,35 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   const binds = new Map(ctx.unitBinds)
   walk(root, (n) => {
     if (classOf(n) === 'PlayerDamage') flatDamage(n, ctx.weapons, binds, notes)
+    if (classOf(n) === 'StatBasedDamage') flatStatDamage(n, ctx.stats, binds)
+  })
+  // attributes, which AE has none of (every per-attribute bonus is 0): raising one
+  // goes, a conversion from one becomes the flat bonus it gave at HW2 level 1
+  const dead = new Set<string>()
+  walk(root, (n) => {
+    n.children = n.children.filter((c) => !attributeOnly(c, dead))
+    for (const c of n.children) if (classOf(c) === 'Modifiers::ConvertStat') flatConversion(c, ctx.stats, binds)
+    n.children = n.children.filter((c) => !(classOf(c) === 'Modifiers::ConvertStat' && /stamina/i.test(`${textOf(c, 'from')}${textOf(c, 'to')}`)))
   })
   scaleBinds(root, binds, ctx.weapons)
+  // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
+  const upgrades = get(root, 'upgrades')
+  if (upgrades !== undefined) upgrades.children = upgrades.children.filter((u) => u.tag !== 'dict' || effective(u, dead))
+  for (const t of get(root, 'modifier-skills')?.children ?? []) {
+    const ups = get(t, 'upgrades')
+    if (ups !== undefined) ups.children = ups.children.filter((u) => u.tag !== 'dict' || effective(u, dead))
+  }
 
   // the skill
   const name = textFor(root, ctx.lang)
   const tier = tierOf(root, 1)
-  put(root, scalar('int', 'starting-level', ctx.owned ? '1' : '0'), 'id')
-  if (!ctx.owned) shopKeys(root, ctx.column, tier, costOf(get(root, 'skill')), 1, 'starting-level')
+  // a skill that does nothing in AE by itself (it only raised attributes or stamina)
+  // isn't sold: it comes owned, so its talents are bought straight away
+  const free = !ctx.owned && !effective(get(root, 'skill') ?? container('dict', 'skill', []), dead) && (upgrades?.children.length ?? 0) === 0
+  if (free) notes.push('owned from the start: by itself it only raised attributes or stamina; its talents are for sale')
+  const owned = ctx.owned || free
+  put(root, scalar('int', 'starting-level', owned ? '1' : '0'), 'id')
+  if (!owned) shopKeys(root, ctx.column, tier, costOf(get(root, 'skill')), 1, 'starting-level')
   const rank = rankTalent(root, name, ctx.column, tier)
   put(root, container('array', 'upgrades', []), 'skill')
 
@@ -290,6 +418,11 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     const id = textOf(t, 'id') ?? ''
     if (ctx.drop.has(id)) {
       dropped.push(id)
+      return false
+    }
+    if (!effective(get(t, 'skill') ?? container('dict', 'skill', []), dead) && (get(t, 'upgrades')?.children.length ?? 0) === 0) {
+      dropped.push(id)
+      notes.push(`talent ${id} left out: it only raised attributes or stamina, which AE has no use for`)
       return false
     }
     const blocker = stringList(get(t, 'blocked-by-skills')).find((b) => kept.has(b))
@@ -338,11 +471,12 @@ const SCENES = ['physical', 'fire', 'ice', 'lightning', 'poison', 'pure']
 
 export interface UnitContext {
   weapons: Readonly<Record<Hand, WeaponDamage>>
+  stats: Readonly<Record<string, number>>
 }
 
 export interface TranslatedUnit extends Translated {
-  /** binds the unit's damage reads, with the hand they scale by */
-  binds: Map<string, Hand>
+  /** binds the unit's damage reads, with how they turn flat */
+  binds: Map<string, BindScale>
   changed: boolean
 }
 
@@ -353,13 +487,22 @@ export interface TranslatedUnit extends Translated {
  */
 export function translateUnit(text: string, ctx: UnitContext): TranslatedUnit {
   const notes: string[] = []
-  const binds = new Map<string, Hand>()
+  const binds = new Map<string, BindScale>()
   let changed = false
   let out = text.replace(flatDicts('PlayerDamage'), (_all, inner: string) => {
     changed = true
     const dict = parseSval(`<dict>${inner}</dict>`)
     flatDamage(dict, ctx.weapons, binds, notes)
     return writeSvalNode(dict).trimEnd()
+  })
+  out = out.replace(flatDicts('StatBasedDamage'), (all, inner: string) => {
+    const dict = parseSval(`<dict>${inner}</dict>`)
+    const before = writeSvalNode(dict)
+    flatStatDamage(dict, ctx.stats, binds)
+    const after = writeSvalNode(dict)
+    if (after === before) return all
+    changed = true
+    return after.trimEnd()
   })
   const element = ctx.weapons.main[0]?.element
   // the visual picked the scene and hit effect from the weapon; the Explode

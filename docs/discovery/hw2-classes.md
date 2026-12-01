@@ -144,3 +144,73 @@ SE : No matching symbol 'm_weaponInfo'
   is named. AngelScript may hold back errors of a later stage until these are gone, so this is not yet proven.
 
 Reinstalled `dungeon_11300101`–`106` again.
+
+### Second play of `dungeon_11300106` (2026-11-30)
+
+**#188 CONFIRMED:** "Works now, all 20 builds show up". Every class's carried scripts compile.
+
+**BROKEN → fixed: the ranger's wolf attacked its owner.**
+- **The cause:** HW2's player summons are `PlayerOwned(State)Actor`s of team `player`. The copy stripped every
+  `team` line from units, which was meant for monsters' HW2 team names AE lacks, so the wolf fell to the enemies'
+  side.
+- **How AE does it [VERIFIED by reading]:** AE's own summon (the warlock's gargoyle) and the Druid workshop mod's
+  fairies and flowers are `PlayerOwnedActor`s with `<string name="team">player</string>`, the same as HW2's.
+- **The fix:** the copy now keeps team `player` in a player class's own units (`players/`). Monsters keep the plain
+  strip: HW2's Empire soldiers name `player` only in a state their HW2 boss fight sets, and they're confirmed in
+  game as they are.
+- **The same fix covers every HW2 player summon in a build:**
+
+  | Class | Summon |
+  |---|---|
+  | Ranger | the wolf and wolf pack, and the thunder strikes |
+  | Warlock | the fiends |
+  | Wizard | Duplicate's image and mirror images |
+  | Rogue | the shadow rogue and Trap |
+  | Paladin | the Battle Banner |
+
+Reinstalled `dungeon_11300101`–`106`. Retest: the wolf fights for you.
+
+**#189 CONFIRMED (2026-11-30):** the wolf, Paladin and Wizard summons are friendly.
+
+### Summons and stat damage (2026-11-30)
+
+- **BROKEN (open): the wolf spawns with 1 health and deals 0 damage.**
+  - HW2's summons read their numbers from the summoning skill's binds (`hp-bind wolf-hp`, `physical-bind wolf-dmg`).
+    In AE those come back empty, so health falls to the required default of 1, and damage to 0.
+  - [VERIFIED by reading] Both games gather and hand over the binds with identical code: `PlayerOwnedActor`,
+    `PrepareSkillFetchData`, `FetchData`, the skill-data loop in `LoadSkills`. The cause isn't found.
+  - **Planned fix:** write the binds into each summon unit (a copy per rank), and point the skill's `*-unit`
+    bind at each.
+  - **Affected summons, from each unit's binds:**
+
+    | Unit | Binds it reads |
+    |---|---|
+    | wolf | health, damage, count, bleed chance, buffs |
+    | fiend | health, explode damage, time to live |
+    | Duplicate | charges, time to live |
+    | mirror image | evasion, time to live |
+    | shadow rogue | time to live |
+    | Trap | damage, buff |
+    | Battle Banner | buffs |
+    | Rain of Arrows thunder | lightning damage |
+
+- **BROKEN → fixed: spectral wolves (Wolf Pack) dealt nothing.**
+  - **The cause:** they deal HW2's `StatBasedDamage`, an amount per point of strength, dexterity, intelligence or
+    level. AE classes have no attributes, and AE's own `StatBasedDamage` reads `str`/`dex`/`int` amounts, not HW2's
+    `stat` and `amount`.
+  - **The fix:** the translator makes it flat AE `Damage` at the build's HW2 level-1 stats (level counts as 1).
+    The ranger's spectral wolf now deals 0.5 × 12 str physical plus 0.5 × 12 int ice.
+- **The user's rules (2026-11-30):**
+  - Anything that scales on attributes scales flat.
+  - Strength, dexterity and intelligence are ignored.
+  - What AE has no use for isn't sold.
+  - Elemental resistances and effects stay, because AE uses them: `Player.as` applies the player's resistances
+    to damage taken. AE's own monsters deal almost only physical damage; HW2's deal every element.
+- **How the translator applies them:**
+  - `StatAdd` on strength, dexterity or intelligence goes.
+  - A `ConvertStat` from an attribute becomes the flat bonus it gave at level 1, using AE's `ArmorAdd`,
+    `ArmorPenetration` or `AttribAdd`: Shining Knight, Towering Strength, Evasion, Arcane Intellect's talents.
+  - Stamina conversions go.
+  - A talent or level left doing nothing isn't sold.
+  - A passive left doing nothing by itself comes owned, so its talents can be bought straight away: Arcane
+    Intellect (Arcanist) and Nature's Blessing (Beastmaster).

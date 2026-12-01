@@ -14,7 +14,7 @@ import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
 import { translateSkill, translateUnit } from './translate'
-import type { Hand, Hw2Lang, ShopColumn } from './translate'
+import type { BindScale, Hand, Hw2Lang, ShopColumn } from './translate'
 import { HW2_CLASS_BASES, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
 import type { Hw2ClassId, Hw2Variant, WeaponDamage } from './variants'
 
@@ -60,6 +60,16 @@ export function weaponsOf(v: Hw2Variant): Record<Hand, WeaponDamage> {
   const base = HW2_CLASS_BASES[v.base]
   const total = base.mainhand.reduce((n, w) => n + w.damage, 0)
   return { main: v.element === undefined ? base.mainhand : [{ element: v.element, damage: total }], off: base.offhand }
+}
+
+/**
+ * The build's HW2 stats at level 1, which its stat-based damage is made flat
+ * against: the class's base strength, dexterity and intelligence
+ * (players/presets.ts HW2_CLASSES), and level 1.
+ */
+export function statsOf(v: Hw2Variant): Record<string, number> {
+  const [str, dex, int] = hw2ClassOf(hw2ClassModId(v.base))!.attributes
+  return { str, dex, int, lvl: 1 }
 }
 
 /** HW2's `players/<class>/…` unit and include paths a text names. */
@@ -140,6 +150,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
     const weapons = weaponsOf(v)
+    const stats = statsOf(v)
     const tag = weapons.main.map((w) => w.element).join('_') || 'none'
     const stems = [v.attack, ...v.actives, ...v.passives]
     const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
@@ -158,7 +169,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         notes.push(`${path}: named by a skill, not in Hammerwatch 2`)
         continue
       }
-      const r = translateUnit(text, { weapons })
+      const r = translateUnit(text, { weapons, stats })
       translated.set(path, r)
       const next = classUnitRefs(text, base)
       refs.set(path, next)
@@ -184,7 +195,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const skillPaths: string[] = []
     stems.forEach((stem, i) => {
       // the binds this skill's units deal weapon damage through
-      const unitBinds = new Map<string, Hand>()
+      const unitBinds = new Map<string, BindScale>()
       const seen = new Set<string>()
       const stack = classUnitRefs(texts[i], base)
       while (stack.length > 0) {
@@ -201,6 +212,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         owned: i <= 1,
         column,
         drop: new Set(v.drop ?? []),
+        stats,
         unitBinds
       })
       const path = variantSkillPath(v, stem)

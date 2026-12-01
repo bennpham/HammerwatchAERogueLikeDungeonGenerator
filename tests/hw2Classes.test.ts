@@ -64,22 +64,32 @@ const SKILL = `<dict>
     <dict>
       <string name="name">.skills.test.up1.name</string>
       <string name="id">test_big</string>
-      <dict name="skill"><int name="skill-cost">2</int></dict>
-      <array name="upgrades"><dict><int name="skill-cost">3</int></dict></array>
+      <dict name="skill"><int name="skill-cost">2</int><dict name="binds"><int name="other">4</int></dict></dict>
+      <array name="upgrades"><dict><int name="skill-cost">3</int><dict name="binds"><int name="other">5</int></dict></dict></array>
     </dict>
     <dict>
       <string name="name">.skills.test.up2.name</string>
       <string name="id">test_small</string>
       <string name="tier">master</string>
       <array name="blocked-by-skills"><s>test_big</s></array>
-      <dict name="skill"><int name="skill-cost">1</int></dict>
+      <dict name="skill"><int name="skill-cost">1</int><dict name="binds"><int name="other">6</int></dict></dict>
     </dict>
     <dict>
       <string name="id">test_needs_small</string>
+      <dict name="skill"><dict name="binds"><int name="other">7</int></dict></dict>
       <array name="required-skills"><s>test_small</s></array>
     </dict>
     <dict>
       <string name="id">test_dropped</string>
+      <dict name="skill"><dict name="binds"><int name="other">8</int></dict></dict>
+    </dict>
+    <dict>
+      <string name="id">test_strength</string>
+      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::StatAdd</string><string name="str-bind">str-up</string></dict></array></array><dict name="binds"><int name="str-up">5</int></dict></dict>
+    </dict>
+    <dict>
+      <string name="id">test_armor</string>
+      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ConvertStat</string><string name="from">dex</string><string name="to">armor</string><string name="mul-bind">dex-armor</string><bool name="add">true</bool></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">int</string><string name="to">ManaRegen</string><float name="mul">0.05</float></dict></array></array><dict name="binds"><float name="dex-armor">0.5</float></dict></dict>
     </dict>
   </array>
 </dict>`
@@ -90,6 +100,7 @@ const CTX: SkillContext = {
   owned: false,
   column: 'off',
   drop: new Set(['test_dropped']),
+  stats: { str: 12, dex: 16, int: 12, lvl: 1 },
   unitBinds: new Map([['proj-damage', 'main']])
 }
 
@@ -136,7 +147,7 @@ describe('translating a HW2 skill file for AE', () => {
 
   it('keeps the first of talents that block each other, and drops those asked and those needing a dropped one', () => {
     const talents = get(out, 'modifier-skills')!.children
-    expect(talents.map((t) => text(t, 'id'))).toEqual(['test_bolt_rank', 'test_big'])
+    expect(talents.map((t) => text(t, 'id'))).toEqual(['test_bolt_rank', 'test_big', 'test_armor'])
     const big = talents[1]
     expect([text(big, 'name'), text(big, 'category'), text(big, 'cost'), text(big, 'lvl')]).toEqual(['Big', 'off2', '1200', '1'])
     const up = get(big, 'upgrades')!.children[0]
@@ -144,6 +155,20 @@ describe('translating a HW2 skill file for AE', () => {
     const notes = translateSkill(SKILL, CTX).notes
     expect(notes).toContain('talent test_small left out: it excludes test_big, kept first')
     expect(notes).toContain('talent test_needs_small left out: it needs test_small')
+  })
+
+  it('drops what only raised an attribute, and turns a conversion from one into its flat bonus at level 1', () => {
+    const talents = get(out, 'modifier-skills')!.children
+    expect(talents.some((t) => text(t, 'id') === 'test_strength')).toBe(false)
+    expect(translateSkill(SKILL, CTX).notes).toContain('talent test_strength left out: it only raised attributes or stamina, which AE has no use for')
+    const armor = talents.find((t) => text(t, 'id') === 'test_armor')!
+    const mods = get(get(armor, 'skill'), 'modifiers')!.children[0].children
+    expect(mods.map((m) => [text(m, 'class'), text(m, 'armor-bind') ?? text(m, 'mana-regen')])).toEqual([
+      ['Modifiers::ArmorAdd', 'dex-armor'],
+      ['Modifiers::AttribAdd', '0.6']
+    ])
+    // dex 16 × 0.5
+    expect(text(get(get(armor, 'skill'), 'binds'), 'dex-armor')).toBe('8')
   })
 
   it('owns a starting skill, with no price on it', () => {
@@ -185,7 +210,7 @@ const UNIT = `<unit netsync="none">
 
 describe('translating a unit a HW2 skill fires', () => {
   it('deals the main hand flat, in the build element, with its hit effect and scene', () => {
-    const r = translateUnit(UNIT, { weapons: { main: [{ element: 'ice', damage: 14 }], off: [] } })
+    const r = translateUnit(UNIT, { weapons: { main: [{ element: 'ice', damage: 14 }], off: [] }, stats: {} })
     expect(r.changed).toBe(true)
     expect([...r.binds]).toEqual([['proj-damage', 'main']])
     expect(r.text).toContain('<string name="ice-bind">proj-damage</string>')
@@ -203,15 +228,51 @@ describe('translating a unit a HW2 skill fires', () => {
           { element: 'poison', damage: 9 }
         ],
         off: []
-      }
+      },
+      stats: {}
     })
     expect(r.text).toContain('<string name="physical-bind">proj-damage</string>')
     expect(r.text).toContain('<string name="poison-bind">proj-damage__poison</string>')
   })
 
+  it("deals stat damage flat at the build's level-1 stats, and leaves stats it has no number for", () => {
+    const wolf = [
+      '<unit><behavior class="NewProjectile"><array name="hit-effects">',
+      '<dict>',
+      '<string name="class">StatBasedDamage</string>',
+      '<string name="type">ice</string>',
+      '<string name="stat">int</string>',
+      '<string name="amount-bind">int-dmg</string>',
+      '<bool name="melee">false</bool>',
+      '</dict>',
+      '<dict>',
+      '<string name="class">StatBasedDamage</string>',
+      '<string name="type">physical</string>',
+      '<string name="stat">lvl</string>',
+      '<float name="amount">2</float>',
+      '</dict>',
+      '<dict>',
+      '<string name="class">StatBasedDamage</string>',
+      '<string name="stat">armor</string>',
+      '<float name="amount">1</float>',
+      '</dict>',
+      '</array></behavior></unit>'
+    ].join('\n')
+    const r = translateUnit(wolf, { weapons: { main: [], off: [] }, stats: { int: 12, lvl: 1 } })
+    expect(r.changed).toBe(true)
+    expect(r.binds.get('int-dmg')).toEqual({ stat: 'int', times: 12 })
+    expect(r.text).toContain('<string name="ice-bind">int-dmg</string>')
+    expect(r.text).toContain('<int name="physical">2</int>')
+    expect(r.text).toContain('<string name="stat">armor</string>')
+    // the skill's bind becomes the flat amount: 0.5 × 12
+    const skill = '<dict><string name="id">wolves</string><dict name="skill"><dict name="binds"><float name="int-dmg">0.5</float></dict></dict></dict>'
+    const out = parseSval(translateSkill(skill, { ...CTX, owned: true, unitBinds: r.binds }).text)
+    expect(text(get(get(out, 'skill'), 'binds'), 'int-dmg')).toBe('6')
+  })
+
   it('leaves a unit with neither alone', () => {
     const plain = '<unit><behavior class="NewProjectile"></behavior></unit>'
-    expect(translateUnit(plain, { weapons: { main: [], off: [] } })).toMatchObject({ text: plain, changed: false })
+    expect(translateUnit(plain, { weapons: { main: [], off: [] }, stats: {} })).toMatchObject({ text: plain, changed: false })
   })
 })
 
