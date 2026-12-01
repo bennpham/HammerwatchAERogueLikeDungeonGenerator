@@ -2,7 +2,7 @@
 
 ## Status (2026-11-30)
 
-Step 0 (the wizard spike, `dungeon_11300101`) is built and installed, with step 1's copier changes it needed: script classes collected from skill `.sval` files (namespaced ones too, but not a unit's), and player sheets shipped as compiled `.tif` so AE can dye them. Waiting on the play: `docs/discovery/hw2-classes.md`, checklist #180–#182.
+Step 0 (the wizard spike, `dungeon_11300101`) is CONFIRMED in game (checklist #180–#182), with the copier changes it needed: script classes collected from skill `.sval` files (namespaced ones too, but not a unit's), the SValue-object API HW2's meta-scripts generate, and player sheets shipped as compiled `.tif` so AE can dye them. The 21 builds are settled (step 6). Next: steps 2–5.
 
 ## Context
 
@@ -114,16 +114,32 @@ players use exist in AE (6 byte-identical). What doesn't carry over:
    tab's per-class "own skills" filter reads `data.sharedPaths`, not the stock `SHARED_SKILL_PATHS`
    (`PlayerForm.tsx:221`).
 6. **Wizard variants complete**, then **Ranger**, **Paladin**, **Rogue** and **Warlock**: one commit and one spike
-   scenario each. Draft variants, to settle with the user after the wizard spike:
-   - **Wizard:** Fire, Frost, Storm (the elementalist element plus its spells), Arcanist (Duplicate, Wall, Barrier)
-   - **Ranger:** Beastmaster (sword, wolf, wolf pack), Marksman (bow, enchanted arrows, rain of arrows),
-     Wildwarden (bow, entangle, wind weaver)
-   - **Paladin:** Crusader (hammer, judgement), Guardian (shield, lay on hands, banner), Zealot (zealous
-     onslaught, pillars, champion)
-   - **Rogue:** Assassin (shadow step, mortal strike), Saboteur (knives, grenade, trap, smoke), Bladedancer
-     (flurry, whirling death)
-   - **Warlock:** Demonologist (summon fiends, possession), Reaper (orb of souls, soul vortex, ritual), Shadow
-     (claws, tendrils, demon's tail)
+   scenario each. The builds, settled with the user after the wizard spike (2026-11-30): Skill 1 is the class's
+   HW2 dash in every build. Each class gets one more build for the actives the others leave out, so every HW2
+   active is in some build. A skill may appear in several builds.
+
+   | Class (dash) | Build: Attack → Skill 2, Skill 3 · passives |
+   |---|---|
+   | **Wizard** (Phase Shift) | Fire: Bolt → Meteor, Wall · Incanter's Flow, Elementalist (fire) |
+   | | Frost: Bolt → Frost Nova, Barrier · Elementalist (ice), Elemental Ward |
+   | | Storm: Bolt → Arc Lightning, Haste · Elementalist (lightning), Arcanist |
+   | | Arcanist: Bolt → Duplicate, Grimoire · Arcane Intellect, Time |
+   | **Ranger** (Dodge Roll) | Beastmaster: Sword → Wolf, Wolf Pack · Hunter, Nature's Blessing |
+   | | Marksman: Bow → Enchanted Arrows, Rain of Arrows · Marksman, Barkskin |
+   | | Wildwarden: Bow → Entangle, Wind Weaver · Growth, Forces of Nature |
+   | | Stalker: Sword → On the Prowl, Entangle · Hunter, Barkskin |
+   | **Paladin** (Shield Charge) | Crusader: Mace → Hammer, Judgement · Crusader, Towering Strength |
+   | | Guardian: Mace → Lay on Hands, Battle Banner · Guardian Angel, Shining Knight |
+   | | Zealot: Mace → Zealous Onslaught, Pillars · Inner Flame, Lawbringer |
+   | | Bulwark: Mace → Shield, Champion · Guardian Angel, Towering Strength |
+   | **Rogue** (Lunge) | Assassin: Daggers → Shadow Step, Mortal Strike · Assassin, Sneak Attack |
+   | | Saboteur: Knives → Grenade, Trap · Poisoner, Evasion |
+   | | Bladedancer: Daggers → Flurry, Whirling Death · Slice and Dice, Arcane Trickster |
+   | | Shade: Daggers → Smoke Cloud, Throwing Knives · Evasion, Sneak Attack |
+   | **Warlock** (Warlock Dash) | Demonologist: Dagger → Summon Fiends, Possession · Dark Pact, Demonic Resolve |
+   | | Reaper: Dagger → Soul Vortex, Ritual · Soul Harvester, Transmutation |
+   | | Shadow: Dagger → Claws, Shadow Tendrils · Malevolent, Aura |
+   | | Hexer: Dagger → Orb of Souls, Demon's Tail · Malevolent, Dark Pact |
 7. **Docs.** `docs/plans/hw2-classes.md`, CLAUDE.md (the `custom/hw2/classes/` line), the discovery log, and a
    checklist entry for one app-generated campaign carrying all five.
 
