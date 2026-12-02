@@ -1,6 +1,6 @@
 {
   "name": "hammerwatch-ae-roguelike-dungeon-generator",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Rogue-like dungeon generator for Hammerwatch Anniversary Edition (.h1c scenarios)",
   "main": "out/main/index.js",
   "author": "bennpham",
