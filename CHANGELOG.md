@@ -5,26 +5,94 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-01
+
+The 1.0 release. A campaign can now leave the dungeon for open islands (the new **World** tab), the stock campaigns can be played in acts, the Players tab can add upgrade tiers past stock, and the app packs its own `.h1c`, so installing needs neither `PACKAGER.exe` nor Steam. **Load custom** adds content the game doesn't ship with: Steam workshop class mods, and **Hammerwatch 2's** themes, monsters, bosses, music, biomes, lobbies and presets. The Hammerwatch 2 content is **experimental** (see Notes).
+
+Campaigns that use only stock content generate and play on plain AE, as before.
 
 ### Added
 
-- **Upgrade tiers.**
+- **World mode: open islands.** A campaign can hold **worlds** (`W1`, `W2`…, up to 20) beside its floors, lobbies and arenas, set up on the new **World** tab and placed on the **Floor order** tab as green **W** chips. A world is one open island instead of rooms and passages: a cliff coast over water, the biome's trees and rocks, and a portal at the centre.
+  - **Objectives:** floor buttons and bosses round the island count down "N objectives remain" until the portal comes alive. Bosses are spread round the island, the Wraith with its statue. A world with no buttons and no bosses is **free roam**: the portal is open from the start. When a world comes last in the campaign, the victory orb appears instead, three tiles north of the start.
+  - **Ten biomes:** grassland, woods, desert, mudlands, snowfield, beach, autumn forest, ashland, marsh and crystal frost, all from AE's own tiles and doodads, with their own lighting that the **Brightness** setting lifts as it does a floor's.
+  - **Terrain:** raised plateaus ringed by cliffs and climbed by stairs, with their own ground on top. **Flat**, **Hills** and **Highlands** fill in the count and sizes, which stay editable.
+  - **Size:** islands from 96 to 2048 tiles a side. Above 512 is warned as untested in game, above 1024 as slow to generate.
+  - **Start:** a camp (tent, campfire, props), a bare portal frame, or a **village** (a fountain or well and a ring of tents and market stalls, on islands of 128 tiles and up). One save plate lies beside the arrival.
+  - **Landmarks** beside each objective: a pyramid or palm oasis in the desert, a shrine, ruins, a graveyard, a stone circle on snow, a pond in the mud, and more, picked to suit the biome.
+  - **Monsters:** roaming packs drawn from the world's pool, with one-click **monster themes** (Castle acts 1–4, Temple of the Sun, Shaftlocke, Wilds, Frost, Bonus, Mixed) and the Dungeon tab's full pool picker.
+  - **Ambushes:** tripwires on the way to the sites spring a ring of monsters round the party, and a button can spring one too. **Off / Light / Normal / Heavy** shortcuts, or exact **ambush types** picked by weight.
+  - **Mystery plates and loot:** a world can scatter the campaign's mystery plates and coin caches. **Treasure hunt** disguises the real portal buttons as mystery plates. Trap plates fire across open ground, since an island has no walls.
+  - **Whole-world presets:** Explorer, Treasure hunt, Monster island and Speedrun, each a starting point that stays editable.
+  - **Timer and music** per world, as floors have. Dirt trails to the sites are off by default and can be painted on.
+  - The preview draws the island tile by tile with the start, bosses, buttons, ambushes, packs and loot marked, and says how many plateaus fit.
+  - A campaign of worlds alone is valid: 0 floors now needs an arena **or** a world.
+- **Campaign Mode presets.** A new preset group plays each stock campaign in acts: three floors, a town, then the act's boss, the run ending when the last boss dies. Each town sells one more tier of skills and items than the last.
+  - **Castle Campaign:** four acts (prison, armory, archives, chambers) against the queen, the knight, the lich and the dragon, shopping on the castle bridge.
+  - **Shaftlocke Campaign:** four acts from the prison to the battlements, the warden first and then a different Shaftlocke boss each act, shopping in Shaftlocke's town.
+  - **Desert Campaign:** a desert island with three buttons opens the way down, then three acts (the caves, the ice caves, the pyramid) against the worm, Krilith and Anubis, shopping in the sun bazaar.
+- **Claude Generated Open World presets**, six campaigns built round islands:
+  - **The Lost Entrance:** four real buttons hidden among eight mystery plates open the way down three floors to a Shaftlocke boss.
+  - **Breakout:** two prison floors with no town, an ambush-heavy wooded island on a ten-minute storm, then the escape floor.
+  - **Manhunt:** three islands with one named boss each (the warden, the wraith, the golem), then the vampire in his crypt.
+  - **Archipelago:** four small islands, each its own biome and monsters, with a town halfway.
+  - **Surface and Depths:** island, floor, island, floor, island, floor, then the only town and a two-boss finale.
+  - **Storm Front:** three small islands on shrinking 5-, 4- and 3-minute storms, then a two-minute survival arena.
+- **Upgrade tiers past stock.**
   - On the Players tab, every skill upgrade with more than one tier has a **− / + / Reset** stepper. You can take tiers away, or add them past stock up to 999 (AE itself has no cap; the app stops there so a scenario stays a sensible size).
-  - An added tier copies the last one and carries on its step: health, damage, radius, buff strength and price. A chance (dodge, crit, block) closes in on 99% and never reaches it. Every added tier is editable like a stock one.
+  - An added tier copies the last one and carries on its step: health, damage, radius, buff strength and price. A chance (dodge, crit, block) closes in on 99% and never reaches it. Every added tier is editable like a stock one, and any number can be **held** flat so it stops growing (a bow's damage climbs while its arrow speed doesn't).
   - Upgrades that work through a buff (combo heal and mana, poison, chill, nova slow and the rest) get a new buff level for each added tier.
   - The quick setup's **Upgrade tiers** row sets every upgrade to the same count in one go.
   - Added tiers sell from the upgrade's tier-5 shop column, so a lobby needs those columns to sell them; the app warns when none does.
-- **Owned tiers and tiers for sale.** **Fully upgraded** owns every tier, added ones included. Tiers added after pressing it stay for sale: the skill shop script is patched so it lists the right next tier when some are owned from the start.
+  - **Fully upgraded** owns every tier, added ones included. Tiers added after pressing it stay for sale: the skill shop script is patched so it lists the right next tier when some are owned from the start.
+- **Load custom: workshop class mods.** The blue **Load custom** button, beside **Generate**, lists every class mod it finds: in the Steam workshop, in `<AE>/mods/`, and in folders you add.
+  - Tick a mod and the campaign carries it. The scenario ships the whole mod, so its classes are offered to every player with no mod enabled, and the scenario's copy wins over an enabled one.
+  - The Players tab edits a mod's classes and skills like AE's own, under **Custom classes** after the Warlock, and the quick setup and player presets cover them too. Settings for a mod that isn't loaded are kept, and generating names the missing mod.
+  - A mod's unpacked `.tif` sprite sheets are compiled on install, since AE draws a raw one in a scenario as nothing.
+- **Load custom: Hammerwatch 2 (experimental).** Point **Load custom** at a Hammerwatch 2 install and its content joins the pickers in its own **Hammerwatch 2** groups. Nothing from Hammerwatch 2 ships with the app: the install copies the files a campaign uses from your own copy of the game, rewritten for AE, into the scenario, so people playing it don't need Hammerwatch 2.
+  - **8 themes:** crypt, sewer, prison, obsidian, two caves, thieves tower and throne room, with their own lighting (and AE's stairs and doors).
+  - **79 monsters** in four picker groups (beasts, humans, undead, other), with their own sound effects.
+  - **8 bosses**, kept simple: mechanics that need their own Hammerwatch 2 arena are taken out, so each fights in a generated arena with a boss bar. Commodore Sinkage, Shock Widow, Malgar, Dace Arden, Judge Supreme and Barrington can also hold a dungeon floor or a World island; Blight the Horrible waits for the party on floors and islands; Doombringer perches on an arena's or island's side wall. The boss pickers list them weakest to strongest.
+  - **41 music tracks**, converted from Hammerwatch 2's music bank.
+  - **3 World biomes:** Highlands, Palm coast and Night woods.
+  - **2 lobbies:** the Restored Throne Room and Hammer Island's village.
+  - **Campaign presets**, in a Hammerwatch 2 group: **Classic: Tiers** (the Hammerwatch 2 dungeon on each Hammerwatch 2 player preset, levels 1, 10, 25 and 50), the four classics with a Hammerwatch 2 twist, the **Hammerwatch 2 Campaign** (five acts, Sinkage to Blight or Doombringer) and throwbacks to the Castle, Shaftlocke and Desert campaigns, and Claude-generated Boss Hunt, Empire Siege, Pirate Cove, The Rot, Coastal Raid, Highlands Expedition and Night Woods.
+- **Campaign description file.** A tickbox on the install panel writes `dungeon_<seed>_description.txt` beside the scenario (or at the root of an exported `.zip`): a plain-text summary of every level's theme, size, monsters, gates, bosses, worlds and lobbies. It's never packed into the scenario.
+- **Open-folder buttons.** **Open scenario folder** opens `<AE>/scenarios`; **Open editor folder** opens `<AE>/editor/generated`, where kept scenario sources go.
+- **Cancel generation.** Generating runs off the window's thread, so the app stays responsive on a big island, and **Generate** becomes **Cancel** while it runs.
+- **Threat badges.** The monster picker shows a I–V threat rating per monster, on each game's own ladder.
+- **Workshop showcase** (`npm run showcase`, for developers). Builds every stock-only campaign preset on *Dungeon Rebalanced* into one scenario behind a hub: a grass field with a portal per campaign and an NPC beside each that names it. `--install` packs it into the game.
 
 ### Changed
 
-- **Install packs the `.h1c` itself.** The app no longer runs the game's `PACKAGER.exe`, which stops with "Steam must be running" whenever it can't reach a Steam client: on Linux under wine or Proton, and on Windows with Steam closed. Install now works the same on Windows, Linux and macOS, with or without Steam running. With **Delete the scenario source after packing** unticked, the editable copy is written straight to `<AE>/editor/generated/`. The AE folder only needs `HW1A.exe`.
+- **Install packs the `.h1c` itself.** The app no longer runs the game's `PACKAGER.exe`, which stops with "Steam must be running" whenever it can't reach a Steam client: on Linux under wine or Proton, and on Windows with Steam closed. Install now works the same on Windows, Linux and macOS, with or without Steam running. With **Delete the scenario source after packing** unticked, the editable copy is written straight to `<AE>/editor/generated/`. The AE folder only needs `HW1A.exe`. If packing ever fails, the scenario is installed unpacked as `<AE>/scenarios/dungeon_<seed>/`, which the game also loads.
 - **Stock files come from the game's own `res/assets.bin`.** The power-shop fix (no extra life for sale) and the Players tab's patches used to need an `unpacked_assets_*` folder, which most installs don't have. They're now read from the game's asset pack, with an `unpacked_assets_*` folder as a fallback.
+- **Hammerwatch 2 player presets** (levels 1, 10, 25 and 50) now own each class's skills 2 and 3 from the start, and sell the upgrades that make a character tougher or hit harder (health, mana, armor, regen, damage, healing, the combo) up to tier 99. Chances, counts, speeds and reach stay at the stock top. The player presets tab warns that the level-50 bodies outclass every campaign preset.
+- **Campaign presets rebalanced:**
+  - **Beat the Clock** and **Shell Game:** the last floor's boss hunt gets ten minutes instead of five. The hazard after it is unchanged.
+  - **Pandemonium** and **Arena Marathon:** the multi-boss finales draw from the mobile bosses only, so one seed can no longer stack both dragons and the queen.
+  - **The Long Haul:** a town after floor 9, so no stretch runs longer than three floors; its first arena is the lich alone (the knight already holds floor 3); floor 8's heat hazard shows its countdown.
+  - **Boss Rush, Pandemonium, Double or Nothing, Shell Game and The Long Haul:** at least three monster types on every floor, each taken from the preset's own roster.
+  - **Shaftlocke Siege:** the chambers' wall traps are thinned. Floor 6 had ten spewers and no safe lane; it now has six, floor 5 eight, both firing more slowly.
+  - The classic presets' descriptions count the floors before the boss and name the escape floor after it.
+- **Long countdowns warn later.** A floor timer's file-size warning starts past 10 minutes instead of 5.
+- Dependencies updated for security advisories (`npm audit fix`).
+
+### Fixed
+
+- **No way round a boss seal before a lobby.** A floor whose way on is the blue teleporter (before a lobby, or a locked floor without a boss) was never seal-checked, and its exit was never proven reachable. Frozen Descent seed 1428135045 shipped a floor 5 whose corridor walked round the boss seal. Every way on is now checked, and vertical seal pieces are read at the cell they close.
+- **`parameters.txt` round-trips** a campaign with no floors or with its arena off: no phantom arena slot in the floor order, an empty `themes=` reads as no themes, and a file with no monster pools no longer inherits the castle's eight.
 
 ### Removed
 
 - The wine and Proton lookup for running `PACKAGER.exe` off Windows (`HWAE_WINE`). It could never pack, since PACKAGER needs Steam.
+
+### Notes
+
+- **Hammerwatch 2 content is experimental.** It needs a Hammerwatch 2 install on the machine that generates the campaign, and it's carried into AE by converting another game's files: scripts, sprites, sounds and music. Its themes, monsters, sounds, music, bosses, lobbies and the Highlands biome have each been played in AE, but expect rough edges: Hammerwatch 2 monsters and bosses may behave differently from their own game, scenarios that use them are larger (all 79 monsters' sounds come to about 12 MB), and a Hammerwatch 2 update could stop a file from converting. Archibald Steelwill is left out, since his fight needs his own arena. Most of the Hammerwatch 2 campaign presets haven't been played start to finish yet.
+- **Exports and compiled textures.** **Export folder…** and **Export .zip…** leave out textures that only exist compiled (Hammerwatch 2's from its `assets.bin`, a workshop pack's), and say so. **Install** carries them.
+- **Verified in game:** World mode's coast, portal, orb, encounters, camp and timer; upgrade tiers bought past tier 5; the app's own `.h1c` with Steam closed; every Hammerwatch 2 boss offered, its monsters, sounds, music, biome and both lobbies; and workshop class mods carried in a scenario.
+- **Not yet played:** most of the later World features (monster themes, plates, ambush types, presets, village, landmarks, plateaus, the new biomes, very large islands), the Campaign Mode and Open World presets, the description file and folder buttons, the Linux install, the class mods picked from the app, and the showcase. They're rows #90–#183 of `docs/BOOT-CHECKLIST.md`.
 
 ## [0.1.0] - 2026-10-21
 
@@ -95,4 +163,5 @@ The first official release. This is a port of the [Hammerwatch 1 remake](https:/
 - **Not yet played:** the Lucky find unique on a plate (#59), the speed pickups (#64), the five-minute boss hunts (#65), Frozen Descent's finale (#67), the Wraith statue's timer (#82), the bazaar's courtyard exit (#84) and the red lobby portal outside the Castle bridge (#85). The Wraith's statue was played on a floor, not in an arena or with two Wraiths.
 - **Still a guess:** the names given to Shaftlocke Tower's music modes 20 and 21. The music plays either way.
 
+[1.0.0]: https://github.com/bennpham/HammerwatchAERogueLikeDungeonGenerator/releases/tag/v1.0.0
 [0.1.0]: https://github.com/bennpham/HammerwatchAERogueLikeDungeonGenerator/releases/tag/v0.1.0
