@@ -14,9 +14,9 @@ import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
 import { bakeSummons } from './summons'
-import { translateSkill, translateUnit } from './translate'
+import { translateBuffs, translateSkill, translateUnit } from './translate'
 import type { BindScale, Hand, Hw2Lang, ShopColumn } from './translate'
-import { HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
+import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
 import type { Hw2ClassId, Hw2Variant, WeaponDamage } from './variants'
 
 export interface Hw2ClassSources {
@@ -75,10 +75,11 @@ export function statsOf(v: Hw2Variant): Record<string, number> {
 
 /**
  * What a class's HW2 starting weapons give besides their damage
- * (`tweak/items/equipment/equipment_start.inc`): the warlock's orb holds 8 Soul
- * Essence, the paladin's shield blocks. AE classes equip nothing, so the build's
- * dash carries these (translate.ts `extraModifiers`). The damage is the flat
- * weapon damage already; stamina parts go in the translation.
+ * (`tweak/items/equipment/equipment_start.inc`) that a build still needs: the
+ * most Soul Essence the warlock's orb holds (`Modifiers::ModifyStack`). AE
+ * classes equip nothing, so the build's dash carries it (translate.ts
+ * `extraModifiers`). The paladin's shield block isn't carried: its builds own
+ * AE's own block instead (variants.ts `HW2_AE_SKILLS`, the user 2026-12-01).
  */
 export function startingItemModifiers(itemsText: string | null, base: Hw2ClassId): SvalNode[] {
   if (itemsText === null) return []
@@ -88,7 +89,7 @@ export function startingItemModifiers(itemsText: string | null, base: Hw2ClassId
     const item = items.children.find((d) => d.children.some((c) => c.name === 'id' && c.text.trim() === `start_${hand}_${base}`))
     for (const m of item?.children.find((c) => c.name === 'modifiers')?.children ?? []) {
       const cls = m.children.find((c) => c.name === 'class')?.text.trim()
-      if (cls === undefined || cls === 'Modifiers::DamageAdd') continue
+      if (cls !== 'Modifiers::ModifyStack') continue
       // its text is the item's tooltip, a key AE lacks
       out.push({ ...m, children: m.children.filter((c) => c.name !== 'description') })
     }
@@ -257,9 +258,10 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
       skillPaths.push(HW2_PREFIX + path)
     })
-    // the twin's misc skills (health, mana, armor), each build its own copy so their
-    // ladders are its own; AE's shared speed and combo stay shared
-    const extras = aeExtras.map((path) => {
+    // AE skills the class's builds own (the paladin's block), then the twin's misc
+    // skills (health, mana, armor): each build its own copy, so their ladders are
+    // its own; AE's shared speed and combo stay shared
+    const extras = [...(HW2_AE_SKILLS[base] ?? []), ...aeExtras].map((path) => {
       if (path.startsWith('players/shared/')) return path
       const text = src.aeRead(path)
       if (text === null) {
@@ -273,6 +275,12 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     })
     classDicts.push(classDict(v, [...skillPaths, ...extras], body, twin))
   }
+
+  // the class's buffs, less what AE doesn't support (Inner Flame's fire resistance)
+  const buffsPath = `tweak/buffs/buffs_${base}.sval`
+  const buffs = src.read(buffsPath)
+  const strippedBuffs = buffs === null ? null : translateBuffs(buffs)
+  if (strippedBuffs !== null) overlay.set(buffsPath, strippedBuffs)
 
   const files: Array<{ path: string; text: string }> = [
     {

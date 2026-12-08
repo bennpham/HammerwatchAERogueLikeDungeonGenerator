@@ -150,52 +150,72 @@ function flatStatDamage(dict: SvalNode, stats: Readonly<Record<string, number>>,
 }
 
 const ATTRIBUTES = new Set(['str', 'dex', 'int'])
-const isAttributeKey = (name: string | undefined): boolean => name !== undefined && ATTRIBUTES.has(name.replace(/-bind$/, ''))
+const ELEMENTS = new Set(['fire', 'ice', 'lightning', 'poison'])
+const bare = (name: string | undefined): string => (name ?? '').replace(/-bind$/, '')
+const isAttributeKey = (name: string | undefined): boolean => ATTRIBUTES.has(bare(name))
+/** `fire`, `ice-bind`: an element's resistance, in an `ArmorAdd` */
+const isResistanceKey = (name: string | undefined): boolean => ELEMENTS.has(bare(name))
+/** `ice-penetration`, `poison-penetration-bind`: penetrating an element's resistance */
+const isPenetrationKey = (name: string | undefined): boolean => /^(fire|ice|lightning|poison)-penetration$/.test(bare(name))
 
-/**
- * A modifier that only raises strength, dexterity or intelligence
- * (`Modifiers::StatAdd`), which AE classes have no use for: true when nothing
- * else is left in it. Its attribute keys go either way; the binds they read are
- * noted as dead, so a level that only changes those does nothing.
- */
-function attributeOnly(dict: SvalNode, dead: Set<string>): boolean {
-  if (classOf(dict) !== 'Modifiers::StatAdd') return false
-  for (const c of dict.children) if (isAttributeKey(c.name) && c.name!.endsWith('-bind')) dead.add(c.text.trim())
-  dict.children = dict.children.filter((c) => !isAttributeKey(c.name))
-  return !dict.children.some((c) => c.name !== undefined && !['class', 'target-self', 'chance'].includes(c.name))
+/** A `ConvertStat` end AE has no use for: an attribute, a resistance or its penetration, or stamina. */
+function unsupportedStat(stat: string | undefined): boolean {
+  const s = (stat ?? '').toLowerCase()
+  return ATTRIBUTES.has(s) || s.includes('%%') || s.includes('resistance') || s.includes('stamina')
 }
 
-/** HW2 `ConvertStat` targets as AE's flat stat modifiers: the class and the key. */
-const FLAT_STAT: Readonly<Record<string, { cls: string; key: string; whole: boolean }>> = {
-  armor: { cls: 'Modifiers::ArmorAdd', key: 'armor', whole: true },
-  armorpenetration: { cls: 'Modifiers::ArmorPenetration', key: 'armor-penetration', whole: true },
-  manaregen: { cls: 'Modifiers::AttribAdd', key: 'mana-regen', whole: false },
-  healthregen: { cls: 'Modifiers::AttribAdd', key: 'health-regen', whole: false },
-  mana: { cls: 'Modifiers::AttribAdd', key: 'mana', whole: true },
-  health: { cls: 'Modifiers::AttribAdd', key: 'health', whole: true }
+/** The keys a modifier class loses: attributes, elemental resistance and its penetration. */
+const UNSUPPORTED_KEYS: Readonly<Record<string, (name: string | undefined) => boolean>> = {
+  'Modifiers::StatAdd': isAttributeKey,
+  'Modifiers::ArmorAdd': isResistanceKey,
+  'Modifiers::ArmorPenetration': isPenetrationKey
 }
 
+/** A modifier's keys that only say how it applies, not what it gives. */
+const MODIFIER_FRAME = new Set(['class', 'target-self', 'chance', 'description'])
+
 /**
- * HW2's `ConvertStat` from an attribute (the paladin's intelligence to armor)
- * as the flat bonus it gave at the build's HW2 level-1 stats; a conversion
- * between stats AE has stays.
+ * Whether a modifier goes whole: one of AE's unsupported stats (the user,
+ * 2026-12-08: no strength, dexterity or intelligence, no elemental resistance;
+ * AE has no stamina either). A `StatAdd`, `ArmorAdd` or `ArmorPenetration`
+ * loses those keys and goes when nothing else is left; a `ConvertStat` from or
+ * to one goes. The binds the removed keys read are noted in `dropped`.
  */
-function flatConversion(dict: SvalNode, stats: Readonly<Record<string, number>>, binds: Map<string, BindScale>): void {
-  const from = textOf(dict, 'from')?.toLowerCase()
-  const to = FLAT_STAT[textOf(dict, 'to')?.toLowerCase() ?? '']
-  if (from === undefined || !ATTRIBUTES.has(from) || to === undefined) return
-  const times = stats[from] ?? 0
-  const bind = textOf(dict, 'mul-bind')
-  const kept = dict.children.filter((c) => !['class', 'from', 'to', 'mul', 'mul-bind', 'add'].includes(c.name ?? ''))
-  const out: SvalNode[] = [scalar('string', 'class', to.cls)]
-  if (bind !== undefined) {
-    out.push(scalar('string', `${to.key}-bind`, bind))
-    binds.set(bind, { stat: from, times, whole: to.whole })
-  } else {
-    const v = Number(textOf(dict, 'mul') ?? '0') * times
-    out.push(to.whole ? scalar('int', to.key, String(Math.round(v))) : scalar('float', to.key, fmtNum(Math.round(v * 100) / 100)))
+function unsupported(dict: SvalNode, dropped: Set<string>): boolean {
+  const cls = classOf(dict)
+  if (cls === 'Modifiers::ConvertStat') {
+    if (!unsupportedStat(textOf(dict, 'from')) && !unsupportedStat(textOf(dict, 'to'))) return false
+    for (const c of dict.children) if (c.name?.endsWith('-bind') === true) dropped.add(c.text.trim())
+    return true
   }
-  dict.children = [...out, ...kept]
+  const goes = cls === undefined ? undefined : UNSUPPORTED_KEYS[cls]
+  if (goes === undefined) return false
+  for (const c of dict.children) if (goes(c.name) && c.name!.endsWith('-bind')) dropped.add(c.text.trim())
+  dict.children = dict.children.filter((c) => !goes(c.name))
+  return !dict.children.some((c) => c.name !== undefined && !MODIFIER_FRAME.has(c.name))
+}
+
+/** Every `*-bind` value still read anywhere in a tree. */
+function boundNames(root: SvalNode): Set<string> {
+  const out = new Set<string>()
+  walk(root, (n) => {
+    for (const c of n.children) if (c.name?.endsWith('-bind') === true && c.tag === 'string') out.add(c.text.trim())
+  })
+  return out
+}
+
+/**
+ * Takes out what AE doesn't support (`unsupported`) from a skill or buff file's
+ * tree, in place. Returns the dead binds: read only by what went, so a level
+ * that only sets those does nothing.
+ */
+export function stripUnsupported(root: SvalNode): Set<string> {
+  const dropped = new Set<string>()
+  walk(root, (n) => {
+    n.children = n.children.filter((c) => !unsupported(c, dropped))
+  })
+  const still = boundNames(root)
+  return new Set([...dropped].filter((b) => !still.has(b)))
 }
 
 /** What a skill, talent or level holds that does something, rather than describe or price it. */
@@ -441,14 +461,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     if (classOf(n) === 'PlayerDamage') flatDamage(n, ctx.weapons, binds, notes)
     if (classOf(n) === 'StatBasedDamage') flatStatDamage(n, ctx.stats, binds)
   })
-  // attributes, which AE has none of (every per-attribute bonus is 0): raising one
-  // goes, a conversion from one becomes the flat bonus it gave at HW2 level 1
-  const dead = new Set<string>()
-  walk(root, (n) => {
-    n.children = n.children.filter((c) => !attributeOnly(c, dead))
-    for (const c of n.children) if (classOf(c) === 'Modifiers::ConvertStat') flatConversion(c, ctx.stats, binds)
-    n.children = n.children.filter((c) => !(classOf(c) === 'Modifiers::ConvertStat' && /stamina/i.test(`${textOf(c, 'from')}${textOf(c, 'to')}`)))
-  })
+  // attributes, elemental resistance and its penetration, stamina conversions
+  const dead = stripUnsupported(root)
   scaleBinds(root, binds, ctx.weapons)
   // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
   const upgrades = get(root, 'upgrades')
@@ -461,10 +475,10 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   // the skill
   const name = textFor(root, ctx.lang)
   const tier = tierOf(root, 1)
-  // a skill that does nothing in AE by itself (it only raised attributes or stamina)
+  // a skill that does nothing in AE by itself (it only raised attributes, resistances or stamina)
   // isn't sold: it comes owned, so its talents are bought straight away
   const free = !ctx.owned && !effective(get(root, 'skill') ?? container('dict', 'skill', []), dead) && (upgrades?.children.length ?? 0) === 0
-  if (free) notes.push('owned from the start: by itself it only raised attributes or stamina; its talents are for sale')
+  if (free) notes.push('owned from the start: by itself it only raised attributes, resistances or stamina; its talents are for sale')
   const owned = ctx.owned || free
   put(root, scalar('int', 'starting-level', owned ? '1' : '0'), 'id')
   if (!owned) shopKeys(root, ctx.column, tier, costOf(get(root, 'skill')), 1, 'starting-level')
@@ -483,7 +497,7 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     }
     if (!effective(get(t, 'skill') ?? container('dict', 'skill', []), dead) && (get(t, 'upgrades')?.children.length ?? 0) === 0) {
       dropped.push(id)
-      notes.push(`talent ${id} left out: it only raised attributes or stamina, which AE has no use for`)
+      notes.push(`talent ${id} left out: it only raised attributes, resistances or stamina, which AE has no use for`)
       return false
     }
     const blocker = stringList(get(t, 'blocked-by-skills')).find((b) => kept.has(b))
@@ -583,4 +597,19 @@ export function translateUnit(text: string, ctx: UnitContext): TranslatedUnit {
     )
   }
   return { text: out, notes, binds, changed }
+}
+
+// ---- buffs ---------------------------------------------------------------
+
+/**
+ * A class's buff file (`tweak/buffs/buffs_paladin.sval`) without what AE
+ * doesn't support (`stripUnsupported`): Inner Flame's fire resistance. Null
+ * when nothing in it changes.
+ */
+export function translateBuffs(text: string): string | null {
+  const root = parseSval(expandSvalMacros(text))
+  const before = writeSvalNode(root)
+  stripUnsupported(root)
+  const after = writeSvalNode(root)
+  return after === before ? null : after
 }

@@ -104,13 +104,21 @@ function build(base: Hw2ClassId, id: string, label: string, attack: string, skil
  * every HW2 active is in at least one, and a skill may be in several. Left
  * out: the wizard's Arcane Grimoire, which casts the spell of the grimoire
  * item equipped (AE classes equip nothing).
+ *
+ * Swapped on the retry (2026-12-08), for skills left empty once attributes,
+ * elemental resistance and stamina are gone: Elemental Ward (Frost) → Weaver of
+ * Time, Arcane Intellect (Arcanist) → Arcanist, Nature's Blessing
+ * (Beastmaster) → Wicked Sprouts, Towering Strength (Crusader, Bulwark) →
+ * Shining Knight. Bulwark's Shield Block (its block is HW2's shield item's) and
+ * Blessed Champion (an attribute multiplier) → Judgement and Lay on Hands: every
+ * paladin build owns AE's own block (`HW2_AE_SKILLS`).
  */
 export const HW2_VARIANTS: readonly Hw2Variant[] = [
   build('wizard', 'fire', 'Fire', 'wiz_arcane_bolt', ['wiz_meteor', 'wiz_wall'], ['wiz_incanters_flow', 'wiz_master_elementalist'], {
     element: 'fire',
     drop: elementalistOnly('fire')
   }),
-  build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_elemental_ward'], {
+  build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_time'], {
     element: 'ice',
     // its Barrier's ice talent, not the fire one the file lists first
     drop: [...elementalistOnly('ice'), 'wiz_barrier_fire', 'wiz_barrier_lightning']
@@ -119,17 +127,20 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
     element: 'lightning',
     drop: elementalistOnly('lightning')
   }),
-  build('wizard', 'arcanist', 'Arcanist', 'wiz_arcane_bolt', ['wiz_duplicate', 'wiz_wall'], ['wiz_arcane_intellect', 'wiz_time']),
+  build('wizard', 'arcanist', 'Arcanist', 'wiz_arcane_bolt', ['wiz_duplicate', 'wiz_wall'], ['wiz_arcanist', 'wiz_time']),
 
-  build('ranger', 'beastmaster', 'Beastmaster', 'ran_sword_swing', ['ran_summon_wolf', 'ran_wolf_pack'], ['ran_hunter', 'ran_natures_blessing']),
+  build('ranger', 'beastmaster', 'Beastmaster', 'ran_sword_swing', ['ran_summon_wolf', 'ran_wolf_pack'], ['ran_hunter', 'ran_growth']),
   build('ranger', 'marksman', 'Marksman', 'ran_bow_shot', ['ran_enchanted_arrows', 'ran_rain_of_arrows'], ['ran_marksman', 'ran_barkskin']),
   build('ranger', 'wildwarden', 'Wildwarden', 'ran_bow_shot', ['ran_entangle', 'ran_wind_weaver'], ['ran_growth', 'ran_forces_of_nature']),
   build('ranger', 'stalker', 'Stalker', 'ran_sword_swing', ['ran_on_the_prowl', 'ran_entangle'], ['ran_hunter', 'ran_barkskin']),
 
-  build('paladin', 'crusader', 'Crusader', 'pal_mace', ['pal_hammer', 'pal_judgement'], ['pal_crusader', 'pal_towering_strength']),
+  build('paladin', 'crusader', 'Crusader', 'pal_mace', ['pal_hammer', 'pal_judgement'], ['pal_crusader', 'pal_shining_knight']),
   build('paladin', 'guardian', 'Guardian', 'pal_mace', ['pal_lay_on_hands', 'pal_battle_banner'], ['pal_guardian_angel', 'pal_shining_knight']),
-  build('paladin', 'zealot', 'Zealot', 'pal_mace', ['pal_zealous_onslaught', 'pal_pillars_of_justice'], ['pal_inner_flame', 'pal_lawbringer']),
-  build('paladin', 'bulwark', 'Bulwark', 'pal_mace', ['pal_shield', 'pal_champion'], ['pal_guardian_angel', 'pal_towering_strength']),
+  build('paladin', 'zealot', 'Zealot', 'pal_mace', ['pal_zealous_onslaught', 'pal_pillars_of_justice'], ['pal_inner_flame', 'pal_lawbringer'], {
+    // it turns on HW2's Shield Block, whose block is HW2's shield item's
+    drop: ['pal_zealous_onslaught_shield']
+  }),
+  build('paladin', 'bulwark', 'Bulwark', 'pal_mace', ['pal_judgement', 'pal_lay_on_hands'], ['pal_guardian_angel', 'pal_shining_knight']),
 
   build('rogue', 'assassin', 'Assassin', 'rog_twin_daggers', ['rog_shadow_step', 'rog_mortal_strike'], ['rog_assassin', 'rog_sneak_attack']),
   build('rogue', 'saboteur', 'Saboteur', 'rog_throwing_knives', ['rog_grenade', 'rog_trap'], ['rog_poisoner', 'rog_evasion']),
@@ -146,6 +157,15 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
   build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
   build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
 ]
+
+/**
+ * AE skills (paths in AE) each build of a class owns its own copy of, after its
+ * passives: the paladin's block is AE's `pal_shield` (`Modifiers::BlockProjectile`),
+ * not HW2's flat ShieldBlock (the user, 2026-12-01).
+ */
+export const HW2_AE_SKILLS: Readonly<Partial<Record<Hw2ClassId, readonly string[]>>> = {
+  paladin: ['players/paladin/skills/pal_shield.sval']
+}
 
 /** A change to one HW2 skill beyond the general translation, the user's call. */
 export interface Hw2SkillTweak {

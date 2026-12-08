@@ -90,7 +90,11 @@ const SKILL = `<dict>
     </dict>
     <dict>
       <string name="id">test_armor</string>
-      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ConvertStat</string><string name="from">dex</string><string name="to">armor</string><string name="mul-bind">dex-armor</string><bool name="add">true</bool></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">int</string><string name="to">ManaRegen</string><float name="mul">0.05</float></dict></array></array><dict name="binds"><float name="dex-armor">0.5</float></dict></dict>
+      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ArmorAdd</string><int name="armor">3</int><string name="fire-bind">res</string><int name="ice">5</int></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">dex</string><string name="to">armor</string><string name="mul-bind">dex-armor</string><bool name="add">true</bool></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">health</string><string name="to">health</string><float name="mul">1.2</float></dict></array></array><dict name="binds"><float name="dex-armor">0.5</float><int name="res">10</int></dict></dict>
+    </dict>
+    <dict>
+      <string name="id">test_ward</string>
+      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ArmorAdd</string><string name="lightning-bind">ward</string></dict><dict><string name="class">Modifiers::ArmorPenetration</string><string name="ice-penetration-bind">ward</string></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">ResistanceFire</string><string name="to">ResistanceFire</string><float name="mul">1.2</float></dict></array></array><dict name="binds"><int name="ward">10</int></dict></dict>
     </dict>
   </array>
 </dict>`
@@ -158,18 +162,19 @@ describe('translating a HW2 skill file for AE', () => {
     expect(notes).toContain('talent test_needs_small left out: it needs test_small')
   })
 
-  it('drops what only raised an attribute, and turns a conversion from one into its flat bonus at level 1', () => {
+  it('drops attributes, elemental resistance and its penetration, and what is left with nothing', () => {
     const talents = get(out, 'modifier-skills')!.children
+    const notes = translateSkill(SKILL, CTX).notes
     expect(talents.some((t) => text(t, 'id') === 'test_strength')).toBe(false)
-    expect(translateSkill(SKILL, CTX).notes).toContain('talent test_strength left out: it only raised attributes or stamina, which AE has no use for')
+    expect(notes).toContain('talent test_strength left out: it only raised attributes, resistances or stamina, which AE has no use for')
+    expect(talents.some((t) => text(t, 'id') === 'test_ward')).toBe(false)
+    expect(notes).toContain('talent test_ward left out: it only raised attributes, resistances or stamina, which AE has no use for')
+    // armor stays; its resistances and the conversion from dexterity go; a conversion AE has stays
     const armor = talents.find((t) => text(t, 'id') === 'test_armor')!
     const mods = get(get(armor, 'skill'), 'modifiers')!.children[0].children
-    expect(mods.map((m) => [text(m, 'class'), text(m, 'armor-bind') ?? text(m, 'mana-regen')])).toEqual([
-      ['Modifiers::ArmorAdd', 'dex-armor'],
-      ['Modifiers::AttribAdd', '0.6']
-    ])
-    // dex 16 × 0.5
-    expect(text(get(get(armor, 'skill'), 'binds'), 'dex-armor')).toBe('8')
+    expect(mods.map((m) => text(m, 'class'))).toEqual(['Modifiers::ArmorAdd', 'Modifiers::ConvertStat'])
+    expect(mods[0].children.map((c) => c.name)).toEqual(['class', 'armor'])
+    expect(text(mods[1], 'from')).toBe('health')
   })
 
   it('owns a starting skill, with no price on it', () => {
@@ -463,14 +468,58 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       expect(dash).toContain('<int name="add-max">8</int>')
       expect(dash).not.toMatch(/stamina/)
     }
-    // the paladin's shield blocks
+    // the paladin's HW2 shield isn't carried: its builds own AE's block instead
     for (const v of hw2VariantsOf('paladin')) {
       const dash = builds.get('paladin')!.overlay.get(variantSkillPath(v, 'pal_shield_charge'))!
-      expect(dash).toContain('<string name="class">Modifiers::ShieldBlock</string>')
+      expect(dash).not.toContain('ShieldBlock')
       expect(dash).not.toMatch(/stamina/)
     }
     // a class whose starting weapons only deal damage gets nothing more
     expect(builds.get('wizard')!.overlay.get(variantSkillPath(hw2VariantsOf('wizard')[0], 'wiz_phase_shift'))).not.toContain('ModifyStack')
+  })
+
+  it('own AE’s block in every paladin build, right after its passives', () => {
+    const b = builds.get('paladin')!
+    const classes = parseSval(b.files[0].text.replace(/<loader[^>]*>[^<]*<\/loader>/, ''))
+    for (const v of hw2VariantsOf('paladin')) {
+      const dict = classes.children.find((d) => text(d, 'id') === hw2VariantClassId(v))!
+      const skills = get(dict, 'skills')!.children.map((c) => c.text.trim())
+      const block = `hw2/players/paladin/skills/${v.id}/pal_shield_${v.id}.sval`
+      expect(skills[6]).toBe(block)
+      const file = b.files.find((f) => f.path === block)!
+      expect(file.text).toContain('Modifiers::BlockProjectile')
+    }
+  })
+
+  it('carry nothing AE doesn’t support: attributes, elemental resistance or its penetration, stamina', () => {
+    const ATTR = /^(str|dex|int)(-bind)?$/
+    const RES = /^(fire|ice|lightning|poison)(-bind)?$/
+    const PEN = /^(fire|ice|lightning|poison)-penetration(-bind)?$/
+    const bad = (stat: string | undefined): boolean => /^(str|dex|int)$|resistance|stamina|%%/i.test(stat ?? '')
+    const walkAll = (n: SvalNode, visit: (d: SvalNode) => void): void => {
+      visit(n)
+      for (const c of n.children) walkAll(c, visit)
+    }
+    for (const [base, b] of builds) {
+      for (const [path, t] of b.overlay) {
+        if (!path.endsWith('.sval')) continue
+        walkAll(parseSval(t), (d) => {
+          const cls = text(d, 'class')
+          const keys = d.children.map((c) => c.name ?? '')
+          const where = `${base} ${path} ${cls}`
+          if (cls === 'Modifiers::StatAdd') expect(keys.filter((k) => ATTR.test(k)), where).toEqual([])
+          if (cls === 'Modifiers::ArmorAdd') expect(keys.filter((k) => RES.test(k)), where).toEqual([])
+          if (cls === 'Modifiers::ArmorPenetration') expect(keys.filter((k) => PEN.test(k)), where).toEqual([])
+          if (cls === 'Modifiers::ConvertStat') expect(bad(text(d, 'from')) || bad(text(d, 'to')), where).toBe(false)
+        })
+      }
+      // no build carries a skill that does nothing by itself (the swaps took those out)
+      expect(b.notes.filter((n) => n.includes('owned from the start')), base).toEqual([])
+    }
+    // Inner Flame's buff: its fire damage stays, its fire resistance goes
+    const buffs = builds.get('paladin')!.overlay.get('tweak/buffs/buffs_paladin.sval')!
+    expect(buffs).toContain('inner_flame_1')
+    expect(buffs).not.toMatch(/resistance/i)
   })
 
   it('build the same files every time', () => {
