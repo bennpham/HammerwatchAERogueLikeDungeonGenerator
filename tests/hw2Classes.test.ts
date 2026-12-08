@@ -93,6 +93,14 @@ const SKILL = `<dict>
       <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ArmorAdd</string><int name="armor">3</int><string name="fire-bind">res</string><int name="ice">5</int></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">dex</string><string name="to">armor</string><string name="mul-bind">dex-armor</string><bool name="add">true</bool></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">health</string><string name="to">health</string><float name="mul">1.2</float></dict></array></array><dict name="binds"><float name="dex-armor">0.5</float><int name="res">10</int></dict></dict>
     </dict>
     <dict>
+      <string name="id">test_flow</string>
+      <dict name="skill"><array name="modifiers"><array><null /></array><array><dict><string name="class">Modifiers::InjectModifiersIntoStack</string><string name="buff">tweak/buffs/stacks_rogue.sval:x</string><array name="modifiers"><dict><string name="class">Modifiers::AttribAdd</string><string name="stamina-regen-bind">flow</string></dict></array></dict></array></array><dict name="binds"><float name="flow">0.2</float></dict></dict>
+    </dict>
+    <dict>
+      <string name="id">test_trade</string>
+      <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::SkillCost</string><string name="skill-id">test_bolt</string><float name="mana-mul">0</float><string name="stamina-mul-bind">trade</string></dict><dict><string name="class">Modifiers::SkillDamageLeeching</string><string name="skill-id">test_bolt</string><string name="stamina-bind">leech</string></dict></array></array><dict name="binds"><float name="trade">1</float><float name="leech">0.05</float></dict></dict>
+    </dict>
+    <dict>
       <string name="id">test_ward</string>
       <dict name="skill"><array name="modifiers"><array><dict><string name="class">Modifiers::ArmorAdd</string><string name="lightning-bind">ward</string></dict><dict><string name="class">Modifiers::ArmorPenetration</string><string name="ice-penetration-bind">ward</string></dict><dict><string name="class">Modifiers::ConvertStat</string><string name="from">ResistanceFire</string><string name="to">ResistanceFire</string><float name="mul">1.2</float></dict></array></array><dict name="binds"><int name="ward">10</int></dict></dict>
     </dict>
@@ -169,6 +177,11 @@ describe('translating a HW2 skill file for AE', () => {
     expect(notes).toContain('talent test_strength left out: it only raised attributes, resistances or stamina, which AE has no use for')
     expect(talents.some((t) => text(t, 'id') === 'test_ward')).toBe(false)
     expect(notes).toContain('talent test_ward left out: it only raised attributes, resistances or stamina, which AE has no use for')
+    // a stack injection left carrying nothing, and a cost traded for stamina (not made free)
+    for (const id of ['test_flow', 'test_trade']) {
+      expect(talents.some((t) => text(t, 'id') === id), id).toBe(false)
+      expect(notes).toContain(`talent ${id} left out: it only raised attributes, resistances or stamina, which AE has no use for`)
+    }
     // armor stays; its resistances and the conversion from dexterity go; a conversion AE has stays
     const armor = talents.find((t) => text(t, 'id') === 'test_armor')!
     const mods = get(get(armor, 'skill'), 'modifiers')!.children[0].children
@@ -512,6 +525,10 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
           if (cls === 'Modifiers::ArmorPenetration') expect(keys.filter((k) => PEN.test(k)), where).toEqual([])
           if (cls === 'Modifiers::ConvertStat') expect(bad(text(d, 'from')) || bad(text(d, 'to')), where).toBe(false)
         })
+      }
+      // talents that only gave an attribute, a resistance or stamina
+      for (const id of ['ran_barkskin_strength', 'rog_slice_and_dice_flow', 'wiz_haste_crit_stamina', 'war_claws_lifesteal', 'pal_shining_knight_faith', 'rog_evasion_dex', 'rog_poisoner_resistance', 'war_dark_pact_resistance']) {
+        for (const [path, t] of b.overlay) expect(t.includes(`<string name="id">${id}</string>`), `${id} in ${path}`).toBe(false)
       }
       // no build carries a skill that does nothing by itself (the swaps took those out)
       expect(b.notes.filter((n) => n.includes('owned from the start')), base).toEqual([])

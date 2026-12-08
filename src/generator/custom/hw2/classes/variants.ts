@@ -109,7 +109,8 @@ function build(base: Hw2ClassId, id: string, label: string, attack: string, skil
  * elemental resistance and stamina are gone: Elemental Ward (Frost) → Weaver of
  * Time, Arcane Intellect (Arcanist) → Arcanist, Nature's Blessing
  * (Beastmaster) → Wicked Sprouts, Towering Strength (Crusader, Bulwark) →
- * Shining Knight. Bulwark's Shield Block (its block is HW2's shield item's) and
+ * Shining Knight, Transmutation (Reaper; dexterity and intelligence per stack)
+ * → Aura of Atrophy. Bulwark's Shield Block (its block is HW2's shield item's) and
  * Blessed Champion (an attribute multiplier) → Judgement and Lay on Hands: every
  * paladin build owns AE's own block (`HW2_AE_SKILLS`).
  */
@@ -150,10 +151,7 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
   // Orb of Souls is in no build: it deals nothing and only fed Soul Essence, which
   // Summon Fiends no longer needs (HW2_SKILL_TWEAKS). The user, 2026-12-01: "ditch it".
   build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
-  build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_transmutation'], {
-    // its mana talent: AE has no stamina
-    drop: ['war_transmutation_stamina']
-  }),
+  build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_aura']),
   build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
   build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
 ]

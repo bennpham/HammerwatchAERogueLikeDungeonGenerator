@@ -195,7 +195,7 @@ function unsupported(dict: SvalNode, dropped: Set<string>): boolean {
   return !dict.children.some((c) => c.name !== undefined && !MODIFIER_FRAME.has(c.name))
 }
 
-/** Every `*-bind` value still read anywhere in a tree. */
+/** Every `*-bind` value read anywhere in a tree. */
 function boundNames(root: SvalNode): Set<string> {
   const out = new Set<string>()
   walk(root, (n) => {
@@ -204,18 +204,77 @@ function boundNames(root: SvalNode): Set<string> {
   return out
 }
 
+/** Any stamina setting: `stamina-cost`, `charge-stamina-cost`, `curr-stamina-percent` (AE has no stamina). */
+const STAMINA_KEY = /stamina/
+/** A SkillCost's keys that say which skill it changes, not what it costs. */
+const COST_TARGET = new Set(['class', 'skill-id', 'skill-type', 'skill-tags', 'description', 'cond-target-self', 'conditional'])
+/** Effects that do nothing in AE: stamina, and HW2's debug logging. */
+const DROPPED_EFFECTS = new Set(['GivePercentageStamina', 'DebugLog'])
+
 /**
- * Takes out what AE doesn't support (`unsupported`) from a skill or buff file's
- * tree, in place. Returns the dead binds: read only by what went, so a level
- * that only sets those does nothing.
+ * Modifiers that only give a value: one left with none (its stamina or
+ * attribute keys gone) does nothing. In the Flow's stamina regen per stack.
+ */
+const VALUE_MODIFIERS = new Set(['Modifiers::AttribAdd', 'Modifiers::SkillDamageLeeching', 'Modifiers::DamageLeeching', 'Modifiers::SpeedAdd'])
+
+/**
+ * Modifiers and effects that only carry others, by the list they carry: one
+ * whose list was emptied does nothing (Wild Strength's strength per Barkskin
+ * stack, Energy Surge's stamina on a crit).
+ */
+const WRAPPERS: Readonly<Record<string, string>> = {
+  'Modifiers::InjectModifiersIntoStack': 'modifiers',
+  'Modifiers::TriggerEffect': 'effects',
+  'Modifiers::SkillTriggerEffect': 'effects',
+  'Modifiers::TimedTriggerEffect': 'effects',
+  'Modifiers::QuantityTriggerEffect': 'effects'
+}
+
+/**
+ * A `SkillCost` that trades a skill's cost for stamina (Ravenous Claws: mana
+ * ×0, stamina instead). Without the stamina it would make the skill free, so
+ * it goes whole.
+ */
+function staminaTrade(dict: SvalNode): boolean {
+  if (classOf(dict) !== 'Modifiers::SkillCost') return false
+  if (!dict.children.some((c) => c.name !== undefined && STAMINA_KEY.test(c.name))) return false
+  return dict.children.some((c) => c.name !== undefined && /-mul$/.test(c.name) && !STAMINA_KEY.test(c.name) && Number(c.text.trim()) === 0)
+}
+
+/** Post-order: children first, so a wrapper sees its list as it ends up. */
+function strip(node: SvalNode, dropped: Set<string>): void {
+  // before its own stamina keys go, which tell it apart
+  node.children = node.children.filter((c) => !staminaTrade(c))
+  for (const c of node.children) strip(c, dropped)
+  node.children = node.children.filter((c) => {
+    if (c.name !== undefined && STAMINA_KEY.test(c.name)) return false
+    const cls = classOf(c)
+    if (cls === undefined) return true
+    if (DROPPED_EFFECTS.has(cls) || unsupported(c, dropped)) return false
+    // a skill cost left with no cost (the warlock's orb item cost stamina only)
+    if (cls === 'Modifiers::SkillCost' && !c.children.some((k) => k.name !== undefined && !COST_TARGET.has(k.name))) return false
+    if (VALUE_MODIFIERS.has(cls) && !c.children.some((k) => k.name !== undefined && !MODIFIER_FRAME.has(k.name) && !COST_TARGET.has(k.name))) return false
+    const list = WRAPPERS[cls]
+    if (list !== undefined) {
+      const l = get(c, list)
+      if (l !== undefined && !l.children.some((k) => k.tag !== 'null')) return false
+    }
+    return true
+  })
+}
+
+/**
+ * Takes out what AE doesn't support from a skill or buff file's tree, in
+ * place: stamina (AE has none), and attributes, elemental resistance and its
+ * penetration (`unsupported`); then what's left carrying or giving nothing.
+ * Returns the dead binds: read before, by what went, and by nothing now, so a
+ * level that only sets those does nothing.
  */
 export function stripUnsupported(root: SvalNode): Set<string> {
-  const dropped = new Set<string>()
-  walk(root, (n) => {
-    n.children = n.children.filter((c) => !unsupported(c, dropped))
-  })
-  const still = boundNames(root)
-  return new Set([...dropped].filter((b) => !still.has(b)))
+  const before = boundNames(root)
+  strip(root, new Set())
+  const after = boundNames(root)
+  return new Set([...before].filter((b) => !after.has(b)))
 }
 
 /** What a skill, talent or level holds that does something, rather than describe or price it. */
@@ -229,6 +288,8 @@ const INERT = new Set(['skill-cost', 'category', 'cost', 'lvl', 'name', 'descrip
 function effective(node: SvalNode, dead: ReadonlySet<string>): boolean {
   for (const c of node.children) {
     if (c.name !== undefined && INERT.has(c.name)) continue
+    // HW2 pads a modifier list per level with nulls
+    if (c.tag === 'null') continue
     if (c.name === 'binds') {
       if (c.children.some((b) => b.name === undefined || !dead.has(b.name))) return true
       continue
@@ -419,13 +480,6 @@ export interface Translated {
   notes: string[]
 }
 
-/** Any stamina setting: `stamina-cost`, `charge-stamina-cost`, `curr-stamina-percent` (AE has no stamina). */
-const STAMINA_KEY = /stamina/
-/** A SkillCost's keys that say which skill it changes, not what it costs. */
-const COST_TARGET = new Set(['class', 'skill-id', 'skill-type', 'skill-tags', 'description', 'cond-target-self', 'conditional'])
-/** Effects that do nothing in AE: stamina, and HW2's debug logging. */
-const DROPPED_EFFECTS = new Set(['GivePercentageStamina', 'DebugLog'])
-
 export function translateSkill(text: string, ctx: SkillContext): Translated {
   const notes: string[] = []
   const root = parseSval(expandSvalMacros(text))
@@ -445,15 +499,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     }
   }
 
-  // stamina and no-op effects
-  walk(root, (n) => {
-    n.children = n.children.filter((c) => !(c.name !== undefined && STAMINA_KEY.test(c.name)) && !DROPPED_EFFECTS.has(classOf(c) ?? ''))
-  })
-
-  // a skill cost left with no cost (the warlock's orb item cost stamina only)
-  walk(root, (n) => {
-    n.children = n.children.filter((c) => !(classOf(c) === 'Modifiers::SkillCost' && !c.children.some((k) => k.name !== undefined && !COST_TARGET.has(k.name))))
-  })
+  // stamina, attributes, elemental resistance and its penetration
+  const dead = stripUnsupported(root)
 
   // weapon damage → flat
   const binds = new Map(ctx.unitBinds)
@@ -461,8 +508,6 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     if (classOf(n) === 'PlayerDamage') flatDamage(n, ctx.weapons, binds, notes)
     if (classOf(n) === 'StatBasedDamage') flatStatDamage(n, ctx.stats, binds)
   })
-  // attributes, elemental resistance and its penetration, stamina conversions
-  const dead = stripUnsupported(root)
   scaleBinds(root, binds, ctx.weapons)
   // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
   const upgrades = get(root, 'upgrades')
