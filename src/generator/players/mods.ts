@@ -17,12 +17,15 @@ import type { PlayerChain, PlayerClass, PlayerSkillFile, PlayerStock } from './m
  *   player.sam~sam@shared_speed_melee.1.movespeed-mul  the class's own copy of a stock shared file
  */
 
+export type ClassModOrigin = 'workshop' | 'folder' | 'hw2'
+
 export interface ClassModSnapshot {
   /** the `.bin` or folder name, as {@link classModId} cleans it: `class-dragonslayer`, `sam` */
   id: string
   /** the mod's `info.xml` name, for the dialog */
   label: string
-  origin: 'workshop' | 'folder'
+  /** a workshop pack, an unpacked folder, or built from Hammerwatch 2's classes (custom/hw2/classes) */
+  origin: ClassModOrigin
   /** its classes, under their own ids, each with the `classes_<x>.sval` it is in */
   classes: PlayerClass[]
   /** the skill files the mod ships itself, under their own names */

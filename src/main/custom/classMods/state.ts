@@ -5,6 +5,9 @@ import type { AppSettings, ClassModStatus, ClassModsState } from '../../../share
 import { aeGameFiles, findClassMods } from './detect'
 import type { ClassModCandidate } from './detect'
 import { snapshotClassMod } from './snapshot'
+import { HW2_CLASS_BASE_IDS, hw2ClassLabel, hw2ClassMod } from '../hw2/classes'
+import { hw2Sources } from '../hw2/detect'
+import { hw2ClassModId } from '../../../generator/custom/hw2/classes/variants'
 import type { ClassModRead, GameFiles } from './snapshot'
 
 /**
@@ -73,6 +76,29 @@ export function classModsState(settings: AppSettings): ClassModsState {
       shadows: found.shadowed.filter((s) => s.by === c.location).map((s) => s.candidate.location)
     })
     if (enabled && snapshot !== null) loaded.push({ ...snapshot, label })
+  }
+  // Hammerwatch 2's classes, built from its files, while HW2 is loaded (custom/hw2/classes.ts)
+  if (settings.hw2Path !== '' && hw2Sources(settings.hw2Path) !== null) {
+    for (const base of HW2_CLASS_BASE_IDS) {
+      const { read } = hw2ClassMod(base, settings.hw2Path, settings.hammerwatchPath)
+      const id = hw2ClassModId(base)
+      const label = hw2ClassLabel(base)
+      const enabled = settings.enabledClassMods.includes(id)
+      mods.push({
+        id,
+        label,
+        author: 'Hammerwatch 2',
+        origin: 'hw2',
+        location: settings.hw2Path,
+        classes: read.snapshot?.classes.map((x) => x.name ?? x.id) ?? [],
+        enabled,
+        ok: read.snapshot !== null,
+        problems: read.problems,
+        replaces: [],
+        shadows: []
+      })
+      if (enabled && read.snapshot !== null) loaded.push({ ...read.snapshot, label })
+    }
   }
   return { mods, folders: settings.classModFolders, loaded }
 }

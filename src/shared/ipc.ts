@@ -1,5 +1,5 @@
 import type { DungeonError, DungeonParameters, LevelPreview, PlayerTweaks } from '../generator'
-import type { ClassModSnapshot } from '../generator/players/mods'
+import type { ClassModOrigin, ClassModSnapshot } from '../generator/players/mods'
 import type {
   LlmChatRequest,
   LlmChatResult,
@@ -36,8 +36,8 @@ export interface ClassModStatus {
   /** its info.xml name, else its classes' names */
   label: string
   author?: string
-  origin: 'workshop' | 'folder'
-  /** the `.bin` or folder it is read from */
+  origin: ClassModOrigin
+  /** the `.bin` or folder it is read from (for a Hammerwatch 2 class, the HW2 folder) */
   location: string
   /** its classes' names */
   classes: string[]

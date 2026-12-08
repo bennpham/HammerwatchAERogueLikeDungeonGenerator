@@ -156,7 +156,7 @@ export function LoadCustomDialog({
                       {m.classes.length > 0 && <span>: {m.classes.join(', ')}</span>}
                     </label>
                     <div className="load-custom-where" title={m.location}>
-                      {m.origin === 'workshop' ? 'Workshop' : 'Folder'}: {m.location}
+                      {m.origin === 'workshop' ? 'Workshop' : m.origin === 'hw2' ? 'Hammerwatch 2' : 'Folder'}: {m.location}
                     </div>
                     {m.problems.map((p) => (
                       <p key={p} className={m.ok ? 'load-custom-status' : 'load-custom-status bad'}>
