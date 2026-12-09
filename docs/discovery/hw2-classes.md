@@ -1,0 +1,87 @@
+# Hammerwatch 2 classes as AE classes: what only the game can answer
+
+HW2's five player classes are ported into AE as class mods. Each class becomes four build variants ("HW2 Wizard -
+Frost"), 20 in all. The translation (`src/generator/custom/hw2/classes/`) rewrites HW2's skill files for AE.
+
+This is the second attempt. PR #25 (closed, branch `hw2-classes`) proved the plumbing in game, but its numbers were
+HW2's level-1 values, so many skills felt useless in AE. This retry keeps the plumbing and replaces the number layer.
+Each HW2 skill takes its numbers from a named AE skill in the same role. The table (`docs/plans/hw2-classes-balance.md`,
+approved 2026-12-08) is encoded in `table.ts`. The shop is AE-shaped (`shop.ts`), and each build has selection-screen
+text (`text.ts`).
+
+Report each question below as `CONFIRMED` or `BROKEN: what happened`, with the relevant lines of
+`<AE>/HW1A.exe.log`.
+
+## Spike scenarios
+
+`node scripts/run-ts.mjs scripts/dev/hw2-class-spikes.ts` installs them; `--remove` takes them out. Each starts
+with 100 000 gold. Play them with HW2 not running and no class mod ticked.
+
+| Scenario | Builds |
+|---|---|
+| `dungeon_11300101` | wizard: Fire, Frost, Storm, Arcanist |
+| `dungeon_11300102` | ranger: Beastmaster, Marksman, Wildwarden, Stalker |
+| `dungeon_11300103` | paladin: Crusader, Guardian, Zealot, Bulwark |
+| `dungeon_11300104` | rogue: Assassin, Saboteur, Bladedancer, Shade |
+| `dungeon_11300105` | warlock: Demonologist, Reaper, Shadow, Hexer |
+| `dungeon_11300106` | all 20 at once. AE logs every compile error of a scenario together, so play this one first. |
+
+Reinstalled 2026-12-08 at translation `4`.
+
+## Carried over from PR #25 (confirmed in play, 2026-11-30 to 2026-12-01)
+
+The retry hasn't changed the plumbing these results rest on: the copy, the scripts, the summons and the shop's
+shape.
+
+- **Offered and drawn:** the classes show at character selection and draw HW2's sheets.
+- **Scripts compile** after these patches:
+  - **`FloatingAction::Get`:** HW2's `SValueObjects.mas` generates it, AE's doesn't. `scriptPlan.ts` now
+    generates it into `Hw2Compat.as`.
+  - **`RangedFollowerMovement`:** it used `m_respawnPos`, which AE lacks. Patched.
+  - **`DangerAreaRitualBehavior`:** it used `m_weaponInfo`, which AE lacks. Patched.
+- **All 20 builds load:** `dungeon_11300106` loaded with every build: "Works now, all 20 builds show up".
+- **Damage, chains, dash and sound:** bolts hurt, Arc Lightning chains, Phase Shift dashes, and the sounds play.
+- **The shop:** it sold every skill, rank and talent.
+- **Summons fight for you.**
+- **Paladin block:** HW2's flat-25 ShieldBlock was "worthless": it blocked ranged hits but not melee. Every
+  paladin build now owns AE's own `pal_shield` (the user, 2026-12-01).
+- **What was wrong:** the numbers. Skills dealt HW2's level-1 values (a weapon multiplier × HW2's starting weapon),
+  summons had HW2's health, and Battle Banner gave +10%, which "did nothing". That is why this retry exists.
+- **Never reported:** whether colours dye the sheets.
+
+## What changed in the retry
+
+- **Removed, since AE doesn't support them:**
+  - attributes: `StatAdd` and `ConvertStat` on str/dex/int;
+  - elemental resistance and its penetration;
+  - stamina.
+- **Build swaps:** where a skill is left empty by the removals, another takes its place (`variants.ts`).
+- **Numbers:** every number site in a build's skills, units, buffs and actions is named by the twin table, or
+  marked `keep` with a reason. A test fails on any site that is neither.
+- **Bodies:** each build's health, mana and regen are its AE twin's.
+- **The shop:**
+  - Skill 2 and Skill 3 sell at their twin's price.
+  - Each skill's HW2 ranks sell as one talent, "Name II…", in the twin's damage-upgrade levels and prices.
+  - HW2's talents sell on AE's talent prices by column level: 500 / 1,200 / 2,000 / 3,000 / 4,000.
+- **Selection screen:** each build has a `desc`. Each of its first six skills has an `alt-name` (the HW2 name) and
+  an `alt-description` (a line with AE's numbers). PR #25 wrote neither, so the screen was blank.
+
+## Questions
+
+- **R1 (all 20 load):** does `dungeon_11300106` show all 20 builds, with no script compile error in the log?
+  (checklist #187)
+- **R2 (selection screen, #184):**
+  - Does each build show its one-line description?
+  - Does hovering each of its first six skills show the HW2 name and a line with numbers?
+- **R3 (the shop, #184):**
+  - Do the skills sell at AE-like prices: Meteor off3 2,200, and Arcane Bolt's ranks at off1–5, 650 to 6,000?
+  - Do passives' and buffs' ranks sell a column level above where they're bought?
+- **R4 (against the twins):** at the same gold, does each class's attack and main skills feel like its AE twin
+  class's? For example, Arcane Bolt against Fireball, the wolf against the Gargoyle, and Battle Banner's +25/35/50%.
+  The user's open concern (2026-12-08): some HW2 twins may come out weaker than AE's and need scaling. (#185)
+- **R5 (paladin block):** does every paladin build block from the front with AE's own shield, and does buying
+  its arcs widen it? (#186)
+
+## Results
+
+None yet.

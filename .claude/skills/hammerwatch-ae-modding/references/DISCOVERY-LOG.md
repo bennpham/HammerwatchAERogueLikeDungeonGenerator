@@ -1814,3 +1814,19 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   `installScenario` needs no longer timeout. `AE_SOUND_EVENTS` is scanned from the unpacked assets alone and
   misses six NPC voices the stock Shaftlocke `town.lvl` plays (`npc_male_6_positive`…); the stock-only check
   also accepts the events a stock lobby template plays.
+
+## 2026-12-08 — Hammerwatch 2 classes, the retry: AE's numbers (branch `hw2-classes-ae`)
+
+Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes-balance.md`.
+
+- `[VERIFIED]` source: the character selection (`scripts/GUI/CreateCharacterWindow.as`) shows a class's `desc`
+  through `Resources::GetString`, so a literal string works as a `.lang` key does; stock classes name
+  `.tut.h.<class>.desc`. Hovering one of a class's first six skills shows that skill file's root `alt-name` and
+  `alt-description` (`PlayerClass.as`; stock `wiz_fire_nova.sval` writes them right after `name`). HW2 skill
+  files have neither, which is why PR #25's builds showed a blank screen.
+- `[VERIFIED]` source: AE's `StatBasedDamage` reads only `str`/`dex`/`int` amounts, and AE classes have no
+  attributes, so HW2's attribute damage becomes a flat AE `Damage`. AE's `FetchData` falls back to custom stats,
+  and `AttribAdd` reads its regen with `GetParamVec2`.
+- `[EMITTED]` The HW2 builds sell AE-shaped: Skills 2 and 3 at their twin's price, each skill's HW2 ranks as one
+  `<id>_rank` talent at the twin's damage-upgrade prices, and talents at 500/1,200/2,000/3,000/4,000 by column
+  level, only in `off1`–`off5`/`def1`–`def5`. Reinstalled `dungeon_11300101`–`106` (BOOT-CHECKLIST #184–#187).
