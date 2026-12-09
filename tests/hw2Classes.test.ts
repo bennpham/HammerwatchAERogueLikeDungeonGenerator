@@ -779,6 +779,20 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     }
   })
 
+  it('block other skills from the start of a cast, as AE does, so a click cannot cancel it', () => {
+    const late: string[] = []
+    for (const b of builds.values()) {
+      for (const [path, t] of b.overlay) {
+        if (!path.endsWith('.sval') || !path.includes('/skills/')) continue
+        for (const m of t.matchAll(/<ivec2 name="blocking">\s*(-?\d+)\s+(-?\d+)\s*<\/ivec2>/g)) if (Number(m[1]) > 0) late.push(`${path}: ${m[1]} ${m[2]}`)
+      }
+    }
+    expect(late).toEqual([])
+    const meteor = parseSval(builds.get('wizard')!.overlay.get(variantSkillPath(hw2VariantsOf('wizard')[0], 'wiz_meteor'))!)
+    // HW2's 200 450: the cast point is 330
+    expect(text(get(meteor, 'skill'), 'blocking')).toBe('0 450')
+  })
+
   it("ship the aim AE draws for a position skill, which it doesn't ship itself", () => {
     // without it AE's PlayerTargetingHelper throws every frame and the player stays stuck aiming
     for (const b of builds.values()) {

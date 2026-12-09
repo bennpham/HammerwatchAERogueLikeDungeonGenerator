@@ -1835,3 +1835,7 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   charged one's from `temp/myran/target_dir.effect`. Neither game ships those paths, so line 177 throws a null
   pointer every frame and the player is frozen aiming. No stock AE skill aims that way. A scenario can ship the
   effects at those paths (each HW2 class mod ships HW2's `effects/player/` pair there). Retest: BOOT-CHECKLIST #188.
+- `[VERIFIED]` play + source (2026-12-08): a player skill's `blocking` window (`ivec2`, ms into the cast) is all
+  that keeps the player's other skills from firing mid-cast. When another skill fires, `CancelOther`
+  (`PlayerTargetingHelper.as`) deactivates every non-toggle skill still casting, so a cast whose block starts after 0
+  dies to the next left click before its cast point. AE's own skills block from 0 (Meteor Strike `0 1000`).

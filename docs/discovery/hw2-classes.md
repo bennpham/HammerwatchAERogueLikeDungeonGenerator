@@ -26,7 +26,7 @@ with 100 000 gold. Play them with HW2 not running and no class mod ticked.
 | `dungeon_11300105` | warlock: Demonologist, Reaper, Shadow, Hexer |
 | `dungeon_11300106` | all 20 at once. AE logs every compile error of a scenario together, so play this one first. |
 
-Reinstalled 2026-12-08 at translation `4`, then `5` (the aiming fix below).
+Reinstalled 2026-12-08 at translation `4`, then `5` and `6` (the aiming fixes below).
 
 ## Carried over from PR #25 (confirmed in play, 2026-11-30 to 2026-12-01)
 
@@ -109,3 +109,16 @@ shape.
   Reinstalled; retest (#188).
 - **Also asked:** "why is pillar of light so close range?" Its 180 range and 24 radius are HW2's, which the twin
   table never changed. To settle after the retest.
+
+### Second play (2026-12-08): the cast cancelled → fixed
+
+- **What happened:** with the ring fixed, Meteor aimed, but "when I left mouse button for primary attack it primary
+  attacks and cancels my meteor". (The user had the 90 mana.)
+- **The cause [VERIFIED by reading AE's scripts and both games' skill files]:**
+  - The click starts the cast. The meteor falls at its cast point, 330 ms in.
+  - HW2's Meteor blocks the player's other skills only from 200 to 450 ms. A left click in the first 200 ms fires
+    the primary attack, and AE's `CancelOther` then deactivates every other skill mid-cast: the meteor never falls
+    and no mana is spent.
+  - AE's own skills block from 0: Meteor Strike `0 1000` with its cast point at 100, Fire Nova `0 240`.
+- **The fix:** every HW2 skill's `blocking` window now starts at 0 and lasts at least to its cast point
+  (`translate.ts` `blockFromCastStart`). Meteor's becomes `0 450`. Translation 6, reinstalled; retest (#188).

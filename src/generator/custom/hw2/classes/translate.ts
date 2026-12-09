@@ -641,6 +641,26 @@ function applyTweak(root: SvalNode, tweak: Hw2SkillTweak): void {
   })
 }
 
+/**
+ * A cast blocks the player's other skills from its start, as AE's own do
+ * (Meteor Strike `blocking 0 1000`, castpoint 100; Fire Nova `0 240`). HW2's
+ * often start later (its Meteor `200 450`, castpoint 330). Before the block,
+ * an attack still fires, and AE's `CancelOther` (PlayerTargetingHelper.as)
+ * then stops the cast before it lands: the user's left click cancelled
+ * Meteor, 2026-12-08. So the block starts at 0 and lasts at least to the
+ * cast point.
+ */
+function blockFromCastStart(root: SvalNode): void {
+  walk(root, (n) => {
+    const block = n.children.find((c) => c.name === 'blocking' && c.tag === 'ivec2')
+    if (block === undefined) return
+    const [from, to] = block.text.trim().split(/\s+/).map(Number)
+    if (!(from > 0)) return
+    const castpoint = Number(textOf(n, 'castpoint') ?? '0')
+    block.text = `0 ${Math.max(to, Number.isFinite(castpoint) ? castpoint : 0)}`
+  })
+}
+
 export interface Translated {
   text: string
   notes: string[]
@@ -667,6 +687,7 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
 
   // stamina, attributes, elemental resistance and its penetration
   const dead = stripUnsupported(root)
+  blockFromCastStart(root)
 
   // AE's numbers (table.ts): its constants, then its binds over the skill's levels
   applyConstants(root, ctx.stem, ctx)
