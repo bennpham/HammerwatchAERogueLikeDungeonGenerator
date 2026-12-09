@@ -12,8 +12,10 @@
  */
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
+import { skillShop } from './shop'
 import { bakeSummons } from './summons'
 import { HW2_BALANCE, isKeep, skillBalance } from './table'
+import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
 import { translateShared, translateSkill, translateUnit } from './translate'
 import type { Elements, Hand, Hw2Lang, ShopColumn, UnitContext } from './translate'
 import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
@@ -121,7 +123,7 @@ const BODY: ReadonlyArray<[tag: string, key: string, fallback: string]> = [
   ['float', 'level-stamina-regen', '0']
 ]
 
-/** One AE class dict for a variant: its AE twin's body (health, mana, regen) and icon. */
+/** One AE class dict for a variant: its AE twin's body (health, mana, regen) and icon, and its line on the selection screen. */
 function classDict(v: Hw2Variant, skills: string[], twin: SvalNode | undefined): SvalNode {
   const s = (tag: string, name: string, text: string): SvalNode => ({ tag, name, text, children: [] })
   const base = HW2_CLASS_BASES[v.base]
@@ -132,6 +134,7 @@ function classDict(v: Hw2Variant, skills: string[], twin: SvalNode | undefined):
   for (const k of ['base-str', 'base-dex', 'base-int', 'level-str', 'level-dex', 'level-int']) kids.push(s('int', k, '0'))
   for (const [tag, key, fallback] of BODY) kids.push(s(tag, key, twin?.children.find((c) => c.name === key)?.text.trim() ?? fallback))
   kids.push(s('string', 'name', `HW2 ${base.label} - ${v.label}`))
+  kids.push(s('string', 'desc', HW2_BUILD_DESCS[hw2VariantClassId(v)] ?? `Hammerwatch 2 ${base.label.toLowerCase()}, ${v.label} build.`))
   return { tag: 'dict', text: '', children: kids }
 }
 
@@ -225,8 +228,11 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         for (const [b, h] of translated.get(p)?.weaponBinds ?? []) unitWeaponBinds.set(b, h)
         stack.push(...(refs.get(p) ?? []))
       }
-      // the passives sell in the defence column; an extra skill after them is owned
+      // the passives sell in the defence column unless the shop row says otherwise; an extra skill after them is owned
       const column: ShopColumn = i >= 4 && i < 6 ? 'def' : 'off'
+      const shop = skillShop(base, stem, v.id)
+      // AE's selection screen shows the first six skills' hover text
+      const blurb = i < 6 ? HW2_SKILL_BLURBS[base][stem] : undefined
       const r = translateSkill(texts[i], {
         lang: src.lang,
         stem,
@@ -238,6 +244,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         // the dash, owned by every build, carries what the starting weapons gave besides damage
         ...(i === 1 && startItemMods.length > 0 ? { extraModifiers: startItemMods } : {}),
         column,
+        ...(shop === undefined ? {} : { shop }),
+        ...(blurb === undefined ? {} : { blurb }),
         drop: new Set(v.drop ?? []),
         ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
         unitWeaponBinds

@@ -10,6 +10,8 @@ import type { SkillContext } from '../src/generator/custom/hw2/classes/translate
 import { buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
+import { skillShop } from '../src/generator/custom/hw2/classes/shop'
+import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from '../src/generator/custom/hw2/classes/text'
 import type { Hw2ClassSources } from '../src/generator/custom/hw2/classes/build'
 import { HW2_CLASS_BASES, HW2_DASHES, HW2_VARIANTS, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import type { Hw2ClassId } from '../src/generator/custom/hw2/classes/variants'
@@ -169,7 +171,7 @@ describe('translating a HW2 skill file for AE', () => {
     expect(at(2, [15])).toEqual(['-', '-'])
   })
 
-  it('sells a bought skill in its tier column, and its ranks as a talent', () => {
+  it("sells a bought skill in its tier column at AE's talent prices, and its ranks as a talent a level up", () => {
     expect(text(out, 'starting-level')).toBe('0')
     expect([text(out, 'category'), text(out, 'cost'), text(out, 'lvl')]).toEqual(['off2', '1200', '1'])
     expect(get(out, 'upgrades')!.children).toEqual([])
@@ -177,11 +179,11 @@ describe('translating a HW2 skill file for AE', () => {
     const rank = talents[0]
     expect(text(rank, 'id')).toBe('test_bolt_rank')
     expect(text(rank, 'name')).toBe('Test Bolt II')
-    expect([text(rank, 'category'), text(rank, 'cost')]).toEqual(['off2', '1800'])
+    expect([text(rank, 'category'), text(rank, 'cost')]).toEqual(['off3', '2000'])
     expect(text(get(get(rank, 'skill'), 'binds'), 'proj-damage')).toBe('20')
     expect(text(get(get(rank, 'upgrades')!.children[0], 'binds'), 'proj-damage')).toBe('25')
     const later = get(rank, 'upgrades')!.children
-    expect(later.map((u) => [text(u, 'name'), text(u, 'category'), text(u, 'cost'), text(u, 'lvl')])).toEqual([['Test Bolt III', 'off3', '2400', '2']])
+    expect(later.map((u) => [text(u, 'name'), text(u, 'category'), text(u, 'cost'), text(u, 'lvl')])).toEqual([['Test Bolt III', 'off4', '3000', '2']])
   })
 
   it('keeps the first of talents that block each other, and drops those asked and those needing a dropped one', () => {
@@ -190,7 +192,7 @@ describe('translating a HW2 skill file for AE', () => {
     const big = talents[1]
     expect([text(big, 'name'), text(big, 'category'), text(big, 'cost'), text(big, 'lvl')]).toEqual(['Big', 'off2', '1200', '1'])
     const up = get(big, 'upgrades')!.children[0]
-    expect([text(up, 'name'), text(up, 'category'), text(up, 'cost'), text(up, 'lvl')]).toEqual(['Big II', 'off3', '1800', '2'])
+    expect([text(up, 'name'), text(up, 'category'), text(up, 'cost'), text(up, 'lvl')]).toEqual(['Big II', 'off3', '2000', '2'])
     const notes = translateSkill(SKILL, CTX).notes
     expect(notes).toContain('talent test_small left out: it excludes test_big, kept first')
     expect(notes).toContain('talent test_needs_small left out: it needs test_small')
@@ -214,6 +216,23 @@ describe('translating a HW2 skill file for AE', () => {
     expect(mods.map((m) => text(m, 'class'))).toEqual(['Modifiers::ArmorAdd', 'Modifiers::ConvertStat'])
     expect(mods[0].children.map((c) => c.name)).toEqual(['class', 'armor'])
     expect(text(mods[1], 'from')).toBe('health')
+  })
+
+  it("sells at its shop row's prices, its talents in the column it's bought in", () => {
+    const shop = { buy: { category: 'def2', cost: 1000 }, levels: [{ category: 'def3', cost: 2100 }, { category: 'def4', cost: 3100 }] }
+    const r = parseSval(translateSkill(SKILL, { ...CTX, shop }).text)
+    expect([text(r, 'category'), text(r, 'cost'), text(r, 'lvl')]).toEqual(['def2', '1000', '1'])
+    const [rank, big] = get(r, 'modifier-skills')!.children
+    expect([text(rank, 'category'), text(rank, 'cost')]).toEqual(['def3', '2100'])
+    expect(get(rank, 'upgrades')!.children.map((u) => [text(u, 'category'), text(u, 'cost')])).toEqual([['def4', '3100']])
+    expect([text(big, 'category'), text(big, 'cost')]).toEqual(['def2', '1200'])
+  })
+
+  it('writes the hover text the selection screen shows, after its name', () => {
+    const r = parseSval(translateSkill(SKILL, { ...CTX, blurb: 'A bolt: 15 damage.' }).text)
+    expect([text(r, 'alt-name'), text(r, 'alt-description')]).toEqual(['Test Bolt', 'A bolt: 15 damage.'])
+    expect(r.children.map((c) => c.name).slice(0, 3)).toEqual(['name', 'alt-name', 'alt-description'])
+    expect(get(out, 'alt-name')).toBeUndefined()
   })
 
   it('owns a starting skill, with no price on it', () => {
@@ -444,6 +463,32 @@ describe('the HW2 builds', () => {
     const ids = HW2_VARIANTS.map(hw2VariantClassId)
     expect(new Set(ids).size).toBe(ids.length)
   })
+
+  it('price every skill of every build, its ranks in as many levels as the twin table sells', () => {
+    for (const v of HW2_VARIANTS) {
+      for (const [i, stem] of [v.attack, ...v.actives, ...v.passives].entries()) {
+        const where = `${hw2VariantClassId(v)} ${stem}`
+        const shop = skillShop(v.base, stem, v.id)
+        expect(shop, where).toBeDefined()
+        // the attack and the dash are owned; Skills 2–3 and the passives are bought
+        if (i >= 2 && !(v.owned ?? []).includes(stem)) expect(shop!.buy, where).toBeDefined()
+        for (const p of [...(shop!.buy === undefined ? [] : [shop!.buy]), ...shop!.levels]) {
+          expect(p.category, where).toMatch(/^(off|def)[1-5]$/)
+          expect(p.cost, where).toBeGreaterThan(0)
+        }
+        // a row that prices its ranks prices each level the table sells (unset, HW2's count: the built mods check those)
+        const levels = skillBalance(v.base, stem, v.id)?.levels
+        if (levels !== undefined && shop!.levels.length > 0) expect(shop!.levels.length, where).toBe(levels)
+      }
+    }
+  })
+
+  it('give every build a line on the selection screen, and each of its six skills a hover line', () => {
+    for (const v of HW2_VARIANTS) {
+      expect(HW2_BUILD_DESCS[hw2VariantClassId(v)], v.id).toMatch(/\S/)
+      for (const stem of [v.attack, ...v.actives, ...v.passives]) expect(HW2_SKILL_BLURBS[v.base][stem], stem).toMatch(/\S/)
+    }
+  })
 })
 
 describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the installs', () => {
@@ -478,6 +523,55 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
           }
         }
         if (text(root, 'starting-level') === '0') expect(text(root, 'category'), path).toBeDefined()
+      }
+    }
+  })
+
+  it('sell only in the columns AE has, off1–5 and def1–5', () => {
+    const cats: string[] = []
+    const visit = (n: SvalNode): void => {
+      if (n.name === 'category') cats.push(n.text.trim())
+      n.children.forEach(visit)
+    }
+    for (const b of builds.values()) for (const [path, t] of b.overlay) if (path.endsWith('.sval') && path.includes('/skills/')) visit(parseSval(t))
+    expect(cats.length).toBeGreaterThan(0)
+    expect(cats.filter((c) => !/^(off|def)[1-5]$/.test(c))).toEqual([])
+  })
+
+  it("sell a skill's ranks at its shop row's prices, else on AE's curve above the skill", () => {
+    for (const v of HW2_VARIANTS) {
+      const b = builds.get(v.base)!
+      for (const stem of [v.attack, ...v.actives, ...v.passives]) {
+        const root = parseSval(b.overlay.get(variantSkillPath(v, stem))!)
+        const rank = get(root, 'modifier-skills')?.children.find((t) => text(t, 'id')?.endsWith('_rank'))
+        const levels = rank === undefined ? [] : [rank, ...(get(rank, 'upgrades')?.children ?? [])]
+        const sold = levels.map((l) => `${text(l, 'category')} ${text(l, 'cost')}`)
+        const shop = skillShop(v.base, stem, v.id)!
+        const where = `${hw2VariantClassId(v)} ${stem}`
+        if (shop.levels.length > 0) expect(sold, where).toEqual(shop.levels.map((p) => `${p.category} ${p.cost}`))
+        else if (shop.buy !== undefined && levels.length > 0) {
+          // unpriced ranks (a passive's, a buff's): AE's talent curve from a column level above the skill
+          const from = Number(shop.buy.category.slice(3)) + 1
+          const col = shop.buy.category.slice(0, 3)
+          const curve = levels.map((_, k) => Math.min(from + k, 5))
+          expect(sold, where).toEqual(curve.map((l) => `${col}${l} ${[500, 1200, 2000, 3000, 4000][l - 1]}`))
+        }
+      }
+    }
+  })
+
+  it('show each build its line and each of its first six skills its HW2 name and hover line', () => {
+    for (const [base, b] of builds) {
+      const classes = parseSval(b.files[0].text.replace(/<loader[^>]*>[^<]*<\/loader>/, ''))
+      for (const v of hw2VariantsOf(base)) {
+        const dict = classes.children.find((d) => text(d, 'id') === hw2VariantClassId(v))!
+        expect(text(dict, 'desc'), v.id).toBe(HW2_BUILD_DESCS[hw2VariantClassId(v)])
+        const six = get(dict, 'skills')!.children.slice(0, 6).map((c) => c.text.trim().slice('hw2/'.length))
+        for (const p of six) {
+          const root = parseSval(b.overlay.get(p)!)
+          expect(text(root, 'alt-name'), p).toBe(text(root, 'name'))
+          expect(text(root, 'alt-description'), p).toMatch(/\S/)
+        }
       }
     }
   })

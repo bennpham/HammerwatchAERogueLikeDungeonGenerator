@@ -36,6 +36,8 @@ Sources: AE's `players/*/skills/*.sval` and HW2's `players/*/skills/*.sval`, rea
 7. **Shop.**
    - Attacks and dashes are owned from the start. Skill 2 and Skill 3 are bought at the twin's price.
    - A skill's HW2 ranks sell as one talent "Name II…", in the twin's damage talent's levels and prices.
+     Ranks whose row names no prices (passives, buffs: Battle Banner, Haste) sell on AE's talent prices below,
+     starting a column level above where the skill is bought (Battle Banner def3 → def4 3,000, def5 4,000).
    - Each HW2 talent sells its own levels at AE's talent prices, by column level 1–5: 500 / 1,200 / 2,000 /
      3,000 / 4,000.
    - Passives sell in the defence column.

@@ -31,6 +31,8 @@ import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
 import { MACRO, editUnitDicts, entryList, entryName, forEachConstant, isNumeric, sharedFile } from './sites'
+import { AE_TALENT_PRICES } from './shop'
+import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
 import type { Hw2SkillTweak, WeaponElements } from './variants'
@@ -50,14 +52,11 @@ export interface ConstantContext {
 /** HW2's English text by key (no leading dot). */
 export type Hw2Lang = ReadonlyMap<string, string>
 
-/** Gold per HW2 skill point. AE's stock talents cost 400–6000 a level; HW2's cost 1–6 points. */
-export const GOLD_PER_SKILL_POINT = 600
-
 const TIER_LEVEL: Readonly<Record<string, number>> = { apprentice: 1, adept: 2, expert: 3, master: 4 }
 
 export type ShopColumn = 'off' | 'def'
-/** The highest level of each shop column AE sells. */
-const COLUMN_TOP: Readonly<Record<ShopColumn, number>> = { off: 5, def: 4 }
+/** The highest level of a shop column AE sells (off5, def5). */
+const COLUMN_TOP = 5
 
 // ---- tree helpers --------------------------------------------------------
 
@@ -517,36 +516,43 @@ function tierOf(dict: SvalNode, fallback: number): number {
   return t === undefined ? fallback : (TIER_LEVEL[t] ?? fallback)
 }
 
-function costOf(level: SvalNode | undefined): number {
-  const pts = level === undefined ? undefined : Number(textOf(level, 'skill-cost'))
-  return GOLD_PER_SKILL_POINT * (pts !== undefined && Number.isFinite(pts) && pts > 0 ? pts : 1)
+/** A column level at AE's talent price for it (shop.ts `AE_TALENT_PRICES`). */
+function aePrice(column: ShopColumn, level: number): Price {
+  const l = Math.max(1, Math.min(level, COLUMN_TOP))
+  return { category: `${column}${l}`, cost: AE_TALENT_PRICES[l - 1] }
 }
 
-function shopKeys(dict: SvalNode, column: ShopColumn, level: number, cost: number, lvl: number, after: string): void {
-  put(dict, scalar('string', 'category', `${column}${Math.min(level, COLUMN_TOP[column])}`), after)
-  put(dict, scalar('int', 'cost', String(cost)), 'category')
+const columnOf = (p: Price): ShopColumn => (p.category.startsWith('def') ? 'def' : 'off')
+
+function shopKeys(dict: SvalNode, price: Price, lvl: number, after: string): void {
+  put(dict, scalar('string', 'category', price.category), after)
+  put(dict, scalar('int', 'cost', String(price.cost)), 'category')
   put(dict, scalar('int', 'lvl', String(lvl)), 'cost')
 }
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 const roman = (n: number): string => ROMAN[n - 1] ?? String(n)
 
-/** A talent's later levels, each sold on its own: name, text and price. */
+/** A talent's later levels, each sold on its own: name, text and AE's price a column level up. */
 function priceUpgrades(upgrades: SvalNode | undefined, name: string, description: string, column: ShopColumn, tier: number): void {
   if (upgrades === undefined) return
   upgrades.children.forEach((u, k) => {
     if (u.tag !== 'dict') return
     put(u, scalar('string', 'name', `${name} ${roman(k + 2)}`))
     put(u, scalar('string', 'description', description), 'name')
-    shopKeys(u, column, tier + k + 1, costOf(u), k + 2, 'description')
+    shopKeys(u, aePrice(column, tier + k + 1), k + 2, 'description')
   })
 }
 
-/** A skill's own ranks as one talent, `<id>_rank`, its levels the ranks. */
-function rankTalent(root: SvalNode, name: string, column: ShopColumn, tier: number): SvalNode | null {
+/**
+ * A skill's own ranks as one talent, `<id>_rank`, its levels the ranks: each at
+ * the twin's price for it (shop.ts), else AE's talent price a column level up.
+ */
+function rankTalent(root: SvalNode, name: string, prices: readonly Price[], column: ShopColumn, tier: number): SvalNode | null {
   const upgrades = get(root, 'upgrades')
   const ranks = (upgrades?.children ?? []).filter((u) => u.tag === 'dict')
   if (ranks.length === 0) return null
+  const priceAt = (k: number): Price => prices[k] ?? aePrice(column, tier + k)
   const id = `${textOf(root, 'id')}_rank`
   const description = `Ranks ${name} up, as Hammerwatch 2's skill points did.`
   const talent = container('dict', undefined, [
@@ -556,13 +562,13 @@ function rankTalent(root: SvalNode, name: string, column: ShopColumn, tier: numb
   const icon = get(root, 'icon')
   if (icon !== undefined) talent.children.push(clone(icon))
   talent.children.push(scalar('string', 'id', id))
-  shopKeys(talent, column, tier, costOf(ranks[0]), 1, 'id')
+  shopKeys(talent, priceAt(0), 1, 'id')
   talent.children.push(container('dict', 'skill', ranks[0].children.map(clone)))
   const later = container('array', 'upgrades', ranks.slice(1).map(clone))
   later.children.forEach((u, k) => {
     put(u, scalar('string', 'name', `${name} ${roman(k + 3)}`))
     put(u, scalar('string', 'description', description), 'name')
-    shopKeys(u, column, tier + k + 1, costOf(u), k + 2, 'description')
+    shopKeys(u, priceAt(k + 1), k + 2, 'description')
   })
   talent.children.push(later)
   return talent
@@ -584,7 +590,12 @@ export interface SkillContext extends ConstantContext {
   row?: SkillBalance
   /** owned from the start (the attack and Skill 1), else bought */
   owned: boolean
+  /** the column it sells in when the shop row names none */
   column: ShopColumn
+  /** its prices (shop.ts skillShop): the skill's, if bought, and its ranks' */
+  shop?: { buy?: Price; levels: readonly Price[] }
+  /** the hover line on the selection screen (text.ts), for one of the class's first six skills */
+  blurb?: string
   /** talent ids the build leaves out */
   drop: ReadonlySet<string>
   /** weapon binds the units this skill fires deal their damage through (`translateUnit`), by hand */
@@ -679,9 +690,19 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   const free = !ctx.owned && !effective(get(root, 'skill') ?? container('dict', 'skill', []), dead) && (upgrades?.children.length ?? 0) === 0
   if (free) notes.push('owned from the start: by itself it only raised attributes, resistances or stamina; its talents are for sale')
   const owned = ctx.owned || free
+  // what the selection screen shows on hover (AE's PlayerClass.as)
+  if (ctx.blurb !== undefined) {
+    put(root, scalar('string', 'alt-name', name), 'name')
+    put(root, scalar('string', 'alt-description', ctx.blurb), 'alt-name')
+  }
   put(root, scalar('int', 'starting-level', owned ? '1' : '0'), 'id')
-  if (!owned) shopKeys(root, ctx.column, tier, costOf(get(root, 'skill')), 1, 'starting-level')
-  const rank = rankTalent(root, name, ctx.column, tier)
+  const buy = ctx.shop?.buy ?? aePrice(ctx.column, tier)
+  // its talents sell in the column it's bought in
+  const column = ctx.shop?.buy === undefined ? ctx.column : columnOf(ctx.shop.buy)
+  if (!owned) shopKeys(root, buy, 1, 'starting-level')
+  // ranks the shop row doesn't price (a passive's, a buff's) start a column level above the skill
+  const rankFrom = owned ? tier : Number(buy.category.slice(3)) + 1
+  const rank = rankTalent(root, name, ctx.shop?.levels ?? [], column, rankFrom)
   put(root, container('array', 'upgrades', []), 'skill')
 
   // its talents
@@ -725,8 +746,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
     const tName = textFor(t, ctx.lang)
     const tTier = tierOf(t, tier)
     put(t, scalar('int', 'starting-level', '0'), 'id')
-    shopKeys(t, ctx.column, tTier, costOf(get(t, 'skill')), 1, 'starting-level')
-    priceUpgrades(get(t, 'upgrades'), tName, textOf(t, 'description') ?? '', ctx.column, tTier)
+    shopKeys(t, aePrice(column, tTier), 1, 'starting-level')
+    priceUpgrades(get(t, 'upgrades'), tName, textOf(t, 'description') ?? '', column, tTier)
   }
   put(root, container('array', 'modifier-skills', rank === null ? talents : [rank, ...talents]), 'upgrades')
 
