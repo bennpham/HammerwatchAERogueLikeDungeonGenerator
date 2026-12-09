@@ -8,6 +8,8 @@ import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
 import { plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
 import { buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
+import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
+import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import type { Hw2ClassSources } from '../src/generator/custom/hw2/classes/build'
 import { HW2_CLASS_BASES, HW2_DASHES, HW2_VARIANTS, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import type { Hw2ClassId } from '../src/generator/custom/hw2/classes/variants'
@@ -109,12 +111,15 @@ const SKILL = `<dict>
 
 const CTX: SkillContext = {
   lang: LANG,
-  weapons: { main: [{ element: 'ice', damage: 10 }], off: [{ element: 'physical', damage: 30 }] },
+  stem: 'test_bolt',
+  elements: { main: [{ element: 'ice', share: 1 }], off: [{ element: 'physical', share: 1 }] },
+  row: { twin: 'wiz_fireball', skill: { 'proj-damage': [15, 20, 25], cooldown: [150] }, talents: { test_big: { other: [9, 11] } } },
+  constants: { 'test_bolt#PlayerDamage.mul': 60 },
+  applied: new Set(),
   owned: false,
   column: 'off',
   drop: new Set(['test_dropped']),
-  stats: { str: 12, dex: 16, int: 12, lvl: 1 },
-  unitBinds: new Map([['proj-damage', 'main']])
+  unitWeaponBinds: new Map([['proj-damage', 'main']])
 }
 
 describe('translating a HW2 skill file for AE', () => {
@@ -134,14 +139,34 @@ describe('translating a HW2 skill file for AE', () => {
     expect(hit.children.map((d) => text(d, 'class'))).toEqual(['Damage'])
   })
 
-  it('turns weapon damage flat: the bind scaled by the hand, a constant per element', () => {
+  it("writes the twin table's numbers: weapon damage flat, at the base, each level and each talent level", () => {
     const binds = get(get(out, 'skill'), 'binds')!
     expect(text(binds, 'proj-damage')).toBe('15')
-    expect(get(binds, 'proj-damage')!.tag).toBe('int')
+    expect(text(get(out, 'skill'), 'cooldown')).toBe('150')
+    // a number the table doesn't name stays
     expect(text(binds, 'other')).toBe('3')
+    // the off hand's constant: the table's total, in the off hand's element
     const dmg = get(get(get(out, 'skill'), 'actions'), 'hit')!.children[0]
+    expect(text(dmg, 'class')).toBe('Damage')
     expect(text(dmg, 'physical')).toBe('60')
     expect(get(dmg, 'off-hand')).toBeUndefined()
+    const talents = get(out, 'modifier-skills')!.children
+    const big = talents.find((x) => text(x, 'id') === 'test_big')!
+    expect(text(get(get(big, 'skill'), 'binds'), 'other')).toBe('9')
+    expect(text(get(get(big, 'upgrades')!.children[0], 'binds'), 'other')).toBe('11')
+  })
+
+  it('folds or copies out its ranks to the levels the table sells, each level whole', () => {
+    const at = (levels: number, values: number[]): string[] => {
+      const r = parseSval(translateSkill(SKILL, { ...CTX, row: { twin: '', levels, skill: { 'proj-damage': values } } }).text)
+      const rank = get(r, 'modifier-skills')!.children[0]
+      const all = [get(rank, 'skill'), ...(get(rank, 'upgrades')?.children ?? [])]
+      return all.map((l) => text(get(l, 'binds'), 'proj-damage') ?? '-')
+    }
+    expect(at(1, [15, 40])).toEqual(['40'])
+    expect(at(3, [15, 20, 30, 40])).toEqual(['20', '30', '40'])
+    // one value: the base alone, so the ranks don't carry it
+    expect(at(2, [15])).toEqual(['-', '-'])
   })
 
   it('sells a bought skill in its tier column, and its ranks as a talent', () => {
@@ -154,6 +179,7 @@ describe('translating a HW2 skill file for AE', () => {
     expect(text(rank, 'name')).toBe('Test Bolt II')
     expect([text(rank, 'category'), text(rank, 'cost')]).toEqual(['off2', '1800'])
     expect(text(get(get(rank, 'skill'), 'binds'), 'proj-damage')).toBe('20')
+    expect(text(get(get(rank, 'upgrades')!.children[0], 'binds'), 'proj-damage')).toBe('25')
     const later = get(rank, 'upgrades')!.children
     expect(later.map((u) => [text(u, 'name'), text(u, 'category'), text(u, 'cost'), text(u, 'lvl')])).toEqual([['Test Bolt III', 'off3', '2400', '2']])
   })
@@ -228,10 +254,16 @@ const UNIT = `<unit netsync="none">
 </unit>`
 
 describe('translating a unit a HW2 skill fires', () => {
+  const ctx = (main: Array<{ element: 'ice' | 'physical' | 'poison'; share: number }>, constants: Record<string, number> = {}) => ({
+    elements: { main, off: [] },
+    constants,
+    applied: new Set<string>()
+  })
+
   it('deals the main hand flat, in the build element, with its hit effect and scene', () => {
-    const r = translateUnit(UNIT, { weapons: { main: [{ element: 'ice', damage: 14 }], off: [] }, stats: {} })
+    const r = translateUnit('u.unit', UNIT, ctx([{ element: 'ice', share: 1 }]))
     expect(r.changed).toBe(true)
-    expect([...r.binds]).toEqual([['proj-damage', 'main']])
+    expect([...r.weaponBinds]).toEqual([['proj-damage', 'main']])
     expect(r.text).toContain('<string name="ice-bind">proj-damage</string>')
     expect(r.text).not.toContain('PlayerDamage')
     expect(r.text).not.toContain('PlayerWizardVisual')
@@ -240,21 +272,17 @@ describe('translating a unit a HW2 skill fires', () => {
   })
 
   it('splits a two-element weapon into a bind per element', () => {
-    const r = translateUnit(UNIT, {
-      weapons: {
-        main: [
-          { element: 'physical', damage: 9 },
-          { element: 'poison', damage: 9 }
-        ],
-        off: []
-      },
-      stats: {}
-    })
+    const r = translateUnit('u.unit', UNIT, ctx([{ element: 'physical', share: 0.5 }, { element: 'poison', share: 0.5 }]))
     expect(r.text).toContain('<string name="physical-bind">proj-damage</string>')
     expect(r.text).toContain('<string name="poison-bind">proj-damage__poison</string>')
+    // the skill's bind: the table's total, split by the shares
+    const skill = '<dict><string name="id">dagger</string><dict name="skill"><dict name="binds"><float name="proj-damage">1.2</float></dict></dict></dict>'
+    const out = parseSval(translateSkill(skill, { ...CTX, owned: true, stem: 'dagger', row: { twin: '', skill: { 'proj-damage': [9] } }, unitWeaponBinds: r.weaponBinds, elements: { main: [{ element: 'physical', share: 0.5 }, { element: 'poison', share: 0.5 }], off: [] } }).text)
+    const binds = get(get(out, 'skill'), 'binds')
+    expect([text(binds, 'proj-damage'), text(binds, 'proj-damage__poison')]).toEqual(['5', '4'])
   })
 
-  it("deals stat damage flat at the build's level-1 stats, and leaves stats it has no number for", () => {
+  it("deals stat damage as AE's Damage of its type, at the table's numbers", () => {
     const wolf = [
       '<unit><behavior class="NewProjectile"><array name="hit-effects">',
       '<dict>',
@@ -277,21 +305,29 @@ describe('translating a unit a HW2 skill fires', () => {
       '</dict>',
       '</array></behavior></unit>'
     ].join('\n')
-    const r = translateUnit(wolf, { weapons: { main: [], off: [] }, stats: { int: 12, lvl: 1 } })
+    const c = ctx([], { 'w.unit#StatBasedDamage.amount': 0, 'w.unit#StatBasedDamage.amount#2': 5 })
+    const r = translateUnit('w.unit', wolf, c)
     expect(r.changed).toBe(true)
-    expect(r.binds.get('int-dmg')).toEqual({ stat: 'int', times: 12 })
     expect(r.text).toContain('<string name="ice-bind">int-dmg</string>')
-    expect(r.text).toContain('<int name="physical">2</int>')
-    expect(r.text).toContain('<string name="stat">armor</string>')
-    // the skill's bind becomes the flat amount: 0.5 × 12
+    expect(r.text).toContain('<int name="physical">0</int>')
+    expect(r.text).toContain('<int name="physical">5</int>')
+    expect(r.text).not.toContain('StatBasedDamage')
+    expect([...c.applied].sort()).toEqual(['w.unit#StatBasedDamage.amount', 'w.unit#StatBasedDamage.amount#2'])
+    // the skill's bind is the table's flat number
     const skill = '<dict><string name="id">wolves</string><dict name="skill"><dict name="binds"><float name="int-dmg">0.5</float></dict></dict></dict>'
-    const out = parseSval(translateSkill(skill, { ...CTX, owned: true, unitBinds: r.binds }).text)
+    const out = parseSval(translateSkill(skill, { ...CTX, owned: true, stem: 'wolves', row: { twin: '', skill: { 'int-dmg': [6] } } }).text)
     expect(text(get(get(out, 'skill'), 'binds'), 'int-dmg')).toBe('6')
+  })
+
+  it('sets the macros an including unit sets', () => {
+    const unit = '%replace DAMAGE 35\n%include "players/rogue/units/cloud.inc"'
+    const c = ctx([], { 'cloud_2.unit#DAMAGE': 11 })
+    expect(translateUnit('cloud_2.unit', unit, c)).toMatchObject({ text: '%replace DAMAGE 11\n%include "players/rogue/units/cloud.inc"', changed: true })
   })
 
   it('leaves a unit with neither alone', () => {
     const plain = '<unit><behavior class="NewProjectile"></behavior></unit>'
-    expect(translateUnit(plain, { weapons: { main: [], off: [] }, stats: {} })).toMatchObject({ text: plain, changed: false })
+    expect(translateUnit('p.unit', plain, ctx([]))).toMatchObject({ text: plain, changed: false })
   })
 })
 
@@ -376,9 +412,10 @@ describe("a skill's summons with their numbers written in", () => {
   })
 
   it('runs the unit translation again over a copy, once its binds are written in', () => {
+    // the table's 8 is in already (the first pass); the copy's stat damage becomes AE's Damage
     const fiend = {
       'players/ranger/units/fiend.unit':
-        '<unit><behavior class="PlayerOwnedActor"><dict><string name="class">StatBasedDamage</string><string name="type">physical</string><string name="stat-bind">dmg-stat</string><float name="amount">0.5</float></dict></behavior></unit>'
+        '<unit><behavior class="PlayerOwnedActor"><dict><string name="class">StatBasedDamage</string><string name="type">physical</string><string name="stat-bind">dmg-stat</string><float name="amount">8</float></dict></behavior></unit>'
     } as Record<string, string>
     const skill =
       '<dict><string name="id">f</string><dict name="skill"><dict name="binds"><string name="u">players/ranger/units/fiend.unit</string><string name="dmg-stat">str</string></dict></dict></dict>'
@@ -386,9 +423,9 @@ describe("a skill's summons with their numbers written in", () => {
       base: 'ranger',
       variant: 'x',
       read: (p) => fiend[p] ?? null,
-      finish: (t) => translateUnit(t, { weapons: { main: [], off: [] }, stats: { str: 12 } }).text
+      finish: (t) => translateUnit('', t, { elements: { main: [], off: [] }, constants: {}, applied: new Set() }).text
     })
-    expect(done.files.get('players/ranger/units/fiend__x_b.unit')).toContain('<int name="physical">6</int>')
+    expect(done.files.get('players/ranger/units/fiend__x_b.unit')).toContain('<int name="physical">8</int>')
   })
 
   it('leaves a skill with no summon as it is', () => {
@@ -537,6 +574,88 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const buffs = builds.get('paladin')!.overlay.get('tweak/buffs/buffs_paladin.sval')!
     expect(buffs).toContain('inner_flame_1')
     expect(buffs).not.toMatch(/resistance/i)
+  })
+
+  const hw2Read = (p: string): string | null => sources.read(p)
+
+  it("name every number in the twin table: no HW2 flat number reaches AE unless it says why", () => {
+    for (const v of HW2_VARIANTS) {
+      for (const stem of [v.attack, ...v.actives, ...v.passives]) {
+        for (const s of hw2SkillSites(v.base, stem, hw2Read)) {
+          const where = `${v.base} ${stem} ${s.id}`
+          expect(s.covered, where).toBeDefined()
+          // AE classes have no weapon or attributes: those numbers can't be HW2's
+          if (s.role === 'weapon' || s.role === 'stat') {
+            const row = skillBalance(v.base, stem, v.id)
+            const value = s.id.includes('#') ? HW2_BALANCE[v.base].constants[s.id] : (row?.skill?.[s.id] ?? Object.values(row?.talents ?? {}).find((t) => t[s.id] !== undefined)?.[s.id])
+            expect(isKeep(value), where).toBe(false)
+          }
+        }
+      }
+    }
+  })
+
+  it("give each table row as many values as the skill sells levels", () => {
+    for (const v of HW2_VARIANTS) {
+      for (const stem of [v.attack, ...v.actives, ...v.passives]) {
+        const row = skillBalance(v.base, stem, v.id)
+        if (row === undefined) continue
+        const root = parseSval(expandSvalMacros(hw2Read(`players/${v.base}/skills/${stem}.sval`)!))
+        const ranks = (get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict').length
+        const levels = row.levels ?? ranks
+        for (const [site, value] of Object.entries(row.skill ?? {})) {
+          if (!isKeep(value)) expect([1, levels + 1], `${stem} ${site}`).toContain(value.length)
+        }
+        for (const [id, sites] of Object.entries(row.talents ?? {})) {
+          const talent = get(root, 'modifier-skills')?.children.find((t) => text(t, 'id') === id)
+          expect(talent, `${stem} ${id}`).toBeDefined()
+          const count = 1 + (get(talent, 'upgrades')?.children.filter((u) => u.tag === 'dict').length ?? 0)
+          for (const [site, value] of Object.entries(sites)) if (!isKeep(value)) expect([1, count], `${stem} ${id} ${site}`).toContain(value.length)
+        }
+      }
+    }
+  })
+
+  it("write every constant of the table somewhere", () => {
+    for (const [base, b] of builds) expect(b.notes.filter((n) => n.includes("twin table's constant")), base).toEqual([])
+  })
+
+  it("deal Arcane Bolt's AE numbers, Fireball's: 16, then 21/26/30/35/40", () => {
+    const fire = hw2VariantsOf('wizard').find((v) => v.id === 'fire')!
+    const bolt = parseSval(builds.get('wizard')!.overlay.get(variantSkillPath(fire, 'wiz_arcane_bolt'))!)
+    expect(text(get(get(bolt, 'skill'), 'binds'), 'proj-damage')).toBe('16')
+    const rank = get(bolt, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'wiz_arcane_bolt_rank')!
+    const levels = [get(rank, 'skill'), ...get(rank, 'upgrades')!.children]
+    expect(levels.map((l) => text(get(l, 'binds'), 'proj-damage'))).toEqual(['21', '26', '30', '35', '40'])
+  })
+
+  it("give the wolf the table's health and bite at each level", () => {
+    const beast = hw2VariantsOf('ranger').find((v) => v.id === 'beastmaster')!
+    const b = builds.get('ranger')!
+    const wolf = parseSval(b.overlay.get(variantSkillPath(beast, 'ran_summon_wolf'))!)
+    const rank = get(wolf, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'ran_wolf_rank')!
+    const levels = [get(wolf, 'skill'), get(rank, 'skill'), ...get(rank, 'upgrades')!.children]
+    expect(levels).toHaveLength(3)
+    const units = levels.map((l) => [...b.overlay].find(([p]) => p === text(get(l, 'binds'), 'wolf-unit'))?.[1] ?? '')
+    const incOf = (unit: string): string => b.overlay.get(/%include "([^"]+)"/.exec(unit)?.[1] ?? '') ?? unit
+    expect(units.map((u) => /<int name="hp">(\d+)<\/int>/.exec(incOf(u))?.[1])).toEqual(['300', '500', '700'])
+    expect(units.map((u) => /<\w+ name="physical">(\d+)<\/\w+>/.exec(incOf(u))?.[1])).toEqual(['15', '20', '25'])
+  })
+
+  it("take each build's body from its AE twin", () => {
+    const twins: Record<Hw2ClassId, [string, string, string]> = {
+      wizard: ['35', '75', '1.6'],
+      paladin: ['75', '50', '0.9'],
+      ranger: ['50', '50', '1'],
+      rogue: ['40', '40', '1'],
+      warlock: ['75', '75', '1.6']
+    }
+    for (const [base, b] of builds) {
+      const classes = parseSval(b.files[0].text.replace(/<loader[^>]*>[^<]*<\/loader>/, ''))
+      for (const d of classes.children) {
+        expect([text(d, 'base-health'), text(d, 'base-mana'), String(Number(text(d, 'base-mana-regen')))], `${base} ${text(d, 'id')}`).toEqual(twins[base])
+      }
+    }
   })
 
   it('build the same files every time', () => {

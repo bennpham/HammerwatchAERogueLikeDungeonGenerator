@@ -125,7 +125,7 @@ projectiles.
 | Bow Shot | Bow | 12 → 17/22/27/32/37 (0.3 s charge kept) | 0 | 120 | owned; levels off1–5: 700/1,600/2,700/4,000/6,000 |
 | Dodge Roll | Charge | +15% move speed for 2 s (HW2's) | 10 | 250 | owned |
 | Wolf Companion | Gargoyle | one wolf: bite 15 → 20/25, health 300 → 500/700 (HW2's health: AE's gargoyle can't be hit, a wolf can) | 35 | 10,000 | buy def2 900; levels def3/4: 2,000/3,000 |
-| Spectral Wolf Pack | Gargoyle | 6 → 8/10 wolves, each bite 10 physical (their HW2 attribute damage made flat) | 60 | 20,000 | buy off3 2,200; levels off4/5: 3,500/4,500 |
+| Spectral Wolf Pack | Gargoyle | 6 → 8/10 wolves, each bite 5 physical and 5 ice (their HW2 strength and intelligence damage made flat) | 60 | 20,000 | buy off3 2,200; levels off4/5: 3,500/4,500 |
 | Enchanted Arrows | Flurry | each stored arrow 18 → 24/30/36 (1.5× Bow), 3 → 4/5/6 charges | 10 | 0 (the charges limit it) | buy off3 1,800; levels off3/4/5: 2,000/3,500/4,000 |
 | Rain of Arrows | Flurry | each arrow 8 → 11/14. Thundercaller talent: 36/72/144 (× R) | 50 | 750 | buy off3 1,800; levels off4/5: 3,500/4,000 |
 | Entangle | Overgrowth | roots, plus 5 per 0.5 s → 8/12/17 for 4/5/6 s (HW2's: Overgrowth deals nothing) | 20 | 1,000 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
@@ -135,7 +135,7 @@ projectiles.
 | Wicked Sprouts | Combustion | thorns on spell cast 8 → 12/16 (HW2's is per player level, and AE has none) | — | — | buy off2 1,200; levels off3/4: 1,800/3,000 |
 | Archer's Concentration | passive | +10/20/30% bow damage when not hit for 4 s (HW2's) | — | — | buy def3 2,000 |
 | Barkskin | passive | 5 stacks of +4/6/8 armor (rule 3) | — | — | buy def2 1,200 |
-| Nature's Scorn | passive | +10/20/30% ice and lightning damage (HW2's). Its penetration goes; freeze on crit stays. Storm Strider's bolt: 9 (× R) | — | — | buy def4 3,000 |
+| Nature's Scorn | passive | +10/20/30% ice and lightning damage (HW2's). Its penetration goes; freeze on crit stays. Storm Strider's bolt: 6 (dexterity 16 × 0.5 × R) | — | — | buy def4 3,000 |
 
 ## Paladin (twin: AE paladin, plus AE's Shield)
 
@@ -147,7 +147,7 @@ projectiles.
 | Judgement | Ice Comet | 50 → 80/110/150 in its area. Trial by Fire: 15/23/34/49 per 0.5 s (× R) | 30 | 1,000 | buy off3 2,200; levels off3/4/5: 1,800/2,400/3,200 |
 | Lay on Hands | Healing | heals 30 → 40/50/60 at once (HW2's 60–300 is up to 4× an AE paladin's 75 health) | 30 | 13,000 | buy def2 700; levels def3/4/5: 1,700/2,600/3,500 |
 | Battle Banner | (none) | **change, your call:** +25/35/50% damage and attack speed for 15 s. HW2's +10/20/30% "did nothing" in play | 40 | 30,000 | buy def3 1,500 |
-| Zealous Onslaught | Charge | contact damage 23 → 26/30/33 while charging up to 4 s. Lance talent: 76/152/228 (× R) | 30 | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
+| Zealous Onslaught | Charge | contact damage 23 → 26/30/33 while charging up to 4 s. Lance talent: 38/76/114 (HW2's 50/100/150 × R) | 30 | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
 | Pillar of Light | Meteor Strike | 120 physical + fire → 160/200, and blinds | 60 | 1,000 | buy off3 2,200; levels off4/5: 4,000/5,000 |
 | Crusader | passive | per kill stack: +1% move speed, +2/4% damage (HW2's) | — | — | buy off3 2,000 |
 | Shining Knight | passive | +10/20/40 armor (rule 3) | — | — | buy def2 1,200 |
@@ -166,8 +166,8 @@ projectiles.
 | Lunge | Charge | 9 (Charge's 1.75 × Knives 5) → 10/11/13 | 10 | 250 | owned |
 | Shadow Step | (none) | undetected for 5/7.5/10 s (HW2's) | 30 | 20,000 | buy def3 1,200 |
 | Mortal Strike | Ice Comet | one target, 50 → 80/110 | 35 | 1,000 | buy off3 2,200; levels off4/5: 2,400/3,200 |
-| Grenade | Bomb | 30 → 43/57/72. Incendiary ground: 4/6/8/11 per 0.5 s (× R) | 20 | 100 | buy off2 900; levels off2/3/3: 900/2,000/3,200 |
-| Pressure Trap | Bomb | 30 → 43/57/72, and cripples; at most 2/4/6/8 traps | 15 | 200 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
+| Grenade | Bomb | 30 → 43/57/72. Incendiary ground: 4/6/9/12 per 0.5 s (× R). Cluster bombs half the grenade's: 15/22/29/36 | 20 | 100 | buy off2 900; levels off2/3/3: 900/2,000/3,200 |
+| Pressure Trap | Bomb | 30 → 43/57/72, split 2:1 physical and lightning as HW2's, and cripples; at most 2/4/6/8 traps | 15 | 200 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
 | Flurry of Blades | Knife Fan | three strikes of 10 → 16/23/30, evading while it lasts | 20 | 1,000 | buy off2 1,000; levels off2/3/3: 1,700/3,100/4,300 |
 | Whirling Death | Holy Storm | 10 per 0.25 s → 13/16 for 2.5–4 s | 30 | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
 | Smoke Screen | Smoke Bomb | a zone giving 20% evasion for 7/10/14 s (HW2's) | 25 | 30,000 | buy def3 1,200; levels def4/5: 2,000/2,600 |
@@ -176,7 +176,7 @@ projectiles.
 | Poisoner | passive | +10/20/30% poison damage (HW2's). Coated Blades: 3/4/5 poison a hit (HW2's intelligence-based damage made flat) | — | — | buy off3 2,000 |
 | Evasion | passive | 5/10/15/20% evasion (HW2's). Counter talent: 15/20/25 (3/4/5 × Knives 5) | — | — | buy def2 1,200 |
 | Slice and Dice | passive | +1/1.5/2% attack speed per stack (HW2's). Parry talent: blocks 30/40/50 (HW2's) | — | — | buy off2 1,200 |
-| Arcane Trickster | passive | +3/5/6 fire and lightning a hit (× R). Zap and Searing Knife talents: 9/19/31 (× R) | — | — | buy off4 3,000 |
+| Arcane Trickster | passive | +3/5/6 fire and lightning a hit (× R). Zap talent: 9/16/22, Searing Knife: 9 (HW2's × R) | — | — | buy off4 3,000 |
 
 ## Warlock (twin: AE warlock)
 
@@ -184,7 +184,7 @@ projectiles.
 |---|---|---|---|---|---|
 | Soul Dagger | Dagger | 9 → 14/20/26/32/38, split like HW2's (half physical, half poison). Soul projectiles at 50% | 0 | 150 | owned; levels off1–5: 700/1,600/2,700/3,900/5,200 |
 | Dimensional Step | Charge | invulnerable while dashing. Rift talent: 5/10/15/20 pure (× R) | 10 | 250 | owned |
-| Summon Fiends | Gargoyle | each fiend bites 8 (its HW2 strength damage made flat), health 100 → 200/300/400, lives 4/6/8/10 s, up to 10. No Soul Essence (PR #25). Explosive talent: 20/30/45 (× R) | 10 a fiend | 0 | buy def2 900; levels def3/4/5: 2,000/3,000/4,000 |
+| Summon Fiends | Gargoyle | each fiend bites 8 (its HW2 strength damage made flat), health 100 → 200/300/400, lives 4/6/8/10 s, up to 10. No Soul Essence (PR #25). Explosive talent: 10/15/23 (HW2's 20/30/45 × R) | 10 a fiend | 0 | buy def2 900; levels def3/4/5: 2,000/3,000/4,000 |
 | Possession | (none) | costs 50% health: +100/150/200% damage for up to 15 s (HW2's). Hellfire talent: 20/40/60 (× R) | 0 | 30,000 | buy off4 3,000 |
 | Vortex of Souls | Electrical Storm | 16 per 0.25 s → 28/40 for 8/10/12 s | 120 | = duration | buy off3 2,200; levels off4/5: 3,500/4,500 |
 | Dark Ritual | Meteor Strike | 150 pure → 200/250 after 3 s; allies get 10/15/20% life leech (HW2's) | 50 | 10,000 | buy off3 2,200; levels off4/5: 4,000/5,000 |
@@ -196,6 +196,33 @@ projectiles.
 | Soul Harvester | passive | 20/30/40/50% Soul Essence on a kill (see "your call" above) | — | — | buy off2 1,200 |
 | Aura of Atrophy | passive | weakens enemies within 50/60/80 (HW2's) | — | — | buy def3 2,000 |
 | Malevolent Casting | passive | pure damage of 50% of your current mana every 100/75/50 mana spent (relative, HW2's) | — | — | buy off3 2,000 |
+
+## Numbers set by the rules, not listed above
+
+The code (`src/generator/custom/hw2/classes/table.ts`) names every flat number the 20 builds carry: 232 of them.
+A test fails on any it doesn't name. Those the tables above don't list follow the rules:
+
+- **Damage HW2 added per player level** (meteors, novas, bombs, traps, the wolf's bite, Ritual) is 0: the twin's
+  number is the whole hit. Wicked Sprouts' thorns are the exception: per level was all they had, so they take
+  the table's 8/12/16.
+- **Talents' and units' flat damage** is × R: the Duplicate's lightning 68, Arc Lightning's chain 34, Frost Nova's
+  copy 17, the fire aura 6/17/34, Poison Cloud 6/11/17, Bolas 3/6/11, Soul Vortex's sparks 5, Hellfire
+  20/40/60.
+- **Attribute damage** is the attribute at HW2's level 1 × its multiple × R: Wind Weaver's slashes 6/9/12,
+  Flaming Mace 2/3/4, Sundering Hammer 4/5/7, the fiend's second strike 1 and fireball 2, Demon's Tail's strength
+  6. Strong Arm would round to 1/1/2/3, so it's a quarter of the knife instead: 1/2/3/4.
+- **Weapon multiples** are × the twin attack's base: the Duplicate's bolts 8, the bow's splinters 3, the shadow's
+  strikes 3, the dagger's cleave 9/11/14, the blackjack strike 1–6, Whirling Death's knives 3/4/5.
+- **Kept as HW2's:**
+  - the shared bleed (6–8 a tick), which HW2's monsters inflict too;
+  - the warlock dash's heal, a share of max health.
+- **Changed with a reason:**
+  - Entangle's heal is × R: 4/9/13/17.
+  - Shadow Step's regen is a fifth of HW2's: 1/2/4 a second. AE's regen tops out at 1–2.
+  - Malevolent Casting deals 20 pure. HW2 dealt half your current mana; AE has nothing that reads current mana,
+    so 20 is about half of a mid-fight pool (the AE warlock holds 75).
+- **Cooldowns "= duration"** for skills whose duration grows per level are the longest duration: Soul Vortex
+  12,000, Shadow Tendrils 9,000.
 
 ## Decisions needed
 

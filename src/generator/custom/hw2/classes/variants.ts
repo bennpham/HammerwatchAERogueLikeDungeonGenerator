@@ -11,8 +11,13 @@ export type Hw2ClassId = 'paladin' | 'ranger' | 'rogue' | 'wizard' | 'warlock'
 
 export type DamageElement = 'physical' | 'fire' | 'ice' | 'lightning' | 'poison' | 'pure'
 
-/** One weapon's damage, by element: what HW2's `PlayerDamage` multiplies. */
-export type WeaponDamage = ReadonlyArray<{ element: DamageElement; damage: number }>
+/**
+ * The elements a HW2 weapon deals, each with its share: what HW2's
+ * `PlayerDamage` (a multiple of the weapon in hand) deals as AE's flat
+ * `Damage`, the twin table's number split by these shares (the warlock's
+ * dagger: half physical, half poison).
+ */
+export type WeaponElements = ReadonlyArray<{ element: DamageElement; share: number }>
 
 export interface Hw2ClassBase {
   id: Hw2ClassId
@@ -24,28 +29,29 @@ export interface Hw2ClassBase {
    */
   aeTwin: string
   /**
-   * The HW2 starting weapons (`tweak/items/equipment/equipment_start.inc`,
-   * `Modifiers::DamageAdd`). HW2 skills deal a multiple of the weapon in hand;
-   * AE classes hold none, so that multiple becomes flat damage against these.
+   * The elements of HW2's starting weapons, by hand
+   * (`tweak/items/equipment/equipment_start.inc`, `Modifiers::DamageAdd`). Their
+   * damage isn't used: the twin table (table.ts) sets every number.
    */
-  mainhand: WeaponDamage
-  offhand: WeaponDamage
+  weapon: Readonly<Record<'main' | 'off', WeaponElements>>
 }
 
 export const HW2_CLASS_BASES: Readonly<Record<Hw2ClassId, Hw2ClassBase>> = {
-  wizard: { id: 'wizard', label: 'Wizard', aeTwin: 'wizard', mainhand: [{ element: 'fire', damage: 14 }], offhand: [{ element: 'ice', damage: 35 }] },
-  paladin: { id: 'paladin', label: 'Paladin', aeTwin: 'paladin', mainhand: [{ element: 'physical', damage: 17 }], offhand: [] },
-  ranger: { id: 'ranger', label: 'Ranger', aeTwin: 'ranger', mainhand: [{ element: 'physical', damage: 18 }], offhand: [{ element: 'physical', damage: 30 }] },
-  rogue: { id: 'rogue', label: 'Rogue', aeTwin: 'thief', mainhand: [{ element: 'physical', damage: 16 }], offhand: [{ element: 'physical', damage: 14 }] },
+  wizard: { id: 'wizard', label: 'Wizard', aeTwin: 'wizard', weapon: { main: [{ element: 'fire', share: 1 }], off: [{ element: 'ice', share: 1 }] } },
+  paladin: { id: 'paladin', label: 'Paladin', aeTwin: 'paladin', weapon: { main: [{ element: 'physical', share: 1 }], off: [] } },
+  ranger: { id: 'ranger', label: 'Ranger', aeTwin: 'ranger', weapon: { main: [{ element: 'physical', share: 1 }], off: [{ element: 'physical', share: 1 }] } },
+  rogue: { id: 'rogue', label: 'Rogue', aeTwin: 'thief', weapon: { main: [{ element: 'physical', share: 1 }], off: [{ element: 'physical', share: 1 }] } },
   warlock: {
     id: 'warlock',
     label: 'Warlock',
     aeTwin: 'warlock',
-    mainhand: [
-      { element: 'physical', damage: 9 },
-      { element: 'poison', damage: 9 }
-    ],
-    offhand: []
+    weapon: {
+      main: [
+        { element: 'physical', share: 0.5 },
+        { element: 'poison', share: 0.5 }
+      ],
+      off: []
+    }
   }
 }
 
@@ -63,7 +69,7 @@ export interface Hw2Variant {
   passives: readonly [string, string]
   /**
    * The main-hand weapon's element, where HW2 takes it from the weapon held:
-   * the wizard's bolts. Its damage stays the starting weapon's.
+   * the wizard's bolts.
    */
   element?: DamageElement
   /**

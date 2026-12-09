@@ -4,7 +4,6 @@
 // on the shipped skill files. Needs both installs.
 import { describe, expect, it } from 'vitest'
 import { PLAYER_STOCK, buildPlayerData, classModVersion, playerOverrides, playerPresetById, statKey } from '../src/generator/players'
-import { hw2Body, hw2ClassOf } from '../src/generator/players/presets'
 import { hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import { classModsState } from '../src/main/custom/classMods/state'
 import { classModFiles } from '../src/main/custom/classMods/files'
@@ -93,10 +92,11 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
     const snapshot = hw2ClassMod('wizard', HW2_ROOT, AE_ROOT).read.snapshot!
     const data = buildPlayerData(PLAYER_STOCK, [snapshot])
     const fire = 'hw2-wizard~hw2_wizard_fire'
-    // the class file starts at HW2's level-1 body
-    expect(data.fieldMap.get(statKey(fire, 'base-health'))!.stock).toBe(hw2Body(hw2ClassOf('hw2-wizard')!, 1).maxHealth)
+    // the class file starts at its AE twin's body (the twin table's rule 8), as AE's wizard does
+    const aeWizard = data.fieldMap.get(statKey('wizard', 'base-health'))!.stock
+    expect(data.fieldMap.get(statKey(fire, 'base-health'))!.stock).toBe(aeWizard)
     const t = playerPresetById('hw2-level-50')!.build(data)
-    expect(t[statKey(fire, 'base-health')]).toBeGreaterThan(hw2Body(hw2ClassOf('hw2-wizard')!, 1).maxHealth)
+    expect(t[statKey(fire, 'base-health')]).toBeGreaterThan(aeWizard)
     // its health ladder is its own copy's, not AE's wizard's
     const plain = playerPresetById('hw2-level-50')!.build()
     const aeLadder = Object.keys(plain).filter((k) => k.includes('wiz_misc_health') && !k.includes('~'))

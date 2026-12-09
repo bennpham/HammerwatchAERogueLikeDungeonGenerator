@@ -2,13 +2,14 @@
  * One Hammerwatch 2 skill file (or a unit it fires) rewritten for AE. Pure:
  * text in, text out. What changes, and why:
  *
- * - **Weapon damage → flat.** HW2 deals `PlayerDamage`, a multiple of the
- *   weapon in hand; AE classes hold none, so it would deal nothing. Each becomes
- *   AE's `Damage` per element of the class's HW2 starting weapon, and the bind it
- *   read is scaled by that weapon's damage (`proj-damage` 1.2 × 14 → 17).
- * - **Stamina** is gone from AE (`PointCost` is health and mana): every
- *   `stamina-*` key and `GivePercentageStamina` effect is dropped, so a dash
- *   is held back by its cooldown alone.
+ * - **Numbers are AE's.** Every flat number (`sites.ts`) takes the twin
+ *   table's value (`table.ts`), tuned against the AE skill in the same role
+ *   (Arcane Bolt ← Fireball). HW2's `PlayerDamage` (a multiple of the weapon in
+ *   hand; AE classes hold none) and `StatBasedDamage` (per point of an
+ *   attribute or level; AE's reads only `str`/`dex`/`int` amounts) become AE's
+ *   `Damage`, per element of the weapon or the damage's type. A skill's ranks
+ *   are folded into (or copied out to) the table's level count.
+ * - **Gone: stamina, attributes, elemental resistance** (`stripUnsupported`).
  * - **The shop.** HW2 buys skills with skill points by tier; AE's shop sells by
  *   gold in columns (`off1`–`off5`, `def1`–`def4`). A bought skill, each talent
  *   (modifier skill) and each talent level gets `category`, `cost` and `lvl`.
@@ -26,15 +27,25 @@
  *   default scene is that element's, and its hit effect plays from that
  *   element's bind.
  */
-import { fmtNum, parseSval, writeSvalNode } from '../../../ae/sval'
+import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
-import type { Hw2SkillTweak, WeaponDamage } from './variants'
+import { MACRO, editUnitDicts, entryList, entryName, forEachConstant, isNumeric, sharedFile } from './sites'
+import { isKeep } from './table'
+import type { ClassBalance, Num, SkillBalance } from './table'
+import type { Hw2SkillTweak, WeaponElements } from './variants'
 
 export type Hand = 'main' | 'off'
 
-/** How a damage bind's value turns flat: by the weapon in a hand, or times a stat. */
-export type BindScale = Hand | { stat: string; times: number; /** false for a regen, which keeps its decimals */ whole?: boolean }
+/** The class's weapon elements by hand, the main hand in the build's element. */
+export type Elements = Readonly<Record<Hand, WeaponElements>>
+
+/** The table's constants for the class, and where each one written is noted. */
+export interface ConstantContext {
+  constants: ClassBalance['constants']
+  /** filled in: the constant ids written (or kept) */
+  applied: Set<string>
+}
 
 /** HW2's English text by key (no leading dot). */
 export type Hw2Lang = ReadonlyMap<string, string>
@@ -105,48 +116,98 @@ export function elementBind(bind: string, index: number, element: string): strin
   return index === 0 ? bind : `${bind}__${element}`
 }
 
+/** A total split by the weapon's shares, rounded; the last takes what's left (9 → 5 physical, 4 poison). */
+export function splitDamage(total: number, weapon: WeaponElements): number[] {
+  const whole = Math.round(total)
+  if (weapon.length <= 1) return [whole]
+  const out = weapon.map((w) => Math.round(total * w.share))
+  out[out.length - 1] = whole - out.slice(0, -1).reduce((a, b) => a + b, 0)
+  return out
+}
+
+/** The elements of the weapon in a hand; an empty off hand (the paladin's) deals the main hand's. */
+function weaponIn(elements: Elements, hand: Hand): WeaponElements {
+  return elements[hand].length > 0 ? elements[hand] : elements.main
+}
+
 /**
- * A `PlayerDamage` dict's children as AE `Damage`'s: one `<element>-bind` (or a
- * constant `<element>`) per element of the weapon. Records the bind and hand.
+ * A `PlayerDamage` dict as AE's `Damage`: one `<element>-bind` per element of
+ * the weapon in hand, reading the bind the table sets (split by
+ * `writeSite`), or a constant (the table's total, written in by
+ * `applyConstants`) split by the weapon's shares. Records the bind and hand.
  */
-function flatDamage(dict: SvalNode, weapons: Readonly<Record<Hand, WeaponDamage>>, binds: Map<string, BindScale>, notes: string[]): void {
+function playerToDamage(dict: SvalNode, elements: Elements, weaponBinds: Map<string, Hand>): void {
   const hand: Hand = textOf(dict, 'off-hand') === 'true' || textOf(dict, 'off-hand') === 't' ? 'off' : 'main'
-  const weapon = weapons[hand]
+  const weapon = weaponIn(elements, hand)
   const bind = textOf(dict, 'mul-bind')
-  const mulText = textOf(dict, 'mul')
   const kept = dict.children.filter((c) => !['class', 'off-hand', 'mul-bind', 'mul'].includes(c.name ?? ''))
   const out: SvalNode[] = [scalar('string', 'class', 'Damage')]
-  if (weapon.length === 0) notes.push(`a ${hand}-hand PlayerDamage, but HW2's starting ${hand}-hand deals nothing: it deals nothing here too`)
-  weapon.forEach((w, i) => {
-    if (bind !== undefined) out.push(scalar('string', `${w.element}-bind`, elementBind(bind, i, w.element)))
-    else out.push(scalar('int', w.element, String(Math.round(Number(mulText ?? '1') * w.damage))))
-  })
-  if (bind !== undefined) binds.set(bind, hand)
+  if (bind !== undefined) {
+    weapon.forEach((w, i) => out.push(scalar('string', `${w.element}-bind`, elementBind(bind, i, w.element))))
+    weaponBinds.set(bind, hand)
+  } else {
+    const parts = splitDamage(Number(textOf(dict, 'mul') ?? '0'), weapon)
+    weapon.forEach((w, i) => out.push(scalar('int', w.element, String(parts[i]))))
+  }
   dict.children = [...out, ...kept]
 }
 
 /**
- * HW2's `StatBasedDamage` (an amount per point of the player's strength,
- * dexterity, intelligence or level) as AE `Damage`, flat at the build's HW2
- * level-1 stats: AE classes have no attributes, and AE's own StatBasedDamage
- * reads `str`/`dex`/`int` amounts, not HW2's `stat` and `amount`. So HW2's
- * spectral wolves dealt nothing (2026-11-30). Stats the build has no number
- * for (armor, current mana) stay as they are. Records the bind and its stat.
+ * HW2's `StatBasedDamage` (an amount per point of strength, dexterity,
+ * intelligence, level, armor or current mana) as AE's `Damage` of its type:
+ * AE's own reads only `str`/`dex`/`int` amounts, and AE classes have none, so
+ * HW2's spectral wolves dealt nothing (2026-11-30). The amount, a bind or a
+ * constant (or a macro an including unit sets), is the table's flat number.
  */
-function flatStatDamage(dict: SvalNode, stats: Readonly<Record<string, number>>, binds: Map<string, BindScale>): void {
-  const stat = textOf(dict, 'stat')
-  const times = stat === undefined ? undefined : stats[stat]
-  if (stat === undefined || times === undefined) return
+function statToDamage(dict: SvalNode): void {
   const type = textOf(dict, 'type') ?? 'physical'
   const bind = textOf(dict, 'amount-bind')
-  const amount = Number(textOf(dict, 'amount') ?? '0')
-  const kept = dict.children.filter((c) => !['class', 'type', 'stat', 'amount', 'amount-bind'].includes(c.name ?? ''))
+  const amount = textOf(dict, 'amount') ?? '0'
+  const kept = dict.children.filter((c) => !['class', 'type', 'stat', 'stat-bind', 'amount', 'amount-bind'].includes(c.name ?? ''))
   const out: SvalNode[] = [scalar('string', 'class', 'Damage')]
-  if (bind !== undefined) {
-    out.push(scalar('string', `${type}-bind`, bind))
-    binds.set(bind, { stat, times })
-  } else out.push(scalar('int', type, String(Math.round(amount * times))))
+  if (bind !== undefined) out.push(scalar('string', `${type}-bind`, bind))
+  else out.push(scalar('int', type, MACRO.test(amount) ? amount : String(Math.round(Number(amount)))))
   dict.children = [...out, ...kept]
+}
+
+/** Every `PlayerDamage` and `StatBasedDamage` in a tree as AE's `Damage`. */
+function toDamage(root: SvalNode, elements: Elements, weaponBinds: Map<string, Hand>): void {
+  walk(root, (n) => {
+    if (classOf(n) === 'PlayerDamage') playerToDamage(n, elements, weaponBinds)
+    else if (classOf(n) === 'StatBasedDamage') statToDamage(n)
+  })
+}
+
+/** A node set to a table value: a whole number in an `int`, else a `float`; a vector of fractions is a `vec2`. */
+function setValue(node: SvalNode, v: Num): void {
+  node.text = String(v)
+  if (typeof v === 'string') {
+    if (/^ivec/.test(node.tag) && v.includes('.')) node.tag = node.tag.slice(1)
+  } else if (node.tag === 'int' && !Number.isInteger(v)) node.tag = 'float'
+}
+
+function valueNode(name: string, v: Num, like?: SvalNode): SvalNode {
+  const n = scalar(like?.tag ?? (typeof v === 'string' ? 'vec2' : Number.isInteger(v) ? 'int' : 'float'), name, '')
+  setValue(n, v)
+  return n
+}
+
+/**
+ * The table's constants written into a tree read as `file` (ids as
+ * `sites.ts` names them; `seen` is shared across one unit's dicts).
+ */
+function applyConstants(tree: SvalNode, file: string, ctx: ConstantContext, seen?: Map<string, number>): void {
+  forEachConstant(
+    tree,
+    file,
+    (id, _dict, node) => {
+      const v = ctx.constants[id]
+      if (v === undefined) return
+      ctx.applied.add(id)
+      if (!isKeep(v)) setValue(node, v)
+    },
+    seen
+  )
 }
 
 const ATTRIBUTES = new Set(['str', 'dex', 'int'])
@@ -303,31 +364,123 @@ function effective(node: SvalNode, dead: ReadonlySet<string>): boolean {
   return false
 }
 
-/** Every `binds` value a damage bind names, made flat: times the weapon's damage (per element), or times the stat. */
-function scaleBinds(root: SvalNode, binds: ReadonlyMap<string, BindScale>, weapons: Readonly<Record<Hand, WeaponDamage>>): void {
-  if (binds.size === 0) return
+// ---- the table's levels ----------------------------------------------------
+
+/** `b` over `a`: its keys win, a `binds` dict merged key by key. */
+function mergeLevel(a: SvalNode, b: SvalNode): SvalNode {
+  const out = clone(a)
+  for (const c of b.children) {
+    const at = c.name === undefined ? -1 : out.children.findIndex((k) => k.name === c.name)
+    if (at < 0) out.children.push(clone(c))
+    else if (c.name === 'binds' && c.tag === 'dict' && out.children[at].tag === 'dict') out.children[at] = mergeLevel(out.children[at], c)
+    else out.children[at] = clone(c)
+  }
+  return out
+}
+
+/**
+ * A skill's ranks as `n` levels, each whole (every rank before it merged in,
+ * so a level reads the same whether AE stacks upgrades or replaces them).
+ * HW2's ranks spread evenly over them: its ranks 1–5 onto 3 levels are 2, 4
+ * and 5; past HW2's last rank, a level is a copy of it (the table sets its
+ * numbers).
+ */
+function reshapeRanks(root: SvalNode, n: number): void {
+  const upgrades = get(root, 'upgrades')
+  const ranks = (upgrades?.children ?? []).filter((u) => u.tag === 'dict')
+  const m = ranks.length
+  const whole: SvalNode[] = []
+  ranks.forEach((r, i) => whole.push(i === 0 ? clone(r) : mergeLevel(whole[i - 1], r)))
+  const out: SvalNode[] = []
+  for (let i = 1; i <= n; i++) out.push(m === 0 ? container('dict', undefined, []) : clone(whole[Math.ceil((i * m) / n) - 1]))
+  if (upgrades !== undefined) upgrades.children = out
+  else if (out.length > 0) put(root, container('array', 'upgrades', out), 'skill')
+}
+
+/** The binds a site writes: itself, or one per element of a weapon bind past the first. */
+function siteNames(site: string, weaponBinds: ReadonlyMap<string, Hand>, elements: Elements): string[] {
+  const hand = weaponBinds.get(site)
+  if (hand === undefined) return [site]
+  return weaponIn(elements, hand).map((w, i) => elementBind(site, i, w.element))
+}
+
+/** A level dict's site set: `mana-cost` and `cooldown` on it, any other in its `binds` (a weapon bind split by its shares). */
+function writeSite(level: SvalNode, site: string, v: Num, weaponBinds: ReadonlyMap<string, Hand>, elements: Elements): void {
+  if (site === 'mana-cost' || site === 'cooldown') {
+    const old = get(level, site)
+    put(level, valueNode(site, v, old?.tag === 'float' ? old : undefined))
+    return
+  }
+  let binds = get(level, 'binds')
+  if (binds === undefined) level.children.push((binds = container('dict', 'binds', [])))
+  const names = siteNames(site, weaponBinds, elements)
+  const hand = weaponBinds.get(site)
+  const parts = hand === undefined || typeof v === 'string' ? [v] : splitDamage(v, weaponIn(elements, hand))
+  const like = get(binds, site)
+  names.forEach((name, i) => put(binds, valueNode(name, parts[i], like), i === 0 ? undefined : names[i - 1]))
+}
+
+/**
+ * A custom stat fed by a weapon bind, split like it: the warlock's dagger adds
+ * `dagger-dmg` to the stat `proj-damage`, which its soul projectiles deal as
+ * `physical-bind proj-damage` and `poison-bind proj-damage__poison`. So the
+ * stat gets a copy per element past the first, fed by that element's bind.
+ */
+function splitCustomStats(root: SvalNode, weaponBinds: ReadonlyMap<string, Hand>, elements: Elements): void {
   walk(root, (n) => {
-    if (n.tag !== 'dict' || n.name !== 'binds') return
+    if (n.tag !== 'array') return
     const out: SvalNode[] = []
     for (const c of n.children) {
-      const scale = c.name === undefined ? undefined : binds.get(c.name)
-      if (scale === undefined || (c.tag !== 'int' && c.tag !== 'float')) {
-        out.push(c)
-        continue
-      }
-      const v = Number(c.text.trim())
-      if (typeof scale !== 'string') {
-        if (scale.whole === false) out.push(scalar('float', c.name!, fmtNum(Math.round(v * scale.times * 100) / 100)))
-        else out.push(scalar('int', c.name!, String(v > 0 ? Math.max(1, Math.round(v * scale.times)) : 0)))
-        continue
-      }
-      weapons[scale].forEach((w, i) => {
-        const dmg = v > 0 ? Math.max(1, Math.round(v * w.damage)) : 0
-        out.push(scalar('int', elementBind(c.name!, i, w.element), String(dmg)))
+      out.push(c)
+      const bind = classOf(c) === 'Modifiers::CustomStat' ? textOf(c, 'add-bind') : undefined
+      const hand = bind === undefined ? undefined : weaponBinds.get(bind)
+      const name = textOf(c, 'name')
+      if (bind === undefined || hand === undefined || name === undefined) continue
+      weaponIn(elements, hand).forEach((w, i) => {
+        if (i === 0) return
+        const copy = clone(c)
+        put(copy, scalar('string', 'name', elementBind(name, i, w.element)))
+        put(copy, scalar('string', 'add-bind', elementBind(bind, i, w.element)))
+        out.push(copy)
       })
     }
     n.children = out
   })
+}
+
+/** A level dict without a site: it reads the base's. */
+function clearSite(level: SvalNode, site: string, weaponBinds: ReadonlyMap<string, Hand>, elements: Elements): void {
+  if (site === 'mana-cost' || site === 'cooldown') return remove(level, site)
+  const binds = get(level, 'binds')
+  if (binds !== undefined) for (const name of siteNames(site, weaponBinds, elements)) remove(binds, name)
+}
+
+/**
+ * The table's row written into a skill: its own sites at its base and each
+ * level (one value: the base alone), its talents' at each of theirs. A skill
+ * with no row keeps HW2's numbers (`hw2SkillSites` lists them).
+ */
+function applyRow(root: SvalNode, row: SkillBalance, weaponBinds: ReadonlyMap<string, Hand>, elements: Elements): void {
+  if (row.levels !== undefined) reshapeRanks(root, row.levels)
+  const skill = get(root, 'skill')
+  const ranks = (get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')
+  for (const [site, value] of Object.entries(row.skill ?? {})) {
+    if (isKeep(value)) continue
+    if (skill !== undefined) writeSite(skill, site, value[0], weaponBinds, elements)
+    ranks.forEach((r, i) => {
+      if (value.length > 1) writeSite(r, site, value[Math.min(i + 1, value.length - 1)], weaponBinds, elements)
+      else clearSite(r, site, weaponBinds, elements)
+    })
+  }
+  for (const t of get(root, 'modifier-skills')?.children ?? []) {
+    const own = row.talents?.[textOf(t, 'id') ?? '']
+    if (own === undefined) continue
+    const levels = [get(t, 'skill'), ...(get(t, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
+    for (const [site, value] of Object.entries(own)) {
+      if (isKeep(value)) continue
+      levels.forEach((l, k) => writeSite(l, site, value[Math.min(k, value.length - 1)], weaponBinds, elements))
+    }
+  }
 }
 
 // ---- text ----------------------------------------------------------------
@@ -421,19 +574,21 @@ function stringList(node: SvalNode | undefined): string[] {
 
 // ---- the skill -----------------------------------------------------------
 
-export interface SkillContext {
+export interface SkillContext extends ConstantContext {
   lang: Hw2Lang
-  /** the class's starting weapons, the main hand in the build's element */
-  weapons: Readonly<Record<Hand, WeaponDamage>>
+  /** the skill file's stem: its own constants are named by it (`wiz_arc_lightning#StatBasedDamage.amount`) */
+  stem: string
+  /** the class's weapon elements, the main hand in the build's element */
+  elements: Elements
+  /** the twin table's row for it in this build (table.ts skillBalance) */
+  row?: SkillBalance
   /** owned from the start (the attack and Skill 1), else bought */
   owned: boolean
   column: ShopColumn
   /** talent ids the build leaves out */
   drop: ReadonlySet<string>
-  /** the build's HW2 level-1 stats (`str`, `dex`, `int`, `lvl`), for stat-based damage */
-  stats: Readonly<Record<string, number>>
-  /** binds the translated units this skill fires deal weapon or stat damage through */
-  unitBinds: ReadonlyMap<string, BindScale>
+  /** weapon binds the units this skill fires deal their damage through (`translateUnit`), by hand */
+  unitWeaponBinds: ReadonlyMap<string, Hand>
   /** modifiers the skill carries for the class besides its own: the starting weapons' (build.ts startingItemModifiers) */
   extraModifiers?: readonly SvalNode[]
   /** a change to this one skill (variants.ts HW2_SKILL_TWEAKS) */
@@ -502,13 +657,12 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   // stamina, attributes, elemental resistance and its penetration
   const dead = stripUnsupported(root)
 
-  // weapon damage → flat
-  const binds = new Map(ctx.unitBinds)
-  walk(root, (n) => {
-    if (classOf(n) === 'PlayerDamage') flatDamage(n, ctx.weapons, binds, notes)
-    if (classOf(n) === 'StatBasedDamage') flatStatDamage(n, ctx.stats, binds)
-  })
-  scaleBinds(root, binds, ctx.weapons)
+  // AE's numbers (table.ts): its constants, then its binds over the skill's levels
+  applyConstants(root, ctx.stem, ctx)
+  const weaponBinds = new Map(ctx.unitWeaponBinds)
+  toDamage(root, ctx.elements, weaponBinds)
+  splitCustomStats(root, weaponBinds, ctx.elements)
+  if (ctx.row !== undefined) applyRow(root, ctx.row, weaponBinds, ctx.elements)
   // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
   const upgrades = get(root, 'upgrades')
   if (upgrades !== undefined) upgrades.children = upgrades.children.filter((u) => u.tag !== 'dict' || effective(u, dead))
@@ -589,42 +743,52 @@ function flatDicts(cls: string): RegExp {
 
 const SCENES = ['physical', 'fire', 'ice', 'lightning', 'poison', 'pure']
 
-export interface UnitContext {
-  weapons: Readonly<Record<Hand, WeaponDamage>>
-  stats: Readonly<Record<string, number>>
+export interface UnitContext extends ConstantContext {
+  /** the class's weapon elements, the main hand in the build's element */
+  elements: Elements
 }
 
 export interface TranslatedUnit extends Translated {
-  /** binds the unit's damage reads, with how they turn flat */
-  binds: Map<string, BindScale>
+  /** weapon binds the unit's damage reads, by hand: the skill splits their values by element */
+  weaponBinds: Map<string, Hand>
   changed: boolean
 }
 
+const REPLACE = /^(%replace\s+(\w+)\s+)(\S+)/gm
+
 /**
- * A unit's (or `.inc`'s) `PlayerDamage` as flat damage, and the wizard's
- * element visual fixed to the main hand's first element. Textual: units mix
- * XML attributes with SVAL, which the tree reader doesn't keep.
+ * A unit (or `.inc`) at HW2 path `path`: the table's constants written in
+ * (its script dicts' numbers, and the `%replace` values it sets an include's
+ * macros with), its `PlayerDamage` and `StatBasedDamage` as AE's `Damage`, and
+ * the wizard's element visual fixed to the main hand's first element.
+ * Textual: units mix XML attributes with SVAL, which the tree reader doesn't
+ * keep. An empty path writes no constants (a summon's copy, already done).
  */
-export function translateUnit(text: string, ctx: UnitContext): TranslatedUnit {
+export function translateUnit(path: string, text: string, ctx: UnitContext): TranslatedUnit {
   const notes: string[] = []
-  const binds = new Map<string, BindScale>()
+  const weaponBinds = new Map<string, Hand>()
   let changed = false
-  let out = text.replace(flatDicts('PlayerDamage'), (_all, inner: string) => {
-    changed = true
-    const dict = parseSval(`<dict>${inner}</dict>`)
-    flatDamage(dict, ctx.weapons, binds, notes)
-    return writeSvalNode(dict).trimEnd()
-  })
-  out = out.replace(flatDicts('StatBasedDamage'), (all, inner: string) => {
-    const dict = parseSval(`<dict>${inner}</dict>`)
+  const seen = new Map<string, number>()
+  let out = editUnitDicts(text, (dict) => {
     const before = writeSvalNode(dict)
-    flatStatDamage(dict, ctx.stats, binds)
-    const after = writeSvalNode(dict)
-    if (after === before) return all
+    if (path !== '') applyConstants(dict, path, ctx, seen)
+    toDamage(dict, ctx.elements, weaponBinds)
+    if (writeSvalNode(dict) === before) return null
     changed = true
-    return after.trimEnd()
+    return dict
   })
-  const element = ctx.weapons.main[0]?.element
+  if (path !== '') {
+    out = out.replace(REPLACE, (all, head: string, name: string, value: string) => {
+      const id = `${path}#${name}`
+      const v = ctx.constants[id]
+      if (v === undefined) return all
+      ctx.applied.add(id)
+      if (isKeep(v) || String(v) === value) return all
+      changed = true
+      return `${head}${v}`
+    })
+  }
+  const element = ctx.elements.main[0]?.element
   // the visual picked the scene and hit effect from the weapon; the Explode
   // effects play the element's hit effect instead
   const fx: string[] = []
@@ -641,20 +805,27 @@ export function translateUnit(text: string, ctx: UnitContext): TranslatedUnit {
       current !== element && new RegExp(`<scene name="${element}"`).test(out) ? `<scenes default="${element}">` : all
     )
   }
-  return { text: out, notes, binds, changed }
+  return { text: out, notes, weaponBinds, changed }
 }
 
-// ---- buffs ---------------------------------------------------------------
+// ---- shared files --------------------------------------------------------
 
 /**
- * A class's buff file (`tweak/buffs/buffs_paladin.sval`) without what AE
- * doesn't support (`stripUnsupported`): Inner Flame's fire resistance. Null
- * when nothing in it changes.
+ * A class's shared file at HW2 path `file`, its buffs
+ * (`tweak/buffs/buffs_paladin.sval`) or floating actions
+ * (`players/ranger/skills/actions.sval`): without what AE doesn't support
+ * (`stripUnsupported`: Inner Flame's fire resistance), its `StatBasedDamage`
+ * as AE's `Damage`, and the table's constants written into each entry (Battle
+ * Banner's +25/35/50%). Null when nothing in it changes.
  */
-export function translateBuffs(text: string): string | null {
-  const root = parseSval(expandSvalMacros(text))
-  const before = writeSvalNode(root)
-  stripUnsupported(root)
-  const after = writeSvalNode(root)
-  return after === before ? null : after
+export function translateShared(file: string, text: string, ctx: UnitContext): string | null {
+  const { tree, write } = sharedFile(text)
+  const before = writeSvalNode(tree)
+  stripUnsupported(tree)
+  for (const entry of entryList(tree).children) {
+    const name = entryName(entry)
+    if (name !== undefined) applyConstants(entry, `${file}:${name}`, ctx)
+  }
+  toDamage(tree, ctx.elements, new Map())
+  return writeSvalNode(tree) === before ? null : write(tree)
 }

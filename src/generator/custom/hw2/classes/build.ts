@@ -12,12 +12,12 @@
  */
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
-import { hw2Body as hw2BodyAt, hw2ClassOf } from '../../../players/presets'
 import { bakeSummons } from './summons'
-import { translateBuffs, translateSkill, translateUnit } from './translate'
-import type { BindScale, Hand, Hw2Lang, ShopColumn } from './translate'
+import { HW2_BALANCE, isKeep, skillBalance } from './table'
+import { translateShared, translateSkill, translateUnit } from './translate'
+import type { Elements, Hand, Hw2Lang, ShopColumn, UnitContext } from './translate'
 import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
-import type { Hw2ClassId, Hw2Variant, WeaponDamage } from './variants'
+import type { Hw2ClassId, Hw2Variant } from './variants'
 
 export interface Hw2ClassSources {
   /** a HW2 text file by path (`players/wizard/skills/wiz_meteor.sval`), or null */
@@ -56,21 +56,10 @@ export function variantSkillPath(v: Hw2Variant, stem: string): string {
   return `players/${v.base}/skills/${v.id}/${stem}_${v.id}.sval`
 }
 
-/** The class's weapons, the main hand turned to the build's element (its damage summed). */
-export function weaponsOf(v: Hw2Variant): Record<Hand, WeaponDamage> {
+/** The class's weapon elements, the main hand turned to the build's element (the wizard's bolts). */
+export function elementsOf(v: Hw2Variant): Elements {
   const base = HW2_CLASS_BASES[v.base]
-  const total = base.mainhand.reduce((n, w) => n + w.damage, 0)
-  return { main: v.element === undefined ? base.mainhand : [{ element: v.element, damage: total }], off: base.offhand }
-}
-
-/**
- * The build's HW2 stats at level 1, which its stat-based damage is made flat
- * against: the class's base strength, dexterity and intelligence
- * (players/presets.ts HW2_CLASSES), and level 1.
- */
-export function statsOf(v: Hw2Variant): Record<string, number> {
-  const [str, dex, int] = hw2ClassOf(hw2ClassModId(v.base))!.attributes
-  return { str, dex, int, lvl: 1 }
+  return { main: v.element === undefined ? base.weapon.main : [{ element: v.element, share: 1 }], off: base.weapon.off }
 }
 
 /**
@@ -116,31 +105,34 @@ function renamePaths(text: string, renames: ReadonlyMap<string, string>): string
   return text.replace(/players\/[\w/.-]+?\.(?:unit|inc)\b/g, (p) => renames.get(p) ?? p)
 }
 
-/** One AE class dict for a variant. */
-function classDict(v: Hw2Variant, skills: string[], body: SvalNode, twin: SvalNode | undefined): SvalNode {
+/** The body keys of a class dict, which each build takes from its AE twin (the table's rule 8). */
+const BODY: ReadonlyArray<[tag: string, key: string, fallback: string]> = [
+  ['int', 'base-health', '50'],
+  ['int', 'base-mana', '50'],
+  ['int', 'base-stamina', '1'],
+  ['int', 'level-health', '0'],
+  ['int', 'level-mana', '0'],
+  ['int', 'level-stamina', '0'],
+  ['float', 'base-health-regen', '0'],
+  ['float', 'base-mana-regen', '1'],
+  ['float', 'base-stamina-regen', '0'],
+  ['float', 'level-health-regen', '0'],
+  ['float', 'level-mana-regen', '0'],
+  ['float', 'level-stamina-regen', '0']
+]
+
+/** One AE class dict for a variant: its AE twin's body (health, mana, regen) and icon. */
+function classDict(v: Hw2Variant, skills: string[], twin: SvalNode | undefined): SvalNode {
   const s = (tag: string, name: string, text: string): SvalNode => ({ tag, name, text, children: [] })
-  const num = (name: string): string => body.children.find((c) => c.name === name)?.text.trim() ?? '0'
   const base = HW2_CLASS_BASES[v.base]
   const kids: SvalNode[] = [s('string', 'id', hw2VariantClassId(v)), s('string', 'unit', `${HW2_PREFIX}players/${v.base}/${v.base}.unit`)]
   const icon = twin?.children.find((c) => c.name === 'icon')
   if (icon !== undefined) kids.push(icon)
   kids.push({ tag: 'array', name: 'skills', text: '', children: skills.map((p) => ({ tag: 'string', text: p, children: [] })) })
   for (const k of ['base-str', 'base-dex', 'base-int', 'level-str', 'level-dex', 'level-int']) kids.push(s('int', k, '0'))
-  // HW2's level-1 body, its strength and intelligence counted in (players/presets.ts hw2Body)
-  const own = hw2BodyAt(hw2ClassOf(hw2ClassModId(v.base))!, 1)
-  kids.push(s('int', 'base-health', String(own.maxHealth)), s('int', 'base-mana', String(own.maxMana)), s('int', 'base-stamina', '1'))
-  for (const k of ['level-health', 'level-mana', 'level-stamina']) kids.push(s('int', k, '0'))
-  kids.push(s('float', 'base-health-regen', num('base-health-regen')), s('float', 'base-mana-regen', String(own.manaRegen)), s('float', 'base-stamina-regen', '0'))
-  for (const k of ['level-health-regen', 'level-mana-regen', 'level-stamina-regen']) kids.push(s('float', k, '0'))
+  for (const [tag, key, fallback] of BODY) kids.push(s(tag, key, twin?.children.find((c) => c.name === key)?.text.trim() ?? fallback))
   kids.push(s('string', 'name', `HW2 ${base.label} - ${v.label}`))
   return { tag: 'dict', text: '', children: kids }
-}
-
-/** A class's dict in HW2's `players/classes.inc` (its `%defblock Wizard`). */
-function hw2Body(classesInc: string, label: string): SvalNode {
-  const m = new RegExp(`%defblock ${label}\\s*\\r?\\n([\\s\\S]*?)%endblock`).exec(classesInc)
-  if (m === null) throw new Error(`players/classes.inc has no ${label}`)
-  return parseSval(m[1].replace(/^\s*%\/\/.*$/gm, ''))
 }
 
 /** A loader file's list: what follows its `<loader>` line, less `%//` comments. */
@@ -162,22 +154,24 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     if (t === null) throw new Error(`Hammerwatch 2 has no ${path}`)
     return t
   }
-  const body = hw2Body(read('players/classes.inc'), cls.label)
   const twin = aeClassDict(src.aeClasses, cls.aeTwin)
   if (twin === undefined) notes.push(`AE has no ${cls.aeTwin} class to take misc skills, icon and colours from`)
   const twinSkills = (twin?.children.find((c) => c.name === 'skills')?.children ?? []).map((c) => c.text.trim())
   // AE's classes list six class skills, then the misc and shared ones
   const aeExtras = twinSkills.slice(6)
   const startItemMods = startingItemModifiers(src.read('tweak/items/equipment/equipment_start.inc'), base)
+  // the twin table's constants, and those written somewhere (each must be)
+  const { constants } = HW2_BALANCE[base]
+  const applied = new Set<string>()
 
   const classDicts: SvalNode[] = []
   /** files shipped as they are: each build's copies of AE's misc skills */
   const ownFiles: Array<{ path: string; text: string }> = []
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
-    const weapons = weaponsOf(v)
-    const stats = statsOf(v)
-    const tag = weapons.main.map((w) => w.element).join('_') || 'none'
+    const elements = elementsOf(v)
+    const unitCtx: UnitContext = { elements, constants, applied }
+    const tag = elements.main.map((w) => w.element).join('_') || 'none'
     const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
     const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
 
@@ -195,7 +189,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         notes.push(`${path}: named by a skill, not in Hammerwatch 2`)
         continue
       }
-      const r = translateUnit(text, { weapons, stats })
+      const r = translateUnit(path, text, unitCtx)
       translated.set(path, r)
       const next = classUnitRefs(text, base)
       refs.set(path, next)
@@ -221,29 +215,32 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const skillPaths: string[] = []
     stems.forEach((stem, i) => {
       // the binds this skill's units deal weapon damage through
-      const unitBinds = new Map<string, BindScale>()
+      const unitWeaponBinds = new Map<string, Hand>()
       const seen = new Set<string>()
       const stack = classUnitRefs(texts[i], base)
       while (stack.length > 0) {
         const p = stack.pop()!
         if (seen.has(p)) continue
         seen.add(p)
-        for (const [b, h] of translated.get(p)?.binds ?? []) unitBinds.set(b, h)
+        for (const [b, h] of translated.get(p)?.weaponBinds ?? []) unitWeaponBinds.set(b, h)
         stack.push(...(refs.get(p) ?? []))
       }
       // the passives sell in the defence column; an extra skill after them is owned
       const column: ShopColumn = i >= 4 && i < 6 ? 'def' : 'off'
       const r = translateSkill(texts[i], {
         lang: src.lang,
-        weapons,
+        stem,
+        elements,
+        ...(skillBalance(base, stem, v.id) === undefined ? {} : { row: skillBalance(base, stem, v.id)! }),
+        constants,
+        applied,
         owned: i <= 1 || i >= 6 || (v.owned ?? []).includes(stem),
         // the dash, owned by every build, carries what the starting weapons gave besides damage
         ...(i === 1 && startItemMods.length > 0 ? { extraModifiers: startItemMods } : {}),
         column,
         drop: new Set(v.drop ?? []),
         ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
-        stats,
-        unitBinds
+        unitWeaponBinds
       })
       const path = variantSkillPath(v, stem)
       // its summons, with the numbers they'd read from it written in (summons.ts)
@@ -251,7 +248,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         base,
         variant: v.id,
         read: (p) => overlay.get(p) ?? src.read(p),
-        finish: (t) => translateUnit(t, { weapons, stats }).text
+        finish: (t) => translateUnit('', t, unitCtx).text
       })
       overlay.set(path, summons.text)
       for (const [p, t] of summons.files) overlay.set(p, t)
@@ -273,14 +270,21 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       ownFiles.push({ path: copy, text })
       return copy
     })
-    classDicts.push(classDict(v, [...skillPaths, ...extras], body, twin))
+    classDicts.push(classDict(v, [...skillPaths, ...extras], twin))
   }
 
-  // the class's buffs, less what AE doesn't support (Inner Flame's fire resistance)
-  const buffsPath = `tweak/buffs/buffs_${base}.sval`
-  const buffs = src.read(buffsPath)
-  const strippedBuffs = buffs === null ? null : translateBuffs(buffs)
-  if (strippedBuffs !== null) overlay.set(buffsPath, strippedBuffs)
+  // the class's buffs and floating actions: less what AE doesn't support (Inner
+  // Flame's fire resistance), with the table's numbers (Battle Banner's buff)
+  const shared: UnitContext = { elements: { main: cls.weapon.main, off: cls.weapon.off }, constants, applied }
+  for (const path of [`tweak/buffs/buffs_${base}.sval`, `players/${base}/skills/actions.sval`]) {
+    const text = src.read(path)
+    const out = text === null ? null : translateShared(path, text, shared)
+    if (out !== null) overlay.set(path, out)
+  }
+  // a kept number in a file no class rewrites (HW2's shared status effects) has nothing to do
+  for (const [id, value] of Object.entries(constants)) {
+    if (!applied.has(id) && !isKeep(value)) notes.push(`the twin table's constant ${id} matched no number in the class's files`)
+  }
 
   const files: Array<{ path: string; text: string }> = [
     {
