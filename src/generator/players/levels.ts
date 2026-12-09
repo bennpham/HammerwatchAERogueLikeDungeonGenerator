@@ -9,10 +9,13 @@ import {
   canAddTiers,
   extendLadder,
   hasUpgrades,
+  stockLadderBase,
   templateTier
 } from './ladder'
 import type { AddedFieldSpec, AddedTier, LadderBase } from './ladder'
 import type { LineEdit, PlayerBuffLevel, PlayerChain, PlayerSkillFile } from './model'
+import { revalueDescription } from './revalue'
+import type { DescribedField } from './revalue'
 
 /**
  * Turning `player.<chain>.levels` into edits: a removed tier's upgrade dict
@@ -71,45 +74,6 @@ export function addedTiers(chainKey: string, tweaks: PlayerTweaks, classId?: str
   return extendLadder(found.chain, chainLevels(chainKey, tweaks, data), effectiveBase(found.file, found.chain, tweaks, data, classId))
 }
 
-/**
- * The template's description with its arguments re-valued for an added tier.
- * An argument is the number of the field of the same name, else of the one
- * field whose template value it is, written as is, as a percentage (a chance)
- * or in seconds (a duration in ms); `curr-x` is that field one tier down. An
- * argument that matches nothing keeps the template's text.
- */
-function describe(
-  text: string,
-  specs: AddedFieldSpec[],
-  stockOf: (s: AddedFieldSpec) => number,
-  now: Record<string, number>,
-  before: Record<string, number>
-): string {
-  const args = [...text.matchAll(/[?&]([\w.-]+)=([^&\s]*)/g)].map((m) => ({ key: m[1], n: Number(m[2]) }))
-  const numbers = specs.filter((s) => s.kind !== 'cost')
-  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6
-  const match = (base: string): { spec: AddedFieldSpec; k: number } | undefined => {
-    const own = args.find((a) => a.key === base)
-    if (own === undefined || Number.isNaN(own.n)) return undefined
-    for (const k of [1, 100, 0.001]) {
-      const named = numbers.find((s) => s.name === base && near(own.n, stockOf(s) * k))
-      if (named !== undefined) return { spec: named, k }
-    }
-    for (const k of [1, 100, 0.001]) {
-      const same = numbers.filter((s) => near(own.n, stockOf(s) * k))
-      if (same.length === 1) return { spec: same[0], k }
-    }
-    return undefined
-  }
-  return text.replace(/([?&])([\w.-]+)=([^&\s]*)/g, (whole, delim: string, key: string) => {
-    const curr = key.startsWith('curr-')
-    const m = match(curr ? key.slice(5) : key)
-    if (m === undefined) return whole
-    const v = (curr ? before : now)[m.spec.name] * m.k
-    return `${delim}${key}=${fmtNum(Math.round(v * 1000) / 1000)}`
-  })
-}
-
 /** The buff an added tier applies: the template's buff, numbered on from it. */
 function buffName(buff: PlayerBuffLevel, stockLevels: number, tier: number): string {
   return `${buff.name}${buff.level + tier - stockLevels}`
@@ -137,6 +101,7 @@ export function chainLevelEdits(
   const last = templateTier(chain)
   const specs = addedFieldSpecs(chain)
   const base = effectiveBase(file, chain, tweaks, data, classId)
+  const stockBase = stockLadderBase(file, chain)
   const stockOf = (s: AddedFieldSpec): number =>
     s.kind === 'cost' ? last.cost!.stock : s.kind === 'bind' ? last.binds[s.name].stock : s.buff!.args[s.arg!]
   const category = addedCategory(chain)
@@ -184,7 +149,11 @@ export function chainLevelEdits(
       // anything else (the level-5 combo nova, a charge's speed) is the template's
     }
     if (last.description !== undefined) {
-      const text = describe(last.description.text, specs, stockOf, a.values, before)
+      // the template's text was written for its own stock values, and the tier below's
+      const fields: DescribedField[] = specs
+        .filter((s) => s.kind !== 'cost')
+        .map((s) => ({ name: s.name, type: s.type, stock: stockOf(s), value: a.values[s.name], stockBefore: stockBase.prev(s), before: before[s.name] }))
+      const text = revalueDescription(last.description.text, fields)
       if (text !== last.description.text) edits.push({ line: last.description.line, kind: 'value', name: 'description', value: text })
     }
     out.push({ line: last.block!.end, kind: 'clone', from: last.block!.start, to: last.block!.end, edits })

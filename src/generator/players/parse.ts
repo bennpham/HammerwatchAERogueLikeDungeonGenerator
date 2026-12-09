@@ -134,7 +134,9 @@ function tierOf(dict: SvalNode, upgrade = false, readBuffs?: BuffFileReader): Pl
   const params = paramsOf(dict)
   if (Object.keys(params).length > 0) tier.params = params
   const desc = svalGet(dict, 'description')
-  if (desc?.line !== undefined && desc.text.includes('=')) tier.description = { line: desc.line, text: desc.text }
+  // AE's echoes its numbers as `?a=1&b=2` arguments to a `.key`; a class mod's literal text ("from 48 to 55") as words
+  const echoes = (t: string): boolean => t.includes('=') || (!t.startsWith('.') && /\d/.test(t))
+  if (desc?.line !== undefined && echoes(desc.text)) tier.description = { line: desc.line, text: desc.text }
   // what copying this upgrade as a new tier rewrites
   if (upgrade && dict.line !== undefined && dict.endLine !== undefined) {
     tier.block = { start: dict.line, end: dict.endLine }
