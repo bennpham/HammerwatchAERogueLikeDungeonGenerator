@@ -1,8 +1,10 @@
-# HW2 classes: the twin skill table (for approval)
+# HW2 classes: the twin skill table
 
-Every Hammerwatch 2 skill in the 20 builds takes its numbers from a named AE skill in the same role. Nothing here
-is coded yet. Once you approve this table (edits welcome, row by row), `src/generator/custom/hw2/classes/balance.ts`
-encodes it, and a test fails if any HW2 number reaches the game without a row here.
+**Approved 2026-12-08** ("Go with this for now"). Bodies may need scaling after a play: see the note under rule 8.
+
+Every Hammerwatch 2 skill in the 20 builds takes its numbers from a named AE skill in the same role.
+`src/generator/custom/hw2/classes/balance.ts` encodes this table, and a test fails if any HW2 number reaches the game
+without a row here.
 
 Sources: AE's `players/*/skills/*.sval` and HW2's `players/*/skills/*.sval`, read 2026-12-08.
 
@@ -50,6 +52,7 @@ Sources: AE's `players/*/skills/*.sval` and HW2's `players/*/skills/*.sval`, rea
 
    - It gets its own copies of the twin's health, mana and armor upgrades, and AE's shared speed and combo.
    - The HW2 player presets scale these like any class mod.
+   * ALthough personally I'm not so sure because some of the HW2 twin might not be as strong as AE so it might depend and need some scaling for balance.
 9. **Gone**, as you decided: strength, dexterity and intelligence; elemental resistance and its penetration;
    stamina. A talent left empty isn't sold.
 
