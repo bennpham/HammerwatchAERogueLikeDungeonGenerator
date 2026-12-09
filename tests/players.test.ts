@@ -165,9 +165,12 @@ describe('player overrides', () => {
     const key = skillKey('warlock_dagger:warlock_dagger_dmg', 1, 'dagger-dmg')
     const out = playerOverrides({ [key]: 50 })
     expect(out.map((o) => o.path)).toEqual(['players/warlock/skills/warlock_dagger.sval'])
-    const texts = out[0].edits.filter((e) => e.kind === 'text')
+    const texts = out[0].edits.filter((e) => e.kind === 'value' && e.name === 'description')
     // this tier's own "dagger-dmg=14", and the next tier's "curr-dagger-dmg=14"
-    expect(texts.map((e) => (e.kind === 'text' ? e.replace : ''))).toEqual(['&dagger-dmg=50', '?curr-dagger-dmg=50'])
+    expect(texts.map((e) => (e.kind === 'value' ? e.value : ''))).toEqual([
+      '.wardmg-udesc?curr-dagger-dmg=9&dagger-dmg=50',
+      '.wardmg-udesc?curr-dagger-dmg=50&dagger-dmg=20',
+    ])
   })
 
   it('a class-scoped edit forks the shared file and repoints that class only', () => {

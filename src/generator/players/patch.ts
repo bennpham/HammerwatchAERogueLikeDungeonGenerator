@@ -3,6 +3,8 @@ import { STOCK_DATA, chainLevels, extraKey, prunePlayerTweaks, shopKey, skillKey
 import type { PlayerData, PlayerTweaks } from './fields'
 import { buffLevelEdits, chainLevelEdits } from './levels'
 import { realId } from './mods'
+import { revalueDescription } from './revalue'
+import type { DescribedField } from './revalue'
 import type { LineEdit, PlayerFileOverride, PlayerSkillFile, PlayerTier } from './model'
 
 /**
@@ -179,13 +181,9 @@ export const COMBO_OWNED_FIXES: ReadonlyArray<{ path: string; line: number; find
 type Valued = { stock: number; value: number; type: 'int' | 'float' }
 
 /**
- * A shop description carries the numbers it shows as arguments
- * (`.wardmg-udesc?curr-dagger-dmg=9&dagger-dmg=14`), named the HW1 way rather
- * than after the bind. An argument is matched to the tier's bind of the same
- * name, else to the tier's only bind with the same stock number; `curr-x` is
- * that bind's value before the tier. It is rewritten only when its stock text
- * is exactly the stock number — anything in other units (ms for seconds, %)
- * is left as the game wrote it.
+ * A tier's description with the numbers it shows re-valued (`revalue.ts`): AE's
+ * `.wardmg-udesc?curr-dagger-dmg=9&dagger-dmg=14`, or a class mod's literal
+ * "from 48 to 55". One edit of the whole text, when anything changed.
  */
 function descriptionEdits(
   tier: PlayerTier,
@@ -193,35 +191,13 @@ function descriptionEdits(
   before: (bind: string) => Valued | undefined
 ): LineEdit[] {
   const desc = tier.description!
-  const args = [...desc.text.matchAll(/([?&])([\w.-]+)=([^&\s]*)/g)].map((m) => ({
-    delim: m[1],
-    key: m[2],
-    raw: m[3],
-    n: Number(m[3])
-  }))
-  const bindFor = (base: string): string | undefined => {
-    if (base in tier.binds) return base
-    const own = args.find((a) => a.key === base)
-    if (own === undefined || Number.isNaN(own.n)) return undefined
-    const same = Object.keys(tier.binds).filter((b) => tier.binds[b].stock === own.n)
-    return same.length === 1 ? same[0] : undefined
-  }
-  const edits: LineEdit[] = []
-  for (const a of args) {
-    if (a.raw === '' || Number.isNaN(a.n)) continue
-    const curr = a.key.startsWith('curr-')
-    const bind = bindFor(curr ? a.key.slice(5) : a.key)
-    if (bind === undefined) continue
-    const v = curr ? before(bind) : at(bind)
-    if (v === undefined || v.stock !== a.n || v.value === v.stock) continue
-    edits.push({
-      line: desc.line,
-      kind: 'text',
-      find: `${a.delim}${a.key}=${a.raw}`,
-      replace: `${a.delim}${a.key}=${fmt(v.type, v.value)}`
-    })
-  }
-  return edits
+  const fields: DescribedField[] = Object.keys(tier.binds).map((name) => {
+    const now = at(name)
+    const b = before(name)
+    return { name, type: now.type, stock: now.stock, value: now.value, ...(b === undefined ? {} : { stockBefore: b.stock, before: b.value }) }
+  })
+  const text = revalueDescription(desc.text, fields)
+  return text === desc.text ? [] : [{ line: desc.line, kind: 'value', name: 'description', value: text }]
 }
 
 export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerFileOverride[] {
