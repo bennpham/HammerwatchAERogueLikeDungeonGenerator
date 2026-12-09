@@ -7,7 +7,7 @@ import { expandSvalMacros } from '../src/generator/custom/hw2/classes/macros'
 import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
 import { plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
-import { buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
+import { AE_TARGET_EFFECTS, buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
@@ -770,5 +770,25 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const sheets = plan.files.filter((f) => /^hw2\/players\/wizard\/[^/]+\.tif$/.test(f.path))
     expect(sheets.length).toBeGreaterThan(0)
     expect(sheets.every((f) => f.flag === 3)).toBe(true)
+    // AE's aim at a spot draws (Meteor): its effects at AE's path, their sheet carried
+    for (const [aePath] of AE_TARGET_EFFECTS) {
+      const aim = b.files.find((f) => f.path === aePath)
+      expect(aim, aePath).toBeDefined()
+      // what's in a comment (HW2's unused light) isn't read
+      for (const m of aim!.text.replace(/<!--[\s\S]*?-->/g, '').matchAll(/texture="([^"]+)"/g)) expect(shipped.has(m[1]) || plan.files.some((f) => f.path === m[1]), m[1]).toBe(true)
+    }
+  })
+
+  it("ship the aim AE draws for a position skill, which it doesn't ship itself", () => {
+    // without it AE's PlayerTargetingHelper throws every frame and the player stays stuck aiming
+    for (const b of builds.values()) {
+      for (const [aePath, hw2Path] of AE_TARGET_EFFECTS) {
+        const aim = b.files.find((f) => f.path === aePath)
+        expect(aim, aePath).toBeDefined()
+        expect(aim!.text, aePath).toContain('texture="hw2/effects/player/targeting.png"')
+        expect(aim!.text, aePath).not.toContain('"./')
+        expect(b.roots, hw2Path).toContain(`hw2/${hw2Path}`)
+      }
+    }
   })
 })

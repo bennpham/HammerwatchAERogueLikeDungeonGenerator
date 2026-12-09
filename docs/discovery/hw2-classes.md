@@ -26,7 +26,7 @@ with 100 000 gold. Play them with HW2 not running and no class mod ticked.
 | `dungeon_11300105` | warlock: Demonologist, Reaper, Shadow, Hexer |
 | `dungeon_11300106` | all 20 at once. AE logs every compile error of a scenario together, so play this one first. |
 
-Reinstalled 2026-12-08 at translation `4`.
+Reinstalled 2026-12-08 at translation `4`, then `5` (the aiming fix below).
 
 ## Carried over from PR #25 (confirmed in play, 2026-11-30 to 2026-12-01)
 
@@ -84,4 +84,28 @@ shape.
 
 ## Results
 
-None yet.
+### First play, `dungeon_11300106` (2026-12-08): BROKEN → fixed
+
+- **What happened:** the user cast Pillars of Justice (Zealot) and was frozen: no turning, no attack, no pillar. ("I'm
+  legit frozen", not stuck in a wall.)
+- **The log** (`HW1A.exe.log`, 19:32:58) repeated, once a frame:
+
+  ```
+  ERR  : Script exception: Null pointer access
+         scripts/Behaviors/Actors/Player/PlayerTargetingHelper.as (line 177, column 5)
+  ```
+- **The cause [VERIFIED by reading AE's scripts]:**
+  - A skill that aims at a spot (`TargetingMode::TargetAOE`, HW2's `Skills::PlayerSkillPosition`) makes AE draw
+    a target with `PlayEffect("temp/myran/target_aoe.effect")`. The hold-to-charge mode uses
+    `temp/myran/target_dir.effect` the same way.
+  - That is a dev path, and neither game ships it. The effect comes back with no script behaviour, line 177 sets
+    `m_looping` on null, and the throw stops the update before the skill can fire or be cancelled.
+  - No AE skill aims that way, so AE never hits it. HW2's own copy of the script names
+    `effects/player/target_aoe.effect`, which HW2 ships.
+  - The skills it hits: Meteor (Fire), Lay on Hands (Guardian, Bulwark), Entangle (Wildwarden, Stalker), and
+    Pillars of Justice (Zealot).
+- **The fix:** every HW2 class mod ships HW2's `target_aoe.effect` and `target_dir.effect` at AE's
+  `temp/myran/` paths, with their `targeting.png` carried under `hw2/` (`build.ts` `AE_TARGET_EFFECTS`).
+  Reinstalled; retest (#188).
+- **Also asked:** "why is pillar of light so close range?" Its 180 range and 24 radius are HW2's, which the twin
+  table never changed. To settle after the retest.

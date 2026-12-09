@@ -88,6 +88,21 @@ export function startingItemModifiers(itemsText: string | null, base: Hw2ClassId
   return out
 }
 
+/**
+ * AE's aiming (`scripts/Behaviors/Actors/Player/PlayerTargetingHelper.as`)
+ * draws a skill's target with effects at a dev path neither game ships
+ * (`temp/myran/`). With none there, it throws on every frame and the player
+ * stays stuck aiming: no cast, no turning, no attack (Pillars of Justice,
+ * played 2026-12-08). No AE skill aims at a spot or charges, so AE never hit
+ * this. HW2's position skills do (Meteor, Lay on Hands, Entangle, Pillars).
+ * Each class mod ships HW2's own pair (`effects/player/`, whose script draws
+ * them) at AE's path, with their sheet carried under `hw2/`.
+ */
+export const AE_TARGET_EFFECTS: ReadonlyArray<readonly [ae: string, hw2: string]> = [
+  ['temp/myran/target_aoe.effect', 'effects/player/target_aoe.effect'],
+  ['temp/myran/target_dir.effect', 'effects/player/target_dir.effect']
+]
+
 /** HW2's `players/<class>/…` unit and include paths a text names. */
 function classUnitRefs(text: string, base: Hw2ClassId): string[] {
   const re = new RegExp(`players/${base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g')
@@ -328,6 +343,19 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     text: `<loader order="1">PlayerColor::LoadMultiple</loader>\n${writeSvalNode({ tag: 'array', text: '', children: ours })}`
   })
 
-  const roots = [`${HW2_PREFIX}players/${base}/${base}.unit`, ...[...overlay.keys()].filter((p) => p.endsWith('.sval')).map((p) => HW2_PREFIX + p)].sort()
+  // the aim AE draws for HW2's position and charged skills (AE_TARGET_EFFECTS)
+  const aimRoots: string[] = []
+  for (const [aePath, hw2Path] of AE_TARGET_EFFECTS) {
+    const text = src.read(hw2Path)
+    if (text === null) {
+      notes.push(`Hammerwatch 2 has no ${hw2Path}: AE's aiming at a spot would stick`)
+      continue
+    }
+    const dir = hw2Path.slice(0, hw2Path.lastIndexOf('/') + 1)
+    files.push({ path: aePath, text: text.replace(/(["'])\.\//g, `$1${HW2_PREFIX}${dir}`) })
+    aimRoots.push(HW2_PREFIX + hw2Path)
+  }
+
+  const roots = [`${HW2_PREFIX}players/${base}/${base}.unit`, ...aimRoots, ...[...overlay.keys()].filter((p) => p.endsWith('.sval')).map((p) => HW2_PREFIX + p)].sort()
   return { modId: hw2ClassModId(base), overlay, roots, files, notes }
 }

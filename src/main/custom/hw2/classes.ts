@@ -24,7 +24,7 @@ import { hw2Sources } from './detect'
  */
 
 /** Bumped when the translation changes, so cached builds and carried versions renew. */
-export const HW2_CLASS_TRANSLATION = '4'
+export const HW2_CLASS_TRANSLATION = '5'
 
 export const HW2_CLASS_BASE_IDS = Object.keys(HW2_CLASS_BASES) as Hw2ClassId[]
 
@@ -167,7 +167,9 @@ export function hw2ClassCopy(carried: ReadonlyArray<{ id: string; version: strin
     if (classModVersion(m.read.snapshot) !== c.version) out.changed.push(c.id)
     out.roots.push(...m.build.roots)
     for (const [p, t] of m.build.overlay) out.overlay.set(p, t)
-    out.files.push(...m.build.files)
+    // every mod ships the same aiming effects (build.ts AE_TARGET_EFFECTS): once is enough
+    for (const f of m.build.files) if (!out.files.some((x) => x.path === f.path)) out.files.push(f)
   }
+  out.roots = [...new Set(out.roots)]
   return out
 }

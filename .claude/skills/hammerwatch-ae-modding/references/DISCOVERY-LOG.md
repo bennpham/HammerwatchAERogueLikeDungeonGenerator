@@ -1830,3 +1830,8 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
 - `[EMITTED]` The HW2 builds sell AE-shaped: Skills 2 and 3 at their twin's price, each skill's HW2 ranks as one
   `<id>_rank` talent at the twin's damage-upgrade prices, and talents at 500/1,200/2,000/3,000/4,000 by column
   level, only in `off1`–`off5`/`def1`–`def5`. Reinstalled `dungeon_11300101`–`106` (BOOT-CHECKLIST #184–#187).
+- `[VERIFIED]` play + source (2026-12-08): AE's `PlayerTargetingHelper.as` draws a spot-aimed skill's target
+  (`TargetingMode::TargetAOE`, `Skills::PlayerSkillPosition`) from `temp/myran/target_aoe.effect`, and a
+  charged one's from `temp/myran/target_dir.effect`. Neither game ships those paths, so line 177 throws a null
+  pointer every frame and the player is frozen aiming. No stock AE skill aims that way. A scenario can ship the
+  effects at those paths (each HW2 class mod ships HW2's `effects/player/` pair there). Retest: BOOT-CHECKLIST #188.
