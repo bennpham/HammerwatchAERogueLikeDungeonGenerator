@@ -103,6 +103,31 @@ export const AE_TARGET_EFFECTS: ReadonlyArray<readonly [ae: string, hw2: string]
   ['temp/myran/target_dir.effect', 'effects/player/target_dir.effect']
 ]
 
+/**
+ * Stacks HW2 spends a moment after a spell's `castspell` trigger: Phase Shift's
+ * Mana Surge discount goes 100 ms after it (`phase_shift_spell_cd`). AE fires
+ * that trigger on the click but takes the mana at the cast point (330 ms in for
+ * Meteor), so the discount was gone when the cost was paid, and the cast failed
+ * short of mana (the user, 2026-12-08: "my 47 mana meteor goes back to 63 mana
+ * and gets cancelled"). The timer is held past the class's longest cast point.
+ */
+export const SPENT_AFTER_CAST: Readonly<Partial<Record<Hw2ClassId, ReadonlyArray<{ file: string; id: string }>>>> = {
+  wizard: [{ file: 'tweak/buffs/stacks_wizard.sval', id: 'phase_shift_spell_cd' }]
+}
+
+/** A stack's timer (its first `time` after its id) at least `ms`; null when there's none. */
+export function holdPastCast(text: string, id: string, ms: number): string | null {
+  const at = text.indexOf(`<string name="id">${id}</string>`)
+  if (at < 0) return null
+  const next = text.indexOf('<string name="id">', at + 1)
+  const end = next < 0 ? text.length : next
+  const time = /<int name="time">\s*(\d+)\s*<\/int>/.exec(text.slice(at, end))
+  if (time === null) return null
+  const from = at + time.index
+  const held = `<int name="time">${Math.max(Number(time[1]), ms)}</int>`
+  return text.slice(0, from) + held + text.slice(from + time[0].length)
+}
+
 /** HW2's `players/<class>/…` unit and include paths a text names. */
 function classUnitRefs(text: string, base: Hw2ClassId): string[] {
   const re = new RegExp(`players/${base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g')
@@ -183,6 +208,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const applied = new Set<string>()
 
   const classDicts: SvalNode[] = []
+  /** the longest cast point of any of the class's skills in these builds, in ms */
+  let longestCastpoint = 0
   /** files shipped as they are: each build's copies of AE's misc skills */
   const ownFiles: Array<{ path: string; text: string }> = []
   for (const v of variants) {
@@ -192,6 +219,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const tag = elements.main.map((w) => w.element).join('_') || 'none'
     const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
     const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
+    for (const t of texts) for (const m of t.matchAll(/<int name="castpoint">\s*(\d+)\s*<\/int>/g)) longestCastpoint = Math.max(longestCastpoint, Number(m[1]))
 
     // the units the skills fire, walked; those whose damage or visual changes get a copy
     const translated = new Map<string, ReturnType<typeof translateUnit>>()
@@ -303,6 +331,13 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const text = src.read(path)
     const out = text === null ? null : translateShared(path, text, shared)
     if (out !== null) overlay.set(path, out)
+  }
+  // stacks spent a moment after a cast, held until the mana is taken (SPENT_AFTER_CAST)
+  for (const { file, id } of SPENT_AFTER_CAST[base] ?? []) {
+    const text = src.read(file)
+    const held = text === null ? null : holdPastCast(text, id, longestCastpoint + 100)
+    if (held === null) notes.push(`${file}: no ${id} timer to hold past the cast point`)
+    else overlay.set(file, held)
   }
   // a kept number in a file no class rewrites (HW2's shared status effects) has nothing to do
   for (const [id, value] of Object.entries(constants)) {

@@ -26,7 +26,7 @@ with 100 000 gold. Play them with HW2 not running and no class mod ticked.
 | `dungeon_11300105` | warlock: Demonologist, Reaper, Shadow, Hexer |
 | `dungeon_11300106` | all 20 at once. AE logs every compile error of a scenario together, so play this one first. |
 
-Reinstalled 2026-12-08 at translation `4`, then `5` and `6` (the aiming fixes below).
+Reinstalled 2026-12-08 at translation `4`, then `5`, `6` and `7` (the fixes below).
 
 ## Carried over from PR #25 (confirmed in play, 2026-11-30 to 2026-12-01)
 
@@ -122,3 +122,24 @@ shape.
   - AE's own skills block from 0: Meteor Strike `0 1000` with its cast point at 100, Fire Nova `0 240`.
 - **The fix:** every HW2 skill's `blocking` window now starts at 0 and lasts at least to its cast point
   (`translate.ts` `blockFromCastStart`). Meteor's becomes `0 450`. Translation 6, reinstalled; retest (#188).
+
+### Third play (2026-12-08): Meteor lands; Phase Shift's discount lost → fixed
+
+- **Meteor works** now that its cast can't be clicked away.
+- **What happened next:** dash, then Meteor at Mana Surge's discount (47 mana). The cost went back to 63 and the cast
+  was cancelled.
+- **The cause [VERIFIED by reading both games' files]:**
+  - Mana Surge (`wiz_phase_cast`) gives a discount stack, `phase_shift_spell`. Its `castspell` trigger adds
+    `phase_shift_spell_cd`, whose 100 ms timer then takes the discount away.
+  - AE fires `castspell` on the click, but takes the mana at the cast point: 330 ms in for Meteor. The discount was
+    gone 230 ms before the cost was paid.
+- **The fix:** that timer is held past the class's longest cast point plus 100 ms (`build.ts`
+  `SPENT_AFTER_CAST`). No other HW2 stack spends itself this way. Translation 7, reinstalled (#188).
+- **Elements in AE (the user asked whether the elemental skills do anything) [VERIFIED by reading AE's scripts]:**
+  - AE's hits carry each element apart (`DamageInfo`).
+  - A player's per-element multipliers apply to what the player deals (`PlayerBase.as`: fire × `FireDamageMul`),
+    so Master Elementalist's +25% to its element works.
+  - Monsters resist by element (`CompositeActorBehavior.as`, `res-fire`…), but no stock AE monster sets a
+    resistance, so against AE's monsters an element hits like physical damage, minus armor.
+  - The player's own resistances are summed but never applied to the damage the player takes. Dropping them, and
+    the penetration skills, was right.

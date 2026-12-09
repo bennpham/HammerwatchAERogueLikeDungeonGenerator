@@ -7,7 +7,7 @@ import { expandSvalMacros } from '../src/generator/custom/hw2/classes/macros'
 import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
 import { plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
-import { AE_TARGET_EFFECTS, buildHw2ClassMod, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
+import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
@@ -453,6 +453,20 @@ describe("a skill's summons with their numbers written in", () => {
   })
 })
 
+describe("holding a stack's timer past a cast point", () => {
+  const stacks = `<array>
+  <dict><string name="id">a</string><dict name="timer"><int name="time">50</int></dict></dict>
+  <dict><string name="id">a_cd</string><dict name="timer"><int name="time">100</int></dict></dict>
+  <dict><string name="id">b</string><dict name="timer"><int name="time">900</int></dict></dict>
+</array>`
+  it("raises only that stack's timer, and never lowers it", () => {
+    const out = holdPastCast(stacks, 'a_cd', 430)!
+    expect(out).toBe(stacks.replace('<int name="time">100</int>', '<int name="time">430</int>'))
+    expect(holdPastCast(stacks, 'b', 430)).toBe(stacks)
+    expect(holdPastCast(stacks, 'none', 430)).toBeNull()
+  })
+})
+
 describe('the HW2 builds', () => {
   it('give every class four builds, each opening with its dash, every active in one', () => {
     for (const base of Object.keys(HW2_CLASS_BASES) as Hw2ClassId[]) {
@@ -510,7 +524,10 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
 
   it('translate every skill: no stamina, no weapon damage, a price on everything sold', () => {
     for (const [base, b] of builds) {
+      // a stacks file is HW2's own with only a timer held (SPENT_AFTER_CAST), carried as before
+      const heldOnly = new Set((SPENT_AFTER_CAST[base] ?? []).map((s) => s.file))
       for (const [path, t] of b.overlay) {
+        if (heldOnly.has(path)) continue
         expect(t, path).not.toMatch(/name="(?:charge-)?stamina-/)
         expect(t, path).not.toContain('PlayerDamage')
         if (!path.endsWith('.sval')) continue
@@ -777,6 +794,19 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       // what's in a comment (HW2's unused light) isn't read
       for (const m of aim!.text.replace(/<!--[\s\S]*?-->/g, '').matchAll(/texture="([^"]+)"/g)) expect(shipped.has(m[1]) || plan.files.some((f) => f.path === m[1]), m[1]).toBe(true)
     }
+  })
+
+  it("hold Phase Shift's mana discount until the spell's mana is taken, at its cast point", () => {
+    const b = builds.get('wizard')!
+    const held = b.overlay.get('tweak/buffs/stacks_wizard.sval')!
+    const hw2Text = sources.read('tweak/buffs/stacks_wizard.sval')!
+    const time = (t: string): number => Number(/phase_shift_spell_cd<\/string>[\s\S]*?<int name="time">(\d+)</.exec(t)![1])
+    expect(time(hw2Text)).toBe(100)
+    // Meteor takes its mana 330 ms in
+    expect(time(held)).toBeGreaterThan(330)
+    // nothing else in the file moves
+    expect(held.replace(/<int name="time">\d+<\/int>/g, '')).toBe(hw2Text.replace(/<int name="time">\s*\d+\s*<\/int>/g, ''))
+    expect(b.notes.filter((n) => n.includes('stacks_wizard'))).toEqual([])
   })
 
   it('block other skills from the start of a cast, as AE does, so a click cannot cancel it', () => {

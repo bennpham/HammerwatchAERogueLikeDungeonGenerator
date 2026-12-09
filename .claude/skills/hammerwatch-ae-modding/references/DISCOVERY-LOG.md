@@ -1839,3 +1839,8 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   that keeps the player's other skills from firing mid-cast. When another skill fires, `CancelOther`
   (`PlayerTargetingHelper.as`) deactivates every non-toggle skill still casting, so a cast whose block starts after 0
   dies to the next left click before its cast point. AE's own skills block from 0 (Meteor Strike `0 1000`).
+- `[VERIFIED]` source (2026-12-08): AE fires a spell's `castspell` modifier trigger on activation, but takes its mana at
+  the cast point (`UsePoints` in the skill's `Update`). Anything the trigger removes is gone before the cost is
+  paid. Elements: `DamageInfo` keeps each element apart, and `PlayerBase.as` multiplies each by the player's
+  `<Element>DamageMul`. Monsters subtract `res-<element>` (`CompositeActorProperties.as`), which no stock AE monster
+  sets. The player's own `Resistance*` stats are never read when the player takes damage.
