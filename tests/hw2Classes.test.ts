@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseSval } from '../src/generator/ae/sval'
+import { parseSval, writeSvalNode } from '../src/generator/ae/sval'
 import type { SvalNode } from '../src/generator/ae/sval'
 import { expandSvalMacros } from '../src/generator/custom/hw2/classes/macros'
 import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
-import { plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
+import { fixActorTags, plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
 import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
@@ -13,7 +13,7 @@ import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/c
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
 import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from '../src/generator/custom/hw2/classes/text'
 import type { Hw2ClassSources } from '../src/generator/custom/hw2/classes/build'
-import { HW2_CLASS_BASES, HW2_DASHES, HW2_VARIANTS, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
+import { HW2_CLASS_BASES, HW2_DASHES, HW2_DEAD_TALENTS, HW2_VARIANTS, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import type { Hw2ClassId } from '../src/generator/custom/hw2/classes/variants'
 import { hw2CopyPlan } from '../src/main/custom/hw2/copy'
 import { hw2Sources } from '../src/main/custom/hw2/detect'
@@ -467,6 +467,19 @@ describe("holding a stack's timer past a cast point", () => {
   })
 })
 
+describe("HW2's actor-tag conditions AE can't meet", () => {
+  it("lifts an effect gate's enemy test to only-actors, and reads wolf_coordinated as the buff tag it is", () => {
+    const gate = parseSval('<dict><array name="effects"><dict><bool name="cond-target-self">false</bool><array name="conditional"><s>tag</s><s>has</s><a><s>enemy</s></a></array></dict></array></dict>')
+    fixActorTags(gate)
+    expect(writeSvalNode(gate)).not.toContain('conditional')
+    expect(writeSvalNode(gate)).toContain('<bool name="only-actors">true</bool>')
+    const rank = parseSval('<dict><array name="conditional"><s>hp</s><s>lt</s><f>0.5</f><s>tag</s><s>has</s><a><s>wolf_coordinated</s></a></array><string name="class">Modifiers::Damage</string></dict>')
+    fixActorTags(rank)
+    expect(writeSvalNode(rank)).toMatch(/<s>hp<\/s>\s*<s>lt<\/s>\s*<f>0.5<\/f>\s*<s>buff<\/s>\s*<s>has tag<\/s>\s*<s>wolf_coordinated<\/s>/)
+    expect(writeSvalNode(rank)).not.toContain('only-actors')
+  })
+})
+
 describe('the HW2 builds', () => {
   it('give every class four builds, each opening with its dash, every active in one', () => {
     for (const base of Object.keys(HW2_CLASS_BASES) as Hw2ClassId[]) {
@@ -834,5 +847,49 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
         expect(b.roots, hw2Path).toContain(`hw2/${hw2Path}`)
       }
     }
+  })
+
+  it('sell no talent AE gives nothing for, and test no monster kind AE lacks', () => {
+    const sold: string[] = []
+    const kinds = new Set<string>()
+    const visit = (n: SvalNode): void => {
+      if (n.name === 'id' && HW2_DEAD_TALENTS[n.text.trim()] !== undefined) sold.push(n.text.trim())
+      if (n.name === 'conditional' || n.name === 'conditionals') {
+        // `conditionals` holds a list of condition lists
+        const flat = n.name === 'conditionals' ? n.children.flatMap((c) => c.children) : n.children
+        flat.forEach((c, i) => {
+          if (c.text.trim() === 'tag' && /^hasn?t?$/.test(flat[i + 1]?.text.trim() ?? '')) for (const t of flat[i + 2]?.children ?? []) kinds.add(t.text.trim())
+        })
+      }
+      n.children.forEach(visit)
+    }
+    for (const b of builds.values()) for (const [path, t] of b.overlay) if (path.endsWith('.sval')) visit(parseSval(t))
+    expect(sold).toEqual([])
+    // the wolves Wolf Pack heals carry it themselves
+    expect([...kinds]).toEqual(['ranger_wolf'])
+  })
+
+  it("let Slice and Dice stack, Soul Conduit pull and Coordinated Attack's later ranks pay", () => {
+    const slicer = HW2_VARIANTS.find((v) => v.base === 'rogue' && v.passives.includes('rog_slice_and_dice'))!
+    const slice = builds.get('rogue')!.overlay.get(variantSkillPath(slicer, 'rog_slice_and_dice'))!
+    expect(slice).not.toContain('>enemy<')
+    expect(slice).toContain('<bool name="only-actors">true</bool>')
+    const conduit = builds.get('warlock')!.overlay.get('players/warlock/skills/actions.sval')!
+    expect(conduit).not.toContain('>enemy<')
+    expect(conduit).toContain('<bool name="only-actors">true</bool>')
+    const beast = hw2VariantsOf('ranger').find((v) => v.id === 'beastmaster')!
+    const wolf = builds.get('ranger')!.overlay.get(variantSkillPath(beast, 'ran_summon_wolf'))!
+    expect(wolf).not.toContain('wolf_coordinated</s></a>')
+    expect(wolf.match(/<s>buff<\/s>\s*<s>has tag<\/s>\s*<s>wolf_coordinated<\/s>/g)?.length).toBe(3)
+  })
+
+  it('show no HW2 text key in the shop', () => {
+    const keys: string[] = []
+    const visit = (path: string, n: SvalNode): void => {
+      if (['name', 'description', 'alt-name', 'alt-description'].includes(n.name ?? '') && n.text.trim().startsWith('.')) keys.push(`${path}: ${n.text.trim()}`)
+      n.children.forEach((c) => visit(path, c))
+    }
+    for (const b of builds.values()) for (const [path, t] of b.overlay) if (path.endsWith('.sval') && path.includes('/skills/')) visit(path, parseSval(t))
+    expect(keys).toEqual([])
   })
 })

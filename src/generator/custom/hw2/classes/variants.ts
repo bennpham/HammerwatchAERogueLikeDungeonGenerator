@@ -171,6 +171,22 @@ export const HW2_AE_SKILLS: Readonly<Partial<Record<Hw2ClassId, readonly string[
   paladin: ['players/paladin/skills/pal_shield.sval']
 }
 
+/**
+ * Talents no build sells, by id, with why: they pay off only against HW2's
+ * monster kinds, which no AE monster carries (`tag has beast`, `boss`,
+ * `superior`, `undead`: AE's units set none of them, beyond two Shaftlocke
+ * crawlers' `undead`), so the gold bought nothing (the user, 2026-12-08: "its
+ * pointless having them in the shop"). Executioner's `tag hasnt boss` holds on
+ * every AE monster, so it would execute AE's bosses at 35%.
+ */
+export const HW2_DEAD_TALENTS: Readonly<Record<string, string>> = {
+  ran_hunter_beasts: 'more damage to beasts: no AE monster is one',
+  ran_hunter_big_game: 'more damage to bosses and elites: no AE monster is tagged either',
+  pal_crusader_dauntless: 'triggers on bosses and elites: no AE monster is tagged either',
+  pal_lay_on_hands_undead: 'damages undead: two AE monsters are',
+  rog_assassin_execution: 'its boss guard holds on every AE monster, so it would execute bosses'
+}
+
 /** A change to one HW2 skill beyond the general translation, the user's call. */
 export interface Hw2SkillTweak {
   /** every cooldown of the skill and its ranks, in ms */

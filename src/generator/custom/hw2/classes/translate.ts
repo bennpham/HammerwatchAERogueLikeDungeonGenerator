@@ -32,6 +32,7 @@ import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
 import { MACRO, editUnitDicts, entryList, entryName, forEachConstant, isNumeric, sharedFile } from './sites'
 import { AE_TALENT_PRICES } from './shop'
+import { HW2_MISSING_DESCS } from './text'
 import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
@@ -496,12 +497,15 @@ function literal(key: string | undefined, lang: Hw2Lang): string | undefined {
   return hit === undefined ? undefined : plainText(hit)
 }
 
-/** A skill or talent dict's shown text made literal; the HW2-only text keys go. */
+/**
+ * A skill or talent dict's shown text made literal (a description HW2's English
+ * file lacks from text.ts `HW2_MISSING_DESCS`); the HW2-only text keys go.
+ */
 function textFor(dict: SvalNode, lang: Hw2Lang): string {
   for (const key of ['name', 'description']) {
     const node = get(dict, key)
     if (node === undefined) continue
-    const lit = literal(node.text.trim(), lang)
+    const lit = literal(node.text.trim(), lang) ?? (key === 'description' ? HW2_MISSING_DESCS[textOf(dict, 'id') ?? ''] : undefined)
     node.text = lit ?? node.text.trim()
   }
   remove(dict, 'type-name')
@@ -661,6 +665,46 @@ function blockFromCastStart(root: SvalNode): void {
   })
 }
 
+/**
+ * HW2's actor-tag conditions AE can't meet. `tag has X` reads the target
+ * unit's own `tags` (AE's CondActorTags), and no AE monster carries `enemy`:
+ * Slice and Dice's stacks and Soul Conduit's souls, gated on it, never came.
+ * Their hits only reach enemies already, so the gate keeps only its "an actor"
+ * half (`only-actors`). Coordinated Attack's ranks II and III read
+ * `wolf_coordinated` as an actor tag where rank I reads it, rightly, as a buff
+ * tag: they take rank I's form.
+ */
+export function fixActorTags(root: SvalNode): void {
+  walk(root, (n) => {
+    let gated = false
+    for (const c of n.children) {
+      if (c.name !== 'conditional' || c.tag !== 'array') continue
+      const out: SvalNode[] = []
+      for (let i = 0; i < c.children.length; i++) {
+        const tags = c.children[i + 2]
+        if (c.children[i].text.trim() === 'tag' && c.children[i + 1]?.text.trim() === 'has' && tags !== undefined) {
+          const names = tags.children.map((t) => t.text.trim())
+          if (names.length === 1 && names[0] === 'enemy') {
+            gated = true
+            i += 2
+            continue
+          }
+          if (names.length === 1 && names[0] === 'wolf_coordinated') {
+            const s = c.children[i].tag
+            out.push(scalar(s, undefined, 'buff'), scalar(s, undefined, 'has tag'), scalar(s, undefined, 'wolf_coordinated'))
+            i += 2
+            continue
+          }
+        }
+        out.push(c.children[i])
+      }
+      c.children = out
+    }
+    n.children = n.children.filter((c) => !(c.name === 'conditional' && c.tag === 'array' && c.children.length === 0))
+    if (gated && classOf(n) === undefined) put(n, scalar('bool', 'only-actors', 'true'))
+  })
+}
+
 export interface Translated {
   text: string
   notes: string[]
@@ -687,6 +731,7 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
 
   // stamina, attributes, elemental resistance and its penetration
   const dead = stripUnsupported(root)
+  fixActorTags(root)
   blockFromCastStart(root)
 
   // AE's numbers (table.ts): its constants, then its binds over the skill's levels
@@ -864,6 +909,7 @@ export function translateShared(file: string, text: string, ctx: UnitContext): s
   const { tree, write } = sharedFile(text)
   const before = writeSvalNode(tree)
   stripUnsupported(tree)
+  fixActorTags(tree)
   for (const entry of entryList(tree).children) {
     const name = entryName(entry)
     if (name !== undefined) applyConstants(entry, `${file}:${name}`, ctx)

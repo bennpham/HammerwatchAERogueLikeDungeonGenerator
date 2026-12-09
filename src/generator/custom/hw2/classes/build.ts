@@ -18,7 +18,7 @@ import { HW2_BALANCE, isKeep, skillBalance } from './table'
 import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
 import { translateShared, translateSkill, translateUnit } from './translate'
 import type { Elements, Hand, Hw2Lang, ShopColumn, UnitContext } from './translate'
-import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
+import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_DEAD_TALENTS, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
 import type { Hw2ClassId, Hw2Variant } from './variants'
 
 export interface Hw2ClassSources {
@@ -289,7 +289,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         column,
         ...(shop === undefined ? {} : { shop }),
         ...(blurb === undefined ? {} : { blurb }),
-        drop: new Set(v.drop ?? []),
+        // the build's own drops, and the talents AE gives nothing for
+        drop: new Set([...(v.drop ?? []), ...Object.keys(HW2_DEAD_TALENTS)]),
         ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
         unitWeaponBinds
       })

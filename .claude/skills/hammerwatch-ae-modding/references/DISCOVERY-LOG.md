@@ -1844,3 +1844,11 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   paid. Elements: `DamageInfo` keeps each element apart, and `PlayerBase.as` multiplies each by the player's
   `<Element>DamageMul`. Monsters subtract `res-<element>` (`CompositeActorProperties.as`), which no stock AE monster
   sets. The player's own `Resistance*` stats are never read when the player takes damage.
+- `[VERIFIED]` source (2026-12-08): `tag has X` / `tag hasnt X` in a conditional is `CondActorTags`
+  (`Utils/Conditional.as`), which tests the target unit's own `tags`/`tag` param (`TagList.as`). Of AE's 333
+  monster units 100 carry any tag; none carries `beast`, `boss`, `superior` or `enemy`, and only two Shaftlocke
+  crawlers carry `undead`. So a ported skill gated on `tag has enemy` never fires against AE monsters, and one guarded
+  by `tag hasnt boss` fires on AE's bosses. `buff has tag X` (`CondCheckBuffTag`) reads buff tags and works. A
+  class-less dict in an `effects` list is a gate (`EffectListMod`): `only-actors`, then its conditionals, stop the
+  rest of the list. Buffs' `receive-crit-chance` is read (`ActorBuffDef.as`). Record: `docs/discovery/hw2-classes.md`
+  (the upgrade audit); BOOT-CHECKLIST #189.

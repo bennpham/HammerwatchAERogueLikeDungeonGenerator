@@ -143,3 +143,27 @@ shape.
     resistance, so against AE's monsters an element hits like physical damage, minus armor.
   - The player's own resistances are summed but never applied to the damage the player takes. Dropping them, and
     the penetration skills, was right.
+
+### The upgrade audit (2026-12-08): what the shop sold for nothing → fixed
+
+The user: "Its pointless having them in the shop and having people waste money on upgrades that adds no value".
+`scripts/dev/hw2-class-upgrades.ts` lists every upgrade the 20 builds sell (138), the script classes each uses, and
+the keys its classes never read in AE.
+
+- **What works [VERIFIED by reading AE's scripts]:** elements (above), HW2's status effects (they are AE
+  `ActorBuffDef` keys: disarm, silence, lock-movement, armor-mul…; monsters honour disarm and silence,
+  `CompositeActorSkill.as`), and `buff has tag` conditions (`g_actorBuffTags`).
+- **What didn't: actor tags.** `tag has X` (`CondActorTags`) reads the target unit's own `tags`. Of AE's 333 monster
+  units, 100 carry any; none carries `beast`, `boss`, `superior` or `enemy`, and only two Shaftlocke crawlers carry
+  `undead`.
+  - **Not sold any more** (`variants.ts` `HW2_DEAD_TALENTS`): Beastslayer and Big Game Hunter (the ranger's
+    Hunter), Dauntless (Crusader), Turn Undead (Lay on Hands), and Executioner (Assassin: its `tag hasnt boss` guard
+    holds on every AE monster, so it would have executed AE's bosses at 35%). 133 upgrades are sold now. Hunter
+    itself stays: its Marked raises the target's chance to take a crit (`receive-crit-chance`, which AE's
+    `ActorBuffDef` reads).
+  - **Fixed** (`translate.ts` `fixActorTags`): Slice and Dice's stacks (Bladedancer) and Soul Conduit's souls
+    (Reaper's Soul Harvester) were gated on `tag has enemy` and never came. Their hits reach only enemies, so the
+    gate keeps only `only-actors`. Coordinated Attack II and III (Beastmaster) read `wolf_coordinated` as an actor
+    tag where rank I reads it as the buff tag it is; they read it as rank I does.
+- **Shop text:** Hammer of Devotion, Seeking Souls and Shadow Step showed a bare `.skills…` key (HW2's English file
+  lacks theirs); they have a literal line now (`text.ts` `HW2_MISSING_DESCS`). Translation 8, reinstalled (#189).

@@ -62,7 +62,7 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     ran_entangle: 'Roots foes in an area, hurting them over time.',
     ran_wind_weaver: 'A cyclone that follows you: 10 damage a tick, up to 16.',
     ran_on_the_prowl: 'Faster movement and attacks for 7 seconds.',
-    ran_hunter: 'A chance to mark foes; more damage to beasts and bosses.',
+    ran_hunter: 'Hits can mark foes, making them easier to crit.',
     ran_growth: 'Casting grows thorns that hit nearby foes for 8.',
     ran_marksman: 'More bow damage while you go unhit.',
     ran_barkskin: 'Stacks of bark armor.',
@@ -117,4 +117,14 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     war_aura: 'Weakens enemies near you.',
     war_malevolent: 'Spending mana unleashes pure damage around you.'
   }
+}
+
+/**
+ * Skills and talents whose HW2 description key HW2's own English file lacks,
+ * by id: the shop showed the bare key (`.skills.paladin.spell_1.up3.desc`).
+ */
+export const HW2_MISSING_DESCS: Readonly<Record<string, string>> = {
+  rog_shadow_step: 'Vanish from sight for 5 seconds, longer with each rank. Hitting an enemy ends it.',
+  pal_hammer_return: 'The hammer flies back to you, hitting enemies again on its way. Its cooldown is 1 second longer.',
+  war_dagger_bounce: 'Soul projectiles bounce to another enemy: once, then twice, then three times.'
 }
