@@ -15,7 +15,9 @@ import type { SvalNode } from '../../../ae/sval'
 import { skillShop } from './shop'
 import { bakeSummons } from './summons'
 import { HW2_BALANCE, isKeep, skillBalance } from './table'
-import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
+import { FLUX_STACKS, LOCKED_FLUX_STACKS, isFluxElement, lockElementalFlux, lockedFluxStacks } from './flux'
+import type { FluxElement } from './flux'
+import { HW2_BUILD_BLURBS, HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
 import { translateShared, translateSkill, translateUnit } from './translate'
 import type { Elements, Hand, Hw2Lang, ShopColumn, UnitContext } from './translate'
 import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_DEAD_TALENTS, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
@@ -212,13 +214,21 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   let longestCastpoint = 0
   /** files shipped as they are: each build's copies of AE's misc skills */
   const ownFiles: Array<{ path: string; text: string }> = []
+  /** the elements builds hold Elemental Flux to */
+  const lockedFlux = new Set<FluxElement>()
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
     const elements = elementsOf(v)
     const unitCtx: UnitContext = { elements, constants, applied }
     const tag = elements.main.map((w) => w.element).join('_') || 'none'
     const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
-    const texts = stems.map((stem) => read(`players/${base}/skills/${stem}.sval`))
+    const texts = stems.map((stem) => {
+      const text = read(`players/${base}/skills/${stem}.sval`)
+      if (stem !== 'wiz_master_elementalist' || v.lockFlux !== true) return text
+      if (!isFluxElement(v.element)) throw new Error(`${hw2VariantClassId(v)} locks Elemental Flux but has no fire, ice or lightning element`)
+      lockedFlux.add(v.element)
+      return lockElementalFlux(text, v.element)
+    })
     for (const t of texts) for (const m of t.matchAll(/<int name="castpoint">\s*(\d+)\s*<\/int>/g)) longestCastpoint = Math.max(longestCastpoint, Number(m[1]))
 
     // the units the skills fire, walked; those whose damage or visual changes get a copy
@@ -275,7 +285,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       const column: ShopColumn = i >= 4 && i < 6 ? 'def' : 'off'
       const shop = skillShop(base, stem, v.id)
       // AE's selection screen shows the first six skills' hover text
-      const blurb = i < 6 ? HW2_SKILL_BLURBS[base][stem] : undefined
+      const blurb = i < 6 ? (HW2_BUILD_BLURBS[hw2VariantClassId(v)]?.[stem] ?? HW2_SKILL_BLURBS[base][stem]) : undefined
       const r = translateSkill(texts[i], {
         lang: src.lang,
         stem,
@@ -340,6 +350,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     if (held === null) notes.push(`${file}: no ${id} timer to hold past the cast point`)
     else overlay.set(file, held)
   }
+  // the element stacks a locked Flux holds (flux.ts)
+  if (lockedFlux.size > 0) overlay.set(LOCKED_FLUX_STACKS, lockedFluxStacks(read(FLUX_STACKS), [...lockedFlux].sort()))
   // a kept number in a file no class rewrites (HW2's shared status effects) has nothing to do
   for (const [id, value] of Object.entries(constants)) {
     if (!applied.has(id) && !isKeep(value)) notes.push(`the twin table's constant ${id} matched no number in the class's files`)

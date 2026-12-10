@@ -85,6 +85,8 @@ export interface Hw2Variant {
    * (in HW2 every warlock holds the orb).
    */
   extra?: readonly string[]
+  /** Elemental Flux holds the build's `element` instead of cycling (flux.ts) */
+  lockFlux?: true
 }
 
 /** Each class's HW2 dash: Skill 1 of every build (the user's choice, 2026-11-30). */
@@ -121,9 +123,13 @@ function build(base: Hw2ClassId, id: string, label: string, attack: string, skil
  * paladin build owns AE's own block (`HW2_AE_SKILLS`).
  */
 export const HW2_VARIANTS: readonly Hw2Variant[] = [
-  build('wizard', 'fire', 'Fire', 'wiz_arcane_bolt', ['wiz_meteor', 'wiz_wall'], ['wiz_incanters_flow', 'wiz_master_elementalist'], {
+  // Incanter's Cadence pays per spell cast, one every 15–20 s on AE's mana, so
+  // Arcanist (it works on Arcane Bolt) takes its place; Comet turned the
+  // meteor to ice, off the build's element; Flux holds fire (the user, 2026-12-09)
+  build('wizard', 'fire', 'Fire', 'wiz_arcane_bolt', ['wiz_meteor', 'wiz_wall'], ['wiz_arcanist', 'wiz_master_elementalist'], {
     element: 'fire',
-    drop: elementalistOnly('fire')
+    drop: [...elementalistOnly('fire'), 'wiz_meteor_comet'],
+    lockFlux: true
   }),
   build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_time'], {
     element: 'ice',

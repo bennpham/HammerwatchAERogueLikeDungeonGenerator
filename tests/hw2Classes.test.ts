@@ -800,6 +800,8 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const sheets = plan.files.filter((f) => /^hw2\/players\/wizard\/[^/]+\.tif$/.test(f.path))
     expect(sheets.length).toBeGreaterThan(0)
     expect(sheets.every((f) => f.flag === 3)).toBe(true)
+    // the Fire build's held Flux stack, a file only the build makes
+    expect(plan.files.some((f) => f.path === 'hw2/tweak/buffs/stacks_wizard_locked.sval')).toBe(true)
     // AE's aim at a spot draws (Meteor): its effects at AE's path, their sheet carried
     for (const [aePath] of AE_TARGET_EFFECTS) {
       const aim = b.files.find((f) => f.path === aePath)
@@ -881,6 +883,31 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const wolf = builds.get('ranger')!.overlay.get(variantSkillPath(beast, 'ran_summon_wolf'))!
     expect(wolf).not.toContain('wolf_coordinated</s></a>')
     expect(wolf.match(/<s>buff<\/s>\s*<s>has tag<\/s>\s*<s>wolf_coordinated<\/s>/g)?.length).toBe(3)
+  })
+
+  it('hold the Fire build to fire: Flux locked, Arcanist for Incanter’s Cadence, no Comet', () => {
+    const fire = hw2VariantsOf('wizard').find((v) => v.id === 'fire')!
+    expect(fire.passives).toEqual(['wiz_arcanist', 'wiz_master_elementalist'])
+    const b = builds.get('wizard')!
+    const flux = b.overlay.get(variantSkillPath(fire, 'wiz_master_elementalist'))!
+    const meteor = b.overlay.get(variantSkillPath(fire, 'wiz_meteor'))!
+    expect(meteor).not.toContain('wiz_meteor_comet')
+    // the cycle's start and the fire boost read the held stack; nothing lengthens a turn
+    expect(flux).not.toContain('stacks_wizard.sval:master_elementalist_fire')
+    expect(flux).toContain('stacks_wizard_locked.sval:master_elementalist_fire')
+    expect(flux).not.toContain('Modifiers::ModifyStack')
+    const root = parseSval(flux)
+    expect(text(root, 'description')).toBe('Your fire damage is always 25% higher (50% at rank II).')
+    const ascendancy = get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'wiz_master_elementalist_fire')!
+    expect(get(ascendancy, 'upgrades')).toBeUndefined()
+    expect(text(ascendancy, 'description')).toBe('Every 25 mana you spend also casts a Wall of Flames. Needs Wall of Flames learned.')
+    // the held stack never runs out and never hands over to ice
+    const held = b.overlay.get('tweak/buffs/stacks_wizard_locked.sval')!
+    expect(held).toContain('<string name="id">master_elementalist_fire</string>')
+    expect(held).not.toMatch(/name="timer"|lose-effects|master_elementalist_ice/)
+    // the other builds still cycle through HW2's own stacks
+    const frost = hw2VariantsOf('wizard').find((v) => v.id === 'frost')!
+    expect(b.overlay.get(variantSkillPath(frost, 'wiz_master_elementalist'))).not.toContain('stacks_wizard_locked')
   })
 
   it('show no HW2 text key in the shop', () => {

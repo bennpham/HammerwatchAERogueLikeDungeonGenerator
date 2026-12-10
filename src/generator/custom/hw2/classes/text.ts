@@ -34,6 +34,13 @@ export const HW2_BUILD_DESCS: Readonly<Record<string, string>> = {
   hw2_warlock_hexer: 'Hammerwatch 2 warlock. Binds foes in tendrils and lashes them with a demon’s tail.'
 }
 
+/** By variant class id and skill stem: a build's own hover line, where its skill works unlike the class's (a locked Flux). */
+export const HW2_BUILD_BLURBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  hw2_wizard_fire: {
+    wiz_master_elementalist: 'Your fire damage is always 25% higher, 50% at rank II.'
+  }
+}
+
 /** By class and skill file stem: the hover line of a skill in a build's first six. */
 export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<string, string>>>> = {
   wizard: {
@@ -49,7 +56,7 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     wiz_master_elementalist: 'Your element in turn deals 25% more damage, up to 50%.',
     wiz_incanters_flow: 'Casting builds stacks of cheaper, faster spells.',
     wiz_time: 'A chance for a spell to reset its cooldown.',
-    wiz_arcanist: 'Your bolts slow what they hit.'
+    wiz_arcanist: 'You slow down less while firing Arcane Bolt.'
   },
   ranger: {
     ran_sword_swing: 'A sword slash: 13 damage, up to 46.',

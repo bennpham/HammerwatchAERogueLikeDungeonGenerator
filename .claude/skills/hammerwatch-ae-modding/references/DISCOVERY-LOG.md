@@ -1852,3 +1852,8 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   class-less dict in an `effects` list is a gate (`EffectListMod`): `only-actors`, then its conditionals, stop the
   rest of the list. Buffs' `receive-crit-chance` is read (`ActorBuffDef.as`). Record: `docs/discovery/hw2-classes.md`
   (the upgrade audit); BOOT-CHECKLIST #189.
+- `[VERIFIED]` source (2026-12-09): an `ActorBuffStackDef` (`Behaviors/Actors/ActorBuff.as`) reads its `timer` dict only
+  when present, so a stack with no `timer` never runs out on its own; `lose-effects` run when it's lost. A player's
+  health regen is `HealthRegen` (class `base-health-regen`, 0 for every stock class), raised by `Modifiers::AttribAdd`
+  `health-regen` (a `vec2`, lerped by a stack's intensity) or set by `AttribSet` (the priest's passive, 0.2–1.0).
+  Record: `docs/discovery/hw2-classes.md` (the Fire build); BOOT-CHECKLIST #190.

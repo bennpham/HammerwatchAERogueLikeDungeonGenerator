@@ -66,7 +66,7 @@ Skill 1 is the class dash in every build.
 
 | Class | Build | Attack | Skill 2, Skill 3 | Passives |
 |---|---|---|---|---|
-| Wizard | Fire | Arcane Bolt | Meteor, Wall of Flames | Incanter's Flow, Elemental Flux |
+| Wizard | Fire | Arcane Bolt | Meteor (no Comet), Wall of Flames | **Arcanist**, Elemental Flux (held to fire) |
 | | Frost | Arcane Bolt | Frost Nova, Barrier | Elemental Flux, **Weaver of Time** |
 | | Storm | Arcane Bolt | Arc Lightning, Haste | Elemental Flux, Arcanist |
 | | Arcanist | Arcane Bolt | Duplicate, Wall of Flames | **Arcanist**, Weaver of Time |
@@ -114,8 +114,8 @@ projectiles.
 | Arc Lightning | Lightning Strike | 22 → 26/30/35, chains 3 → 4/5/6, −10% per chain | 20 | 500 | buy off2 1,400; levels off2–5: 1,400/2,400/3,200/4,500 |
 | Haste | (none) | +30% move speed, +30/40/50% attack and cast speed for 8/9/10 s; its stamina drain goes | 50 | 30,000 | buy def2 1,200; levels def3/4: 2,000/3,000 |
 | Duplicate | Gargoyle | a copy firing bolts of 8 (half of Arcane Bolt's 16), gone after 5/7/9 hits or 30/35/40 s | 35 | 15,000 | buy def2 900; levels def3/4: 2,000/3,000 |
-| Elemental Flux | passive | +25/50% damage of the element in turn (HW2's). Ascendancy talents: the build's element only | — | — | buy def2 1,200 |
-| Incanter's Flow | passive | per stack: −3/4/5% spell mana, +cast speed (HW2's). Its regen talent: health regen per stack 0.05/0.1/0.15 (HW2's 0.5/1/1.5 is 4–12 per second at 8 stacks; AE's priest regen tops out at 1) | — | — | buy def2 1,200 |
+| Elemental Flux | passive | +25/50% damage of the element in turn (HW2's); the Fire build holds fire, always +25/50% (2026-12-09). Ascendancy talents: the build's element only; a held Flux sells its rank I only | — | — | buy def2 1,200 |
+| Incanter's Flow | passive | in no build since 2026-12-09 (it paid per spell cast, one every 15–20 s on AE's mana). Per stack: −3/4/5% spell mana, +cast speed (HW2's). Its regen talent: health regen per stack 0.05/0.1/0.15 (HW2's 0.5/1/1.5 is 4–12 per second at 8 stacks; AE's priest regen tops out at 1) | — | — | buy def2 1,200 |
 | Weaver of Time | passive | 5/10/15% reset chance (HW2's). Shockwave talent: 46/68/91 pure (× R) | — | — | buy def3 2,000 |
 | Arcanist | passive | bolt slow 30/50/70% (HW2's). Safeguard talent: blocks 30/40/50 for 2/1.5/1 mana per damage (HW2's) | — | — | buy def3 2,000 |
 

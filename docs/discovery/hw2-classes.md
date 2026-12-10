@@ -167,3 +167,21 @@ the keys its classes never read in AE.
     tag where rank I reads it as the buff tag it is; they read it as rank I does.
 - **Shop text:** Hammer of Devotion, Seeking Souls and Shadow Step showed a bare `.skills…` key (HW2's English file
   lacks theirs); they have a literal line now (`text.ts` `HW2_MISSING_DESCS`). Translation 8, reinstalled (#189).
+
+### The Fire build held to fire (2026-12-09)
+
+The user, from the shop: Comet "converts the meteor into an ice meteor" in a Fire build, Alleviating Rhythm's regen is
+"weak as shit" for its price, and Elemental Flux turned the wizard ice.
+
+- **Incanter's Cadence pays per spell cast** (Meteor, Wall of Flames; Arcane Bolt is an attack and never counts, even
+  costing mana). On the twin's mana (75, regen 1.6; Meteor 90, Wall 35) that is one cast every 15–20 s, and a stack
+  drops every 3 s: about 0.05–0.1 health a second from Alleviating Rhythm in play. Weaver of Time is no better here:
+  Meteor's cooldown is AE's 1 s, so mana, not cooldown, limits it. Health in AE comes from the combo shop, which every
+  HW2 build carries (AE's wizard reaches combo through Fire Shield).
+- **Elemental Flux** cycled fire → ice → lightning, 8 s each, with a glow, boosting only the element of the moment: a
+  Fire build gained nothing two thirds of the time.
+- **Now:** Arcanist (it works on Arcane Bolt) takes Incanter's Cadence's place; Comet isn't sold; Flux holds fire
+  (`flux.ts`): a copy of HW2's fire stack with no timer and nothing on losing it, in a file of its own
+  (`tweak/buffs/stacks_wizard_locked.sval`), so the Frost and Storm builds still cycle. AE keeps a stack with no
+  `timer` until it's taken (`ActorBuffStackDef`). Fire Ascendency sells rank I only (its ranks lengthened fire's
+  turn). Translation 9, reinstalled (#190).
