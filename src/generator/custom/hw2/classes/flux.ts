@@ -62,6 +62,12 @@ export function lockElementalFlux(text: string, element: FluxElement): string {
     }
   }
   visit(root)
+  // the other elements' boosts: their stacks never come
+  const prune = (n: SvalNode): void => {
+    n.children = n.children.filter((c) => !(classOf(c) === 'Modifiers::InjectModifiersIntoStack' && (textOf(c, 'buff') ?? '').startsWith(`${FLUX_STACKS}:master_elementalist_`)))
+    n.children.forEach(prune)
+  }
+  prune(root)
 
   const add = textOf(get(get(root, 'skill'), 'binds'), 'dmg-mul-add')
   const rank = (get(root, 'upgrades')?.children ?? []).map((u) => textOf(get(u, 'binds'), 'dmg-mul-add')).find((x) => x !== undefined)

@@ -121,6 +121,17 @@ function build(base: Hw2ClassId, id: string, label: string, attack: string, skil
  * → Aura of Atrophy. Bulwark's Shield Block (its block is HW2's shield item's) and
  * Blessed Champion (an attribute multiplier) → Judgement and Lay on Hands: every
  * paladin build owns AE's own block (`HW2_AE_SKILLS`).
+ *
+ * Swapped on the build review (2026-12-10), for passives that pay per spell
+ * cast or per mana spent, which AE's mana affords about once every 15–60 s
+ * (a mana-spent passive procs at the regen rate, whatever the pool), or that
+ * boost an element the build doesn't deal: Weaver of Time (Frost, Arcanist) →
+ * Arcanist and Elemental Flux; Wicked Sprouts (Beastmaster, Wildwarden) →
+ * Barkskin and Hunter; Nature's Scorn (+ice and lightning; Wildwarden deals
+ * physical and poison) → Archer's Concentration; Inner Flame (Zealot) →
+ * Crusader; Arcane Trickster (Bladedancer) → Assassin; Malevolent Casting
+ * (Shadow, Hexer) → Dark Pact and Demonic Resolve. Every Elemental Flux holds
+ * its build's element (flux.ts). The user: "Swap them all".
  */
 export const HW2_VARIANTS: readonly Hw2Variant[] = [
   // Incanter's Cadence pays per spell cast, one every 15–20 s on AE's mana, so
@@ -131,25 +142,35 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
     drop: [...elementalistOnly('fire'), 'wiz_meteor_comet'],
     lockFlux: true
   }),
-  build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_time'], {
+  build('wizard', 'frost', 'Frost', 'wiz_arcane_bolt', ['wiz_frost_nova', 'wiz_barrier'], ['wiz_master_elementalist', 'wiz_arcanist'], {
     element: 'ice',
     // its Barrier's ice talent, not the fire one the file lists first
-    drop: [...elementalistOnly('ice'), 'wiz_barrier_fire', 'wiz_barrier_lightning']
+    drop: [...elementalistOnly('ice'), 'wiz_barrier_fire', 'wiz_barrier_lightning'],
+    lockFlux: true
   }),
   build('wizard', 'storm', 'Storm', 'wiz_arcane_bolt', ['wiz_arc_lightning', 'wiz_haste'], ['wiz_master_elementalist', 'wiz_arcanist'], {
     element: 'lightning',
-    drop: elementalistOnly('lightning')
+    drop: elementalistOnly('lightning'),
+    lockFlux: true
   }),
-  build('wizard', 'arcanist', 'Arcanist', 'wiz_arcane_bolt', ['wiz_duplicate', 'wiz_wall'], ['wiz_arcanist', 'wiz_time']),
+  // its bolts and Wall of Flames are fire, the class's own element
+  build('wizard', 'arcanist', 'Arcanist', 'wiz_arcane_bolt', ['wiz_duplicate', 'wiz_wall'], ['wiz_arcanist', 'wiz_master_elementalist'], {
+    element: 'fire',
+    drop: elementalistOnly('fire'),
+    lockFlux: true
+  }),
 
-  build('ranger', 'beastmaster', 'Beastmaster', 'ran_sword_swing', ['ran_summon_wolf', 'ran_wolf_pack'], ['ran_hunter', 'ran_growth']),
+  build('ranger', 'beastmaster', 'Beastmaster', 'ran_sword_swing', ['ran_summon_wolf', 'ran_wolf_pack'], ['ran_hunter', 'ran_barkskin']),
   build('ranger', 'marksman', 'Marksman', 'ran_bow_shot', ['ran_enchanted_arrows', 'ran_rain_of_arrows'], ['ran_marksman', 'ran_barkskin']),
-  build('ranger', 'wildwarden', 'Wildwarden', 'ran_bow_shot', ['ran_entangle', 'ran_wind_weaver'], ['ran_growth', 'ran_forces_of_nature']),
+  build('ranger', 'wildwarden', 'Wildwarden', 'ran_bow_shot', ['ran_entangle', 'ran_wind_weaver'], ['ran_hunter', 'ran_marksman'], {
+    // Wind Slash powers Sword Slash; the Wildwarden fires Bow Shot
+    drop: ['ran_wind_weaver_slash']
+  }),
   build('ranger', 'stalker', 'Stalker', 'ran_sword_swing', ['ran_on_the_prowl', 'ran_entangle'], ['ran_hunter', 'ran_barkskin']),
 
   build('paladin', 'crusader', 'Crusader', 'pal_mace', ['pal_hammer', 'pal_judgement'], ['pal_crusader', 'pal_shining_knight']),
   build('paladin', 'guardian', 'Guardian', 'pal_mace', ['pal_lay_on_hands', 'pal_battle_banner'], ['pal_guardian_angel', 'pal_shining_knight']),
-  build('paladin', 'zealot', 'Zealot', 'pal_mace', ['pal_zealous_onslaught', 'pal_pillars_of_justice'], ['pal_inner_flame', 'pal_lawbringer'], {
+  build('paladin', 'zealot', 'Zealot', 'pal_mace', ['pal_zealous_onslaught', 'pal_pillars_of_justice'], ['pal_crusader', 'pal_lawbringer'], {
     // it turns on HW2's Shield Block, whose block is HW2's shield item's
     drop: ['pal_zealous_onslaught_shield']
   }),
@@ -157,15 +178,15 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
 
   build('rogue', 'assassin', 'Assassin', 'rog_twin_daggers', ['rog_shadow_step', 'rog_mortal_strike'], ['rog_assassin', 'rog_sneak_attack']),
   build('rogue', 'saboteur', 'Saboteur', 'rog_throwing_knives', ['rog_grenade', 'rog_trap'], ['rog_poisoner', 'rog_evasion']),
-  build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_arcane_trickster']),
+  build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_assassin']),
   build('rogue', 'shade', 'Shade', 'rog_twin_daggers', ['rog_smoke_cloud', 'rog_throwing_knives'], ['rog_evasion', 'rog_sneak_attack']),
 
   // Orb of Souls is in no build: it deals nothing and only fed Soul Essence, which
   // Summon Fiends no longer needs (HW2_SKILL_TWEAKS). The user, 2026-12-01: "ditch it".
   build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
   build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_aura']),
-  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_malevolent', 'war_aura']),
-  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_malevolent', 'war_dark_pact'])
+  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_dark_pact', 'war_aura']),
+  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_demonic_resolve', 'war_dark_pact'])
 ]
 
 /**

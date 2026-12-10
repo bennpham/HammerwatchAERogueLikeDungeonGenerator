@@ -15,7 +15,7 @@ export const HW2_BUILD_DESCS: Readonly<Record<string, string>> = {
   hw2_wizard_fire: 'Hammerwatch 2 wizard. Burns crowds with meteors and walls of flame.',
   hw2_wizard_frost: 'Hammerwatch 2 wizard. Freezes the field with novas and hides behind a barrier of ice.',
   hw2_wizard_storm: 'Hammerwatch 2 wizard. Chains lightning through packs, hastened to cast faster.',
-  hw2_wizard_arcanist: 'Hammerwatch 2 wizard. Fights alongside a duplicate and bends time to recast.',
+  hw2_wizard_arcanist: 'Hammerwatch 2 wizard. Fights alongside a duplicate and walls foes in with flame.',
   hw2_ranger_beastmaster: 'Hammerwatch 2 ranger. A sword in hand and a wolf pack alongside.',
   hw2_ranger_marksman: 'Hammerwatch 2 ranger. Rains enchanted arrows from afar.',
   hw2_ranger_wildwarden: 'Hammerwatch 2 ranger. Roots foes in place and cuts them down with wind.',
@@ -37,6 +37,15 @@ export const HW2_BUILD_DESCS: Readonly<Record<string, string>> = {
 /** By variant class id and skill stem: a build's own hover line, where its skill works unlike the class's (a locked Flux). */
 export const HW2_BUILD_BLURBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   hw2_wizard_fire: {
+    wiz_master_elementalist: 'Your fire damage is always 25% higher, 50% at rank II.'
+  },
+  hw2_wizard_frost: {
+    wiz_master_elementalist: 'Your ice damage is always 25% higher, 50% at rank II.'
+  },
+  hw2_wizard_storm: {
+    wiz_master_elementalist: 'Your lightning damage is always 25% higher, 50% at rank II.'
+  },
+  hw2_wizard_arcanist: {
     wiz_master_elementalist: 'Your fire damage is always 25% higher, 50% at rank II.'
   }
 }

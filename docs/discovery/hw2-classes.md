@@ -185,3 +185,23 @@ The user, from the shop: Comet "converts the meteor into an ice meteor" in a Fir
   (`tweak/buffs/stacks_wizard_locked.sval`), so the Frost and Storm builds still cycle. AE keeps a stack with no
   `timer` until it's taken (`ActorBuffStackDef`). Fire Ascendency sells rank I only (its ranks lengthened fire's
   turn). Translation 9, reinstalled (#190).
+
+### The build review (2026-12-10)
+
+Every build's passives and talents checked for the Fire build's problem. The user's question first: do HW2 presets
+fix the mana? They raise a mod class's mana (`players/presets.ts` `hw2Multipliers`): a rogue build's 40 mana and
+1.0/s is about 95 and 2.0/s at HW2 level 10, 166 and 3.8/s at 25, 285 and 6.8/s at 50; skill costs stay. But a
+mana-spent passive procs at the regen rate, whatever the pool: Arcane Trickster (6 s per 50 mana) is up about 12% of
+the time on AE's numbers and ~85% at level 50. The Saboteur's Throwing Knives, its attack, cost no mana and feed
+none of them. The user: "Swap them all".
+
+- **Pays per spell cast or mana spent, swapped:** Weaver of Time (Frost → Arcanist; Arcanist → Elemental Flux),
+  Wicked Sprouts (Beastmaster → Barkskin; Wildwarden → Hunter), Inner Flame (Zealot → Crusader), Arcane Trickster
+  (Bladedancer → Assassin), Malevolent Casting (Shadow → Dark Pact; Hexer → Demonic Resolve).
+- **Boosts an element the build doesn't deal:** Nature's Scorn, +ice and lightning in the physical-and-poison
+  Wildwarden → Archer's Concentration (it boosts Bow Shot). Every Elemental Flux holds its build's element: Frost
+  ice, Storm lightning, Arcanist fire (its bolts and Wall of Flames), with the held stacks in one class file.
+- **For a skill the build lacks:** Wind Slash (Sword Slash; Wildwarden fires Bow Shot) isn't sold; Searing Knives
+  (Throwing Knives) left with Arcane Trickster.
+- Poisoner stays in the Saboteur: Coated Blades adds poison to its attacks. 115 upgrades are sold now. Translation 10,
+  reinstalled (#191).

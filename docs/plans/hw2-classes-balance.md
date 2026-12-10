@@ -67,27 +67,27 @@ Skill 1 is the class dash in every build.
 | Class | Build | Attack | Skill 2, Skill 3 | Passives |
 |---|---|---|---|---|
 | Wizard | Fire | Arcane Bolt | Meteor (no Comet), Wall of Flames | **Arcanist**, Elemental Flux (held to fire) |
-| | Frost | Arcane Bolt | Frost Nova, Barrier | Elemental Flux, **Weaver of Time** |
-| | Storm | Arcane Bolt | Arc Lightning, Haste | Elemental Flux, Arcanist |
-| | Arcanist | Arcane Bolt | Duplicate, Wall of Flames | **Arcanist**, Weaver of Time |
-| Ranger | Beastmaster | Sword Slash | Wolf Companion, Spectral Wolf Pack | Hunter, **Wicked Sprouts** |
+| | Frost | Arcane Bolt | Frost Nova, Barrier | Elemental Flux (held to ice), **Arcanist** |
+| | Storm | Arcane Bolt | Arc Lightning, Haste | Elemental Flux (held to lightning), Arcanist |
+| | Arcanist | Arcane Bolt | Duplicate, Wall of Flames | **Arcanist**, **Elemental Flux** (held to fire) |
+| Ranger | Beastmaster | Sword Slash | Wolf Companion, Spectral Wolf Pack | Hunter, **Barkskin** |
 | | Marksman | Bow Shot | Enchanted Arrows, Rain of Arrows | Archer's Concentration, Barkskin |
-| | Wildwarden | Bow Shot | Entangle, Wind Weaver | Wicked Sprouts, Nature's Scorn |
+| | Wildwarden | Bow Shot | Entangle, Wind Weaver (no Wind Slash) | **Hunter, Archer's Concentration** |
 | | Stalker | Sword Slash | On the Prowl, Entangle | Hunter, Barkskin |
 | Paladin | Crusader | Mace | Righteous Hammer, Judgement | Crusader, **Shining Knight** |
 | | Guardian | Mace | Lay on Hands, Battle Banner | Guardian Angel, Shining Knight |
-| | Zealot | Mace | Zealous Onslaught, Pillar of Light | Inner Flame, Lawbringer |
+| | Zealot | Mace | Zealous Onslaught, Pillar of Light | **Crusader**, Lawbringer |
 | | Bulwark | Mace | **Judgement, Lay on Hands** | Guardian Angel, **Shining Knight** |
 | Rogue | Assassin | Twin Daggers | Shadow Step, Mortal Strike | Assassin, Sneak Attack |
 | | Saboteur | Throwing Knives | Grenade, Pressure Trap | Poisoner, Evasion |
-| | Bladedancer | Twin Daggers | Flurry of Blades, Whirling Death | Slice and Dice, Arcane Trickster |
+| | Bladedancer | Twin Daggers | Flurry of Blades, Whirling Death | Slice and Dice, **Assassin** |
 | | Shade | Twin Daggers | Smoke Screen, Throwing Knives | Evasion, Sneak Attack |
 | Warlock | Demonologist | Soul Dagger | Summon Fiends, Possession | Dark Pact, Demonic Resolve |
 | | Reaper | Soul Dagger | Vortex of Souls, Dark Ritual | Soul Harvester, **Aura of Atrophy** |
-| | Shadow | Soul Dagger | Abyssal Claws, Shadow Tendrils | Malevolent Casting, Aura of Atrophy |
-| | Hexer | Soul Dagger | Shadow Tendrils, Demon's Tail | Malevolent Casting, Dark Pact |
+| | Shadow | Soul Dagger | Abyssal Claws, Shadow Tendrils | **Dark Pact**, Aura of Atrophy |
+| | Hexer | Soul Dagger | Shadow Tendrils, Demon's Tail | **Demonic Resolve**, Dark Pact |
 
-**Bold** marks a swap, for skills left empty by the exclusions:
+**Bold** marks a swap: for skills left empty by the exclusions (2026-12-08), or on the build review (2026-12-09/10) for passives that pay per spell cast or mana spent, which AE's mana affords once every 15–60 s (a mana-spent passive procs at the regen rate, whatever the pool), or that boost an element the build doesn't deal. Weaver of Time, Incanter's Cadence, Wicked Sprouts, Nature's Scorn, Inner Flame, Arcane Trickster and Malevolent Casting are in no build now; their rows below stay for the record. The swaps for empty skills:
 - Elemental Ward is resistance only.
 - Arcane Intellect, Nature's Blessing, Towering Strength and Transmutation are attributes only.
 - Bulwark's Shield Block draws its block from HW2's shield item, and Blessed Champion is an attribute multiplier.

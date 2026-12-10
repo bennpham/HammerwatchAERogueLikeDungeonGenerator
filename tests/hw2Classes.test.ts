@@ -904,10 +904,46 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     // the held stack never runs out and never hands over to ice
     const held = b.overlay.get('tweak/buffs/stacks_wizard_locked.sval')!
     expect(held).toContain('<string name="id">master_elementalist_fire</string>')
-    expect(held).not.toMatch(/name="timer"|lose-effects|master_elementalist_ice/)
-    // the other builds still cycle through HW2's own stacks
-    const frost = hw2VariantsOf('wizard').find((v) => v.id === 'frost')!
-    expect(b.overlay.get(variantSkillPath(frost, 'wiz_master_elementalist'))).not.toContain('stacks_wizard_locked')
+    expect(held).not.toMatch(/name="timer"|lose-effects/)
+  })
+
+  it('hold every Elemental Flux to its build’s element, each Ascendancy one rank', () => {
+    const b = builds.get('wizard')!
+    const held = { fire: 'fire', frost: 'ice', storm: 'lightning', arcanist: 'fire' } as const
+    for (const v of hw2VariantsOf('wizard')) {
+      const el = held[v.id as keyof typeof held]
+      const root = parseSval(b.overlay.get(variantSkillPath(v, 'wiz_master_elementalist'))!)
+      const t = writeSvalNode(root)
+      expect(t, v.id).toContain(`stacks_wizard_locked.sval:master_elementalist_${el}`)
+      expect(t, v.id).not.toMatch(/stacks_wizard\.sval:master_elementalist_|Modifiers::ModifyStack/)
+      expect(text(root, 'description'), v.id).toBe(`Your ${el} damage is always 25% higher (50% at rank II).`)
+      const talents = get(root, 'modifier-skills')!.children
+      const ascendancy = talents.find((x) => text(x, 'id') === `wiz_master_elementalist_${el}`)!
+      expect(get(ascendancy, 'upgrades'), v.id).toBeUndefined()
+      expect(talents.filter((x) => /^wiz_master_elementalist_(fire|ice|lightning)$/.test(text(x, 'id') ?? '')), v.id).toHaveLength(1)
+    }
+    const stacks = b.overlay.get('tweak/buffs/stacks_wizard_locked.sval')!
+    for (const el of ['fire', 'ice', 'lightning']) expect(stacks).toContain(`<string name="id">master_elementalist_${el}</string>`)
+    expect(stacks).not.toMatch(/name="timer"|lose-effects/)
+  })
+
+  it('give no build a passive that pays per spell cast or mana spent, or boosts an element it doesn’t deal', () => {
+    const castPaid = ['wiz_time', 'wiz_incanters_flow', 'ran_growth', 'ran_forces_of_nature', 'pal_inner_flame', 'rog_arcane_trickster', 'war_malevolent']
+    expect(HW2_VARIANTS.flatMap((v) => v.passives.filter((p) => castPaid.includes(p)).map((p) => `${v.id} ${p}`))).toEqual([])
+    const passives = Object.fromEntries(HW2_VARIANTS.map((v) => [`${v.base}/${v.id}`, v.passives.join(' ')]))
+    expect(passives).toMatchObject({
+      'wizard/frost': 'wiz_master_elementalist wiz_arcanist',
+      'wizard/arcanist': 'wiz_arcanist wiz_master_elementalist',
+      'ranger/beastmaster': 'ran_hunter ran_barkskin',
+      'ranger/wildwarden': 'ran_hunter ran_marksman',
+      'paladin/zealot': 'pal_crusader pal_lawbringer',
+      'rogue/bladedancer': 'rog_slice_and_dice rog_assassin',
+      'warlock/shadow': 'war_dark_pact war_aura',
+      'warlock/hexer': 'war_demonic_resolve war_dark_pact'
+    })
+    // talents for a skill the build lacks: Wind Slash (Sword Slash) in the bow-firing Wildwarden
+    const wild = hw2VariantsOf('ranger').find((v) => v.id === 'wildwarden')!
+    expect(builds.get('ranger')!.overlay.get(variantSkillPath(wild, 'ran_wind_weaver'))).not.toContain('ran_wind_weaver_slash')
   })
 
   it('show no HW2 text key in the shop', () => {

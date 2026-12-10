@@ -184,8 +184,9 @@ const RANGER: ClassBalance = {
     // dexterity 16 × 0.5/0.75/1 × R
     'players/ranger/projectiles/wind_slash_1.unit#DAMAGEMUL': 6,
     'players/ranger/projectiles/wind_slash_2.unit#DAMAGEMUL': 9,
-    'players/ranger/projectiles/wind_slash_3.unit#DAMAGEMUL': 12,
-    'players/ranger/projectiles/storm_strider_thunder.unit#StatBasedDamage.amount': 6
+    'players/ranger/projectiles/wind_slash_3.unit#DAMAGEMUL': 12
+    // Storm Strider's bolt (Nature's Scorn), in no build since 2026-12-10: was
+    // 'players/ranger/projectiles/storm_strider_thunder.unit#StatBasedDamage.amount': 6
   }
 }
 
@@ -320,7 +321,8 @@ const ROGUE: ClassBalance = {
     'tweak/buffs/buffs_rogue.sval:flurry_bolas_1#Damage.fire': 3,
     'tweak/buffs/buffs_rogue.sval:flurry_bolas_2#Damage.fire': 6,
     'tweak/buffs/buffs_rogue.sval:flurry_bolas_3#Damage.fire': 11,
-    'players/rogue/projectiles/searing_knife_1.unit#DMG': 9,
+    // Searing Knives (Arcane Trickster), in no build since 2026-12-10: was
+    // 'players/rogue/projectiles/searing_knife_1.unit#DMG': 9,
     // the shadow's strikes: half of Knives' 5
     'players/rogue/units/shadow_rogue.unit#PlayerDamage.mul': 3,
     'players/rogue/units/shadow_rogue.unit#PlayerDamage.mul#2': 3,
