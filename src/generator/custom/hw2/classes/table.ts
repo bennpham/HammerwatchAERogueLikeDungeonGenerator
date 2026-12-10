@@ -313,7 +313,8 @@ const ROGUE: ClassBalance = {
     'players/rogue/projectiles/rog_bomb_throw.inc#StatBasedDamage.amount': PER_LEVEL,
     'players/rogue/projectiles/rog_bomb_explode.inc#StatBasedDamage.amount': PER_LEVEL,
     'players/rogue/projectiles/rog_bomb_cluster_bomb.unit#StatBasedDamage.amount': PER_LEVEL,
-    'rog_mortal_strike#StatBasedDamage.amount': PER_LEVEL,
+    // Phantasmal Strike's rays: intelligence 10 × 1 × R (HW2's pure per point of intelligence; was 0 as if per level)
+    'rog_mortal_strike#StatBasedDamage.amount': 3,
     'players/rogue/units/rog_trap.inc#StatBasedDamage.amount': PER_LEVEL,
     'players/rogue/units/rog_trap_toxic_cloud_1.unit#DAMAGE': 6,
     'players/rogue/units/rog_trap_toxic_cloud_2.unit#DAMAGE': 11,

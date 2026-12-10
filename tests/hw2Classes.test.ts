@@ -11,7 +11,9 @@ import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, pa
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
-import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from '../src/generator/custom/hw2/classes/text'
+import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS, HW2_TALENT_NUMBERS } from '../src/generator/custom/hw2/classes/text'
+import { numberLines, paramLines, withNumbers } from '../src/generator/custom/hw2/classes/numbers'
+import type { ParamLine, ShownLine } from '../src/generator/custom/hw2/classes/numbers'
 import type { Hw2ClassSources } from '../src/generator/custom/hw2/classes/build'
 import { HW2_CLASS_BASES, HW2_DASHES, HW2_DEAD_TALENTS, HW2_VARIANTS, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import type { Hw2ClassId } from '../src/generator/custom/hw2/classes/variants'
@@ -477,6 +479,70 @@ describe("HW2's actor-tag conditions AE can't meet", () => {
     fixActorTags(rank)
     expect(writeSvalNode(rank)).toMatch(/<s>hp<\/s>\s*<s>lt<\/s>\s*<f>0.5<\/f>\s*<s>buff<\/s>\s*<s>has tag<\/s>\s*<s>wolf_coordinated<\/s>/)
     expect(writeSvalNode(rank)).not.toContain('only-actors')
+  })
+})
+
+describe("the shop's number lines (numbers.ts)", () => {
+  const lang = new Map([
+    ['skills.desc.params.cooldown', 'Cooldown:'],
+    ['skills.desc.params.damage', 'Damage:'],
+    ['skills.desc.params.damage.mainhand', 'Mainhand Damage:'],
+    ['skills.desc.params.chance', 'Chance:'],
+    ['skills.desc.params.stamina_cost', 'Stamina Cost:'],
+    ['skills.desc.params.damage.lvl', 'Damage per Level:']
+  ])
+  const lv = (o: Record<string, number>): Map<string, number> => new Map(Object.entries(o))
+  const line = (key: string, label: string, ...values: string[]): ParamLine => ({ key, label, values })
+  const texts = (out: ReturnType<typeof numberLines>): string[][] => out.map((l) => l.map((x) => x.text))
+
+  it('reads both of HW2’s forms, a status effect by name and a label its English file lacks', () => {
+    const d = parseSval(`<dict><array name="description-params">
+      <array><s>cooldown</s><b>t</b><s>.skills.desc.params.cooldown</s><s>2s</s></array>
+      <array><s>fx</s><s>.skills.desc.params.chance</s><s>.status_effect.freeze_minor</s><s>.status_effect.armor_break_greater</s></array>
+      <array><s>max-summoned</s><s>.skills.desc.params.fiend.max</s><s>10</s></array>
+    </array></dict>`)
+    const named = parseSval(`<dict><dict name="description-params"><array name="size"><s>.skills.desc.params.damage</s><s>+50%</s></array></dict></dict>`)
+    expect(paramLines(d, lang)).toEqual([
+      { key: 'cooldown', label: 'Cooldown', values: ['2s'] },
+      { key: 'fx', label: 'Chance', values: ['Minor Freeze', 'Greater Armor Break'] },
+      { key: 'max-summoned', label: 'Max Fiends', values: ['10'] }
+    ])
+    expect(paramLines(named, lang)).toEqual([{ key: 'size', label: 'Damage', values: ['+50%'] }])
+  })
+
+  it('prints the setting a line shows in AE’s number, the way HW2 wrote it', () => {
+    const hw2 = [lv({ cooldown: 25000, 'move-speed-mul': 0.25, chance: 0.25, 'meteor-dmg': 200 }), lv({ cooldown: 25000, 'move-speed-mul': 0.25, chance: 0.5, 'meteor-dmg': 250 })]
+    const ae = [lv({ cooldown: 1000, 'move-speed-mul': 0.25, chance: 0.25, 'meteor-dmg': 180 }), lv({ cooldown: 1000, 'move-speed-mul': 0.25, chance: 0.5, 'meteor-dmg': 240 })]
+    const out = numberLines(
+      [line('cd', 'Cooldown', '25s'), line('c', 'Chance', '25%', '50%'), line('damage', 'Damage', '400', '500')],
+      hw2,
+      ae
+    )
+    // 25 s is the cooldown, not the 0.25 move speed read as a percentage; Meteor's bind is dealt twice (physical and fire)
+    expect(texts(out)).toEqual([
+      ['Cooldown: 1s.', 'Chance: 25%.', 'Damage: 360.'],
+      ['Cooldown: 1s.', 'Chance: 50%.', 'Damage: 480.']
+    ])
+    expect(out[0].map((l) => l.source)).toEqual(['ae', 'hw2 kept', 'ae'])
+  })
+
+  it('sums a damage split by element, prints a weapon multiple as flat damage, and drops stamina and per-level lines', () => {
+    const hw2 = [lv({ 'dagger-dmg': 1, stam: 10, 'dmg-lvl': 3 })]
+    const ae = [lv({ 'dagger-dmg': 5, 'dagger-dmg__poison': 4, 'dmg-lvl': 0 })]
+    const out = numberLines([line('damage', 'Mainhand Damage', '100%'), line('stamina-cost', 'Stamina Cost', '10'), line('lvl', 'Damage per Level', '1')], hw2, ae)
+    expect(texts(out)).toEqual([['Damage: 9.']])
+  })
+
+  it('prints a talent’s own cooldown whole, and a hand-set line over the rest', () => {
+    const hw2 = [lv({ cooldown: 6000 })]
+    const out = numberLines([line('cooldown', 'Cooldown', '+3s'), line('damage', 'Mainhand Damage', '50%')], hw2, [lv({ cooldown: 6000 })], { damage: ['8'] })
+    expect(texts(out)).toEqual([['Cooldown: 6s.', 'Damage: 8.']])
+    expect(numberLines([line('damage', 'Damage', '5')], hw2, hw2, { damage: null })).toEqual([[]])
+  })
+
+  it('puts a level’s lines after its description', () => {
+    expect(withNumbers('Hits hard', ['Damage: 8.'])).toBe('Hits hard. Damage: 8.')
+    expect(withNumbers('Hits hard.', [])).toBe('Hits hard.')
   })
 })
 
@@ -954,5 +1020,63 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     }
     for (const b of builds.values()) for (const [path, t] of b.overlay) if (path.endsWith('.sval') && path.includes('/skills/')) visit(path, parseSval(t))
     expect(keys).toEqual([])
+  })
+
+  it('show each sold level’s numbers after its text, in AE’s terms', () => {
+    const bad: string[] = []
+    let shown = 0
+    for (const v of HW2_VARIANTS) {
+      const b = builds.get(v.base)!
+      for (const stem of [v.attack, ...v.actives, ...v.passives]) {
+        const root = parseSval(b.overlay.get(variantSkillPath(v, stem))!)
+        const rootId = text(root, 'id') ?? ''
+        const linesOf = (id: string): ShownLine[][] => b.numbers.get(`${hw2VariantClassId(v)} ${id}`) ?? []
+        // each level's description ends with that level's lines: the skill's first, its rank talent's the rest
+        const entries = [{ id: rootId, levels: [root], lines: linesOf(rootId).slice(0, 1) }]
+        for (const t of get(root, 'modifier-skills')?.children ?? []) {
+          const id = text(t, 'id') ?? ''
+          const rank = id === `${rootId}_rank`
+          entries.push({ id, levels: [t, ...(get(t, 'upgrades')?.children ?? [])], lines: rank ? linesOf(rootId).slice(1) : linesOf(id) })
+        }
+        for (const { id, levels, lines } of entries) {
+          levels.forEach((l, k) => {
+            const want = (lines[k] ?? []).map((x) => x.text).join(' ')
+            if (want !== '' && !(text(l, 'description') ?? '').endsWith(want)) bad.push(`${hw2VariantClassId(v)} ${id} ${k + 1}: ${text(l, 'description')}`)
+            if (want !== '') shown++
+          })
+          for (const x of lines.flat()) {
+            if (/mainhand|offhand|weapon|stamina|per (strength|dexterity|intell?i?gence|level)|\.skills\.|\.status_effect|NaN|undefined/i.test(x.text)) bad.push(`${id}: ${x.text}`)
+            // a damage or heal the table sets is never HW2's number
+            if (x.source === 'hw2 text' && /^[\w ]*(damage|heal): \d/i.test(x.text) && !/%\.$/.test(x.text)) bad.push(`${id}: ${x.text} is HW2's`)
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([])
+    expect(shown).toBeGreaterThan(300)
+  })
+
+  it('show the numbers the table sets: Meteor’s two elements, a split dagger, a talent’s whole cooldown, the hand-set ones', () => {
+    const at = (build: string, id: string): string[][] =>
+      builds
+        .get(build.split('_')[1] as Hw2ClassId)!
+        .numbers.get(`${build} ${id}`)!
+        .map((l) => l.map((x) => x.text))
+    expect(at('hw2_wizard_fire', 'wiz_meteor').map((l) => l[0])).toEqual(['Damage: 360.', 'Damage: 480.', 'Damage: 600.'])
+    expect(at('hw2_wizard_fire', 'wiz_arcane_bolt')[0]).toEqual(['Damage: 16.', 'Cooldown: 0.15s.'])
+    expect(at('hw2_wizard_fire', 'wiz_wall').map((l) => l.find((x) => x.startsWith('Damage')))).toEqual(['Damage: 16.', 'Damage: 24.', 'Damage: 32.', 'Damage: 38.'])
+    expect(at('hw2_warlock_demonologist', 'war_dagger')[0][0]).toBe('Damage: 9.')
+    expect(at('hw2_wizard_frost', 'wiz_barrier_ice')[0]).toContain('Cooldown: 24s.')
+    expect(at('hw2_wizard_frost', 'wiz_frost_nova_freeze')[0]).toEqual(['Status Effect: Minor Freeze.', 'Cooldown: 6s.'])
+    expect(at('hw2_paladin_guardian', 'pal_banner')[2].slice(0, 2)).toEqual(['Damage: +50%.', 'Attack Speed: +50%.'])
+    // every hand-set line names a talent and a line some build sells
+    const used = new Set([...builds.values()].flatMap((b) => [...b.numbers].flatMap(([k, ls]) => ls.flat().filter((x) => x.source === 'hand').map((x) => `${k.split(' ')[1]} ${x.key}`))))
+    expect(Object.entries(HW2_TALENT_NUMBERS).flatMap(([id, keys]) => Object.keys(keys).map((k) => `${id} ${k}`)).filter((x) => !used.has(x))).toEqual([])
+  })
+
+  it('give Phantasmal Strike’s rays their pure damage (HW2’s per point of intelligence, not per level)', () => {
+    const assassin = hw2VariantsOf('rogue').find((v) => v.id === 'assassin')!
+    const strike = builds.get('rogue')!.overlay.get(variantSkillPath(assassin, 'rog_mortal_strike'))!
+    expect(strike).toMatch(/<string name="repeat-bind">phantasmal-repeats<\/string>[\s\S]*?<int name="pure">3<\/int>/)
   })
 })

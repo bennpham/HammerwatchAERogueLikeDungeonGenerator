@@ -167,7 +167,7 @@ projectiles.
 | Throwing Knives (Shade's Skill 3) | Knife Fan | 10 → 16/23/30 a knife; its Knife Fan talent is the AE fan's 6/7/8 | 15 | 100 | buy off2 700; levels off2/3/3: 1,700/3,100/4,300 |
 | Lunge | Charge | 9 (Charge's 1.75 × Knives 5) → 10/11/13 | 10 | 250 | owned |
 | Shadow Step | (none) | undetected for 5/7.5/10 s (HW2's) | 30 | 20,000 | buy def3 1,200 |
-| Mortal Strike | Ice Comet | one target, 50 → 80/110 | 35 | 1,000 | buy off3 2,200; levels off4/5: 2,400/3,200 |
+| Mortal Strike | Ice Comet | one target, 50 → 80/110; Phantasmal Strike's rays 3 pure each (intelligence 10 × 1 × R) | 35 | 1,000 | buy off3 2,200; levels off4/5: 2,400/3,200 |
 | Grenade | Bomb | 30 → 43/57/72. Incendiary ground: 4/6/9/12 per 0.5 s (× R). Cluster bombs half the grenade's: 15/22/29/36 | 20 | 100 | buy off2 900; levels off2/3/3: 900/2,000/3,200 |
 | Pressure Trap | Bomb | 30 → 43/57/72, split 2:1 physical and lightning as HW2's, and cripples; at most 2/4/6/8 traps | 15 | 200 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
 | Flurry of Blades | Knife Fan | three strikes of 10 → 16/23/30, evading while it lasts | 20 | 1,000 | buy off2 1,000; levels off2/3/3: 1,700/3,100/4,300 |

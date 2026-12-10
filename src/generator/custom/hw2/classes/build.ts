@@ -19,6 +19,7 @@ import { FLUX_STACKS, LOCKED_FLUX_STACKS, isFluxElement, lockElementalFlux, lock
 import type { FluxElement } from './flux'
 import { HW2_BUILD_BLURBS, HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
 import { translateShared, translateSkill, translateUnit } from './translate'
+import type { ShownLine } from './numbers'
 import type { Elements, Hand, Hw2Lang, ShopColumn, UnitContext } from './translate'
 import { HW2_AE_SKILLS, HW2_CLASS_BASES, HW2_DEAD_TALENTS, HW2_SKILL_TWEAKS, hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from './variants'
 import type { Hw2ClassId, Hw2Variant } from './variants'
@@ -42,6 +43,8 @@ export interface Hw2ClassModBuild {
   roots: string[]
   files: Array<{ path: string; text: string }>
   notes: string[]
+  /** each sold skill's and talent's shop number lines by level (numbers.ts), by `<build> <id>` */
+  numbers: Map<string, ShownLine[][]>
 }
 
 /** `<string name="k">text</string>` lines of a `.lang` file, by key. */
@@ -193,6 +196,7 @@ function aeClassDict(aeClasses: string, id: string): SvalNode | undefined {
 export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variants: readonly Hw2Variant[] = hw2VariantsOf(base)): Hw2ClassModBuild {
   const cls = HW2_CLASS_BASES[base]
   const notes: string[] = []
+  const numbers = new Map<string, ShownLine[][]>()
   const overlay = new Map<string, string>()
   const read = (path: string): string => {
     const t = src.read(path)
@@ -314,6 +318,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       })
       overlay.set(path, summons.text)
       for (const [p, t] of summons.files) overlay.set(p, t)
+      for (const [id, lines] of r.numbers) numbers.set(`${hw2VariantClassId(v)} ${id}`, lines)
       for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
       skillPaths.push(HW2_PREFIX + path)
     })
@@ -405,5 +410,5 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   }
 
   const roots = [`${HW2_PREFIX}players/${base}/${base}.unit`, ...aimRoots, ...[...overlay.keys()].filter((p) => p.endsWith('.sval')).map((p) => HW2_PREFIX + p)].sort()
-  return { modId: hw2ClassModId(base), overlay, roots, files, notes }
+  return { modId: hw2ClassModId(base), overlay, roots, files, notes, numbers }
 }

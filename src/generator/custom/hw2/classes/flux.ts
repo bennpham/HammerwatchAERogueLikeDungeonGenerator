@@ -68,6 +68,8 @@ export function lockElementalFlux(text: string, element: FluxElement): string {
     n.children.forEach(prune)
   }
   prune(root)
+  // the shop's number lines (numbers.ts): its description says them, and there's no cycle to time
+  root.children = root.children.filter((c) => c.name !== 'description-params')
 
   const add = textOf(get(get(root, 'skill'), 'binds'), 'dmg-mul-add')
   const rank = (get(root, 'upgrades')?.children ?? []).map((u) => textOf(get(u, 'binds'), 'dmg-mul-add')).find((x) => x !== undefined)
@@ -76,7 +78,8 @@ export function lockElementalFlux(text: string, element: FluxElement): string {
   const [cast, skill] = ASCENDANCY_SPELL[element]
   for (const t of get(root, 'modifier-skills')?.children ?? []) {
     if (textOf(t, 'id') !== `wiz_master_elementalist_${element}`) continue
-    t.children = t.children.filter((c) => c.name !== 'upgrades')
+    // its description says the mana
+    t.children = t.children.filter((c) => c.name !== 'upgrades' && c.name !== 'description-params')
     let mana: string | undefined
     const find = (n: SvalNode): void => {
       if (classOf(n) === 'Modifiers::QuantityTriggerEffect' && textOf(n, 'trigger') === 'mana-spent') mana ??= textOf(n, 'quantity')

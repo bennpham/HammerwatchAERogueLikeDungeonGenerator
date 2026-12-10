@@ -205,3 +205,31 @@ none of them. The user: "Swap them all".
   (Throwing Knives) left with Arcane Trickster.
 - Poisoner stays in the Saboteur: Coated Blades adds poison to its attacks. 115 upgrades are sold now. Translation 10,
   reinstalled (#191).
+
+### Numbers in the shop text (2026-12-10)
+
+The user: "Numbers on every talent". HW2 writes a skill's or talent's numbers as `description-params` lines ("Chance:
+25% | 50% | 75%"), which AE doesn't read, so the copy had dropped them. They're back, after each level's description,
+for the level it sells (`numbers.ts`), in AE's numbers:
+
+- **Each line is tied to the setting it shows** over HW2's levels: a bind, `cooldown` or `mana-cost`, read as HW2
+  wrote it (as is, milliseconds as seconds, a fraction or a multiplier as a percentage, or twice/three times a plain
+  number). A matched line prints the translated setting; a damage the build split by element (`dagger-dmg` and
+  `dagger-dmg__poison`) prints summed. A line tied to nothing keeps HW2's text: in the 20 builds these are durations,
+  counts, tick rates and percentages the table doesn't touch. Stamina and damage-per-level lines go; a weapon
+  multiple or damage per attribute prints as the flat damage the table made it.
+- **Set by hand** (`text.ts` `HW2_TALENT_NUMBERS`): the lines whose number a unit or buff holds (table constants):
+  Wall of Flames, the duplicate's bolts, the grenade, the trap and its toxic cloud, the bolas, Phantasmal Strike, the
+  shadow-step regen, the entangle heal, Battle Banner, Guilt, the fiends and hellfire.
+- **Found doing it:**
+  - **Phantasmal Strike's rays dealt 0.** Their HW2 damage is pure per point of intelligence; the table zeroed it as
+    if it were per player level. Now intelligence 10 × 1 × R = 3 a ray (`table.ts`).
+  - **Meteor hits for 360 at rank I, not the plan's 180.** Its bind is dealt twice, as physical and as fire
+    (`meteor.unit`), so the table's 180 is 360 in play (480/600 at ranks II/III). Not changed: the user's call.
+  - **A talent with its own cooldown replaces the skill's.** HW2 wrote it as an addition ("+8s" on a 16 s Barrier is
+    24 s), so the table's lower skill cooldowns don't reach it: Flash Freeze puts Frost Nova at 6 s (table: none),
+    Concussion Grenade the grenade at 6 s (0.1 s), Channel Lightning Arc Lightning at 6 s (0.5 s), Pulsing Light
+    Pillar of Light at 20 s (1 s), Shackles Judgement at 6 s (1 s), Disarming Strikes Flurry of Blades at 5 s (1 s),
+    Hammer of Devotion the hammer at 2 s (0.5 s), Mantle of Darkness Shadow Tendrils at 24 s (9 s). The shop now
+    shows the whole cooldown. Not changed: the user's call. [UNVERIFIED in play: #192]
+- Translation 11, reinstalled (#192).

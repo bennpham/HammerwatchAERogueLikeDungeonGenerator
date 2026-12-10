@@ -144,3 +144,35 @@ export const HW2_MISSING_DESCS: Readonly<Record<string, string>> = {
   pal_hammer_return: 'The hammer flies back to you, hitting enemies again on its way. Its cooldown is 1 second longer.',
   war_dagger_bounce: 'Soul projectiles bounce to another enemy: once, then twice, then three times.'
 }
+
+/**
+ * A talent's shop numbers set by hand (numbers.ts), by talent or skill id and
+ * HW2 line key: the values by level, or null to drop the line. For a line the
+ * matcher can't tie to the table's number (one a unit or buff holds).
+ */
+export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string, readonly string[] | null>>>> = {
+  // table.ts: 16 a tick → 24/32/38 (HW2's text showed two thirds of its bind)
+  wiz_wall: { damage: ['16', '24', '32', '38'] },
+  // the copy's bolts: table.ts constants
+  wiz_duplicate: { damage: ['8'] },
+  // the grenade (table.ts `grenade-dmg`); the trap, its physical and lightning together
+  rog_grenade: { damage: ['30', '43', '57', '72'] },
+  rog_trap: { damage: ['30', '43', '57', '72'] },
+  // a tick: the cloud units' and the bolas buffs' table.ts constants
+  rog_trap_toxic: { damage: ['6', '11', '17'] },
+  rog_flurry_of_blades_bolas: { damage: ['3', '6', '11'] },
+  // its rays: table.ts constants
+  rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
+  // health and mana a second: table.ts constants (HW2's 5/10/20 a second was far past AE's regen)
+  rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
+  // a tick: table.ts constants
+  ran_entangle_heal: { heal: ['4', '9', '13', '17'] },
+  // the user's +25/35/50% (table.ts constants)
+  pal_banner: { damage: ['+25%', '+35%', '+50%'], 'attack-speed': ['+25%', '+35%', '+50%'] },
+  pal_lawbringer_guilt: { damage: ['7', '10', '13'] },
+  // a bite, and the infernal fiend's fireball: table.ts constants
+  war_summon_fiends: { damage: ['8'] },
+  war_summon_fiends_infernal: { damage: ['2'] },
+  // a tick: the hellfire units' table.ts constants
+  war_demonic_hellfire: { damage: ['20', '40', '60'] }
+}

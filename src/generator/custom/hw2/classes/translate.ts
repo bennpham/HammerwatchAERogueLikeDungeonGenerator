@@ -21,7 +21,8 @@
  *   stays.
  * - **Text**: HW2's language keys become its English text; AE has neither the
  *   keys nor HW2's `%c-highlight%` colour codes. HW2's `description-params`
- *   tables, mostly in a form AE doesn't read, go.
+ *   tables, which AE doesn't read, become lines after each level's text, in
+ *   AE's numbers (`numbers.ts`).
  * - **The wizard's element** follows the weapon in HW2
  *   (`Projectile::PlayerWizardVisual`); here the build fixes it: the unit's
  *   default scene is that element's, and its hit effect plays from that
@@ -32,7 +33,9 @@ import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
 import { MACRO, editUnitDicts, entryList, entryName, forEachConstant, isNumeric, sharedFile } from './sites'
 import { AE_TALENT_PRICES } from './shop'
-import { HW2_MISSING_DESCS } from './text'
+import { cumulativeNumbers, numberLines, paramLines, withNumbers } from './numbers'
+import type { ShownLine } from './numbers'
+import { HW2_MISSING_DESCS, HW2_TALENT_NUMBERS } from './text'
 import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
@@ -513,6 +516,12 @@ function textFor(dict: SvalNode, lang: Hw2Lang): string {
   return textOf(dict, 'name') ?? textOf(dict, 'id') ?? ''
 }
 
+/** A skill's or talent's description with its first level's numbers after it. */
+function withLines(dict: SvalNode, lines: (level: SvalNode) => readonly string[] | undefined): void {
+  const d = get(dict, 'description')
+  if (d !== undefined) d.text = withNumbers(d.text, lines(dict))
+}
+
 // ---- the shop ------------------------------------------------------------
 
 function tierOf(dict: SvalNode, fallback: number): number {
@@ -537,13 +546,16 @@ function shopKeys(dict: SvalNode, price: Price, lvl: number, after: string): voi
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 const roman = (n: number): string => ROMAN[n - 1] ?? String(n)
 
-/** A talent's later levels, each sold on its own: name, text and AE's price a column level up. */
-function priceUpgrades(upgrades: SvalNode | undefined, name: string, description: string, column: ShopColumn, tier: number): void {
+/** A level's shown numbers (numbers.ts), by its dict. */
+type LevelLines = (level: SvalNode) => readonly string[] | undefined
+
+/** A talent's later levels, each sold on its own: name, text with its numbers and AE's price a column level up. */
+function priceUpgrades(upgrades: SvalNode | undefined, name: string, description: string, column: ShopColumn, tier: number, lines: LevelLines): void {
   if (upgrades === undefined) return
   upgrades.children.forEach((u, k) => {
     if (u.tag !== 'dict') return
     put(u, scalar('string', 'name', `${name} ${roman(k + 2)}`))
-    put(u, scalar('string', 'description', description), 'name')
+    put(u, scalar('string', 'description', withNumbers(description, lines(u))), 'name')
     shopKeys(u, aePrice(column, tier + k + 1), k + 2, 'description')
   })
 }
@@ -552,16 +564,17 @@ function priceUpgrades(upgrades: SvalNode | undefined, name: string, description
  * A skill's own ranks as one talent, `<id>_rank`, its levels the ranks: each at
  * the twin's price for it (shop.ts), else AE's talent price a column level up.
  */
-function rankTalent(root: SvalNode, name: string, prices: readonly Price[], column: ShopColumn, tier: number): SvalNode | null {
+function rankTalent(root: SvalNode, name: string, prices: readonly Price[], column: ShopColumn, tier: number, lines: LevelLines): SvalNode | null {
   const upgrades = get(root, 'upgrades')
   const ranks = (upgrades?.children ?? []).filter((u) => u.tag === 'dict')
   if (ranks.length === 0) return null
   const priceAt = (k: number): Price => prices[k] ?? aePrice(column, tier + k)
   const id = `${textOf(root, 'id')}_rank`
   const description = `Ranks ${name} up, as Hammerwatch 2's skill points did.`
+  const shown = ranks.map((r) => withNumbers(description, lines(r)))
   const talent = container('dict', undefined, [
     scalar('string', 'name', `${name} ${roman(2)}`),
-    scalar('string', 'description', description)
+    scalar('string', 'description', shown[0])
   ])
   const icon = get(root, 'icon')
   if (icon !== undefined) talent.children.push(clone(icon))
@@ -571,7 +584,7 @@ function rankTalent(root: SvalNode, name: string, prices: readonly Price[], colu
   const later = container('array', 'upgrades', ranks.slice(1).map(clone))
   later.children.forEach((u, k) => {
     put(u, scalar('string', 'name', `${name} ${roman(k + 3)}`))
-    put(u, scalar('string', 'description', description), 'name')
+    put(u, scalar('string', 'description', shown[k + 1]), 'name')
     shopKeys(u, priceAt(k + 1), k + 2, 'description')
   })
   talent.children.push(later)
@@ -710,10 +723,48 @@ export interface Translated {
   notes: string[]
 }
 
-export function translateSkill(text: string, ctx: SkillContext): Translated {
+export interface TranslatedSkill extends Translated {
+  /** the shop's number lines of the skill and each sold talent, by level (numbers.ts), by id */
+  numbers: Map<string, ShownLine[][]>
+}
+
+/** A skill's or talent's levels: its own dict, then each upgrade. */
+function levelsOf(entry: SvalNode): SvalNode[] {
+  return [entry, ...(get(entry, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')]
+}
+
+/**
+ * What HW2 showed of each entry (the skill, each talent): its number lines and
+ * its levels' numbers, by id, from the file as HW2 wrote it.
+ */
+function hw2Numbers(root: SvalNode, lang: Hw2Lang): Map<string, { lines: ReturnType<typeof paramLines>; levels: Array<Map<string, number>> }> {
+  const out = new Map<string, { lines: ReturnType<typeof paramLines>; levels: Array<Map<string, number>> }>()
+  for (const e of [root, ...(get(root, 'modifier-skills')?.children ?? []).filter((t) => t.tag === 'dict')]) {
+    const id = textOf(e, 'id')
+    if (id !== undefined) out.set(id, { lines: paramLines(e, lang), levels: cumulativeNumbers(levelsOf(e)) })
+  }
+  return out
+}
+
+/** Each translated level's shown lines, by its dict: HW2's lines in AE's numbers. */
+function aeNumbers(root: SvalNode, hw2: ReturnType<typeof hw2Numbers>): Map<SvalNode, ShownLine[]> {
+  const out = new Map<SvalNode, ShownLine[]>()
+  for (const e of [root, ...(get(root, 'modifier-skills')?.children ?? []).filter((t) => t.tag === 'dict')]) {
+    const id = textOf(e, 'id') ?? ''
+    const was = hw2.get(id)
+    if (was === undefined || was.lines.length === 0) continue
+    const levels = levelsOf(e)
+    const shown = numberLines(was.lines, was.levels, cumulativeNumbers(levels), HW2_TALENT_NUMBERS[id])
+    levels.forEach((l, k) => out.set(l, shown[k]))
+  }
+  return out
+}
+
+export function translateSkill(text: string, ctx: SkillContext): TranslatedSkill {
   const notes: string[] = []
   const root = parseSval(expandSvalMacros(text))
   if (root.tag !== 'dict') throw new Error('a skill file is one <dict>')
+  const hw2Shown = hw2Numbers(parseSval(expandSvalMacros(text)), ctx.lang)
 
   if (ctx.tweak !== undefined) applyTweak(root, ctx.tweak)
 
@@ -740,6 +791,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   toDamage(root, ctx.elements, weaponBinds)
   splitCustomStats(root, weaponBinds, ctx.elements)
   if (ctx.row !== undefined) applyRow(root, ctx.row, weaponBinds, ctx.elements)
+  const shown = aeNumbers(root, hw2Shown)
+  const lines: LevelLines = (level) => shown.get(level)?.map((l) => l.text)
   // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
   const upgrades = get(root, 'upgrades')
   if (upgrades !== undefined) upgrades.children = upgrades.children.filter((u) => u.tag !== 'dict' || effective(u, dead))
@@ -750,6 +803,7 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
 
   // the skill
   const name = textFor(root, ctx.lang)
+  withLines(root, lines)
   const tier = tierOf(root, 1)
   // a skill that does nothing in AE by itself (it only raised attributes, resistances or stamina)
   // isn't sold: it comes owned, so its talents are bought straight away
@@ -768,7 +822,8 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   if (!owned) shopKeys(root, buy, 1, 'starting-level')
   // ranks the shop row doesn't price (a passive's, a buff's) start a column level above the skill
   const rankFrom = owned ? tier : Number(buy.category.slice(3)) + 1
-  const rank = rankTalent(root, name, ctx.shop?.levels ?? [], column, rankFrom)
+  const rankLevels = (upgrades?.children ?? []).filter((u) => u.tag === 'dict')
+  const rank = rankTalent(root, name, ctx.shop?.levels ?? [], column, rankFrom, lines)
   put(root, container('array', 'upgrades', []), 'skill')
 
   // its talents
@@ -810,14 +865,22 @@ export function translateSkill(text: string, ctx: SkillContext): Translated {
   for (const t of talents) {
     remove(t, 'blocked-by-skills')
     const tName = textFor(t, ctx.lang)
+    const tDesc = textOf(t, 'description') ?? ''
+    withLines(t, lines)
     const tTier = tierOf(t, tier)
     put(t, scalar('int', 'starting-level', '0'), 'id')
     shopKeys(t, aePrice(column, tTier), 1, 'starting-level')
-    priceUpgrades(get(t, 'upgrades'), tName, textOf(t, 'description') ?? '', column, tTier)
+    priceUpgrades(get(t, 'upgrades'), tName, tDesc, column, tTier, lines)
   }
   put(root, container('array', 'modifier-skills', rank === null ? talents : [rank, ...talents]), 'upgrades')
 
-  return { text: writeSvalNode(root), notes }
+  // what the shop shows: the skill's level, then its ranks', and each kept talent's levels
+  const numbers = new Map<string, ShownLine[][]>()
+  const sold = (levels: readonly SvalNode[]): ShownLine[][] => levels.map((l) => shown.get(l) ?? [])
+  numbers.set(textOf(root, 'id') ?? '', sold([root, ...rankLevels]))
+  for (const t of talents) numbers.set(textOf(t, 'id') ?? '', sold(levelsOf(t)))
+
+  return { text: writeSvalNode(root), notes, numbers }
 }
 
 // ---- units ---------------------------------------------------------------
