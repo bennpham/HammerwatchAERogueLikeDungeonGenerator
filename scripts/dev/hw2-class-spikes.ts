@@ -58,7 +58,7 @@ async function install(seed: number, which: readonly Hw2ClassId[]): Promise<void
     return m.read.snapshot
   })
   const p = defaultParameters()
-  p.startingGold = 100_000
+  for (const l of p.lobbies) l.startingGold = 100_000
   p.classMods = which.map(hw2ClassModId)
   const gen = generateDungeon(p, seed, { sources: ['hw2'], classMods: snapshots })
   if (!gen.ok) throw new Error(`${seed}: ${gen.errors.join('; ')}`)

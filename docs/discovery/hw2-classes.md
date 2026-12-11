@@ -351,3 +351,46 @@ The user asked to document only; fixes wait for the next session.
   2. `StatBasedDamage lvl × 3`, which the twin table flattens to `PER_LEVEL = 0` (table.ts, since d3e266c).
   Likely the earlier play that "damaged" was the Saboteur, or PR #25's build, which turned lvl × 3 into flat damage. **Fix to make next session:** give the dash bomb its own flat damage, so it doesn't depend on owning Grenade (e.g. a `bomb-dmg` bind on `rog_lunge_grenade`'s levels read by a dash-only Damage; the bomb `.inc` already branches on `%if DASH`). Then send the user the numbers beside Shadow Step's 40/60/80.
 - **Fixed (translation 14):** the dash's bomb deals its own flat 30 physical (`dashBombInc`, redesign.ts; Grenade's first level). Owning Grenade (the Saboteur) still adds its 30–72 stat on top, so no build lost damage. The user was most likely playing the Saboteur when it "damaged" before. Numbers to send: chance 25/50/75/100% per talent level, 30 damage (+30–72 with Grenade), radius 44 falling off from 12.
+
+## Fourth play (2026-12-11, translation 16)
+
+- **Confirmed:** Banner of Protection holds with ranks. Vicious Bites bleeds with ranks. Coordinated Attack looks on (20 → 22 on a bitten enemy).
+- **Protective Bond does nothing:** no protection icon, and a beetle's 12 and a bat's 4 are unchanged beside the wolf. The emitted chain looks right:
+  1. The talent's `Modifiers::Aura` gives wolves within 60 `wolf_guarded_k`.
+  2. Each wolf copy has three `CompositeActorAuraSkill`s with the conditional `buff has wolf_guarded_k`, giving `wolf_guarding_k` (icon `special/icons/protection.unit`).
+  
+  AE's side, read: `Modifiers/Aura.as` (FetchActorsWithTeam, skips self, `IsTargetable`), `CompositeActorAuraSkill.as` (CheckConditionals on its own restrictions), `CondCheckBuff` (`HasBuff(HashString(path))` against `m_def.m_pathHash`). The wolf is HW2's `PlayerOwnedStateActor` (a StateActorBehavior, so a CompositeActorBehavior); its states list no skills, so its base skills run.
+  
+  **Suspects, unproven:**
+  - (a) A talent's dynamic modifier (`HasUpdate` Dynamic) may never get `Update` from a modifier-skill. Coordinated's static `Modifiers::Damage` works.
+  - (b) `range` is read with `GetParamIVec2` and we write an int.
+  - (c) The wolf isn't `IsTargetable()`.
+  
+  **Next:** read `HW1A.exe.log` from that run for (b). Then check how AE's player collects talent modifiers for `Update` (a). A fallback that avoids both auras: a player-side damage-taken modifier with `cond-target-self` and a "wolf nearby" conditional, if Conditional.as has one (`unit tags nearby` appears in HW2's wolf states).
+- **Log read (HW1A.exe.log 08:31–08:35):** nothing about the aura, its range, the wolf or a missing buff. The game registers `hw2/tweak/buffs/buffs_ranger.sval:wolf_guarded_1..3` and `wolf_guarding_1..3`. The "Resource name hash conflict" lines hit every resource (a reload) and are harmless. The copier rewrites paths inside `<s>` too (refs.ts), so the condition's path is right.
+  - Suspect (b) is ruled out: AE's priest writes `range` as an int too.
+  - Suspect (c) is ruled out: `targetable` defaults to true, and the wolf doesn't set it.
+  - Suspect (a) is likely ruled out: talent modifiers join the same list `Player.Update` runs (PlayerRecord.as 474–479), and AE's own Cripple Aura is a skill's `Modifiers::Aura`.
+  
+  Cause still unknown. Untested ideas:
+  - the shared `category` (guarded 11–13, guarding 1–3) rejecting the add
+  - `ActorBuff(player, …)` from a player onto a `PlayerOwnedStateActor`
+  
+  Cheapest next probe: drop the category from both, and give `wolf_guarding_k` without the wolf-side condition, to see whether the icon ever reaches the player.
+- **PROBE installed (2026-12-11):** `dungeon_11300102` currently carries a test build, not the committed code. Protective Bond is a 50% cut at every level, and `wolf_guarded`/`wolf_guarding` have no `category`. The code was restored right after; reinstall 102 to undo. If the icon shows and a bat's 4 becomes 2 beside a wolf, the shared category was the cause: fix it by giving the two buffs separate categories or none (and keep the levels from stacking another way). If nothing changes, the wolf-side aura or the player→wolf buff is the cause. Then try the player-only design (less damage taken with a wolf nearby).
+- **Probe result (2026-12-11):** still no icon and no cut, with the 50% cut and no category. So the shared category was NOT the cause. Next probe to split the chain:
+  - give each wolf an UNconditional `CompositeActorAuraSkill` of `wolf_guarding_1`
+  - icon shows → the player's `Modifiers::Aura` never marks the wolf (talent dynamic modifier, team, or player→PlayerOwnedStateActor buff)
+  - no icon → the wolf's aura skill never runs or never reaches the player
+  
+  If neither can be made to work, follow the user's rule ("stop selling them if you can't absolutely get them working"): drop `ran_wolf_protective` from the Beastmaster (variants.ts `drop`). Reinstall 102 to clear the probe.
+- **Probe 2 installed (2026-12-11):** 102 now has every wolf giving `wolf_guarding_1..3` (50% each, no category) with NO condition, so the player's mark isn't needed. Code restored after the install. Icon shows → the player's `Modifiers::Aura` → wolf mark is the broken half. No icon → the wolf's `CompositeActorAuraSkill` never reaches the player.
+- **Probe 2 result (2026-12-11), [VERIFIED] in play:**
+  - The wolf's unconditional `CompositeActorAuraSkill` DOES reach the ranger: the icon shows and damage taken drops.
+  - It only works right next to the wolf (range 60), and only once enemies arrive (the idle wolf seems not to run its skills).
+  - So the broken half was the ranger's `Modifiers::Aura` from a talent never marking the wolf.
+- **Fix (translation 17):**
+  - Every wolf gives friends within 100 a `wolf_near` mark (protection icon, no effect).
+  - Protective Bond's levels are `Modifiers::Armor dmg-taken-mul 0.9/0.8/0.7` with `cond-target-self` and `buff has wolf_near`, the Frost Barrier's proven conditional form.
+  - Only the ranger gets the cut now, not the wolf. The icon shows near a wolf even without the talent.
+  - The `wolf_guarded`/`wolf_guarding` buffs are gone.

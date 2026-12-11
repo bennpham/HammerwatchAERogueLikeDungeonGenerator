@@ -1322,17 +1322,17 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     for (const [p, t] of wolves) {
       expect(t, p).not.toMatch(/protection-buff|coordinated-buff/)
       expect(t, p).toContain('<string name="buff">tweak/buffs/buffs_ranger.sval:wolf_coordinated</string>')
-      expect(t.match(/wolf_guarding_\d/g)?.length, p).toBe(3)
+      // one unconditional aura marks the friends near the wolf (play: the ranger's aura never marked the wolf)
+      expect(t, p).toMatch(/<string name="class">CompositeActorAuraSkill<\/string>\s*<string name="buff">tweak\/buffs\/buffs_ranger\.sval:wolf_near<\/string>[\s\S]*?<int name="range">100<\/int>/)
+      expect(t, p).not.toMatch(/wolf_guard/)
     }
+    // Protective Bond: the ranger takes 10/20/30% less while near a wolf
     const wolf = skillOf('ranger', 'beastmaster', 'ran_summon_wolf')
-    expect([...wolf.matchAll(/Modifiers::Aura<\/string>\s*<string name="buff">[^<]*wolf_guarded_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect(wolf).not.toContain('Modifiers::Aura')
+    expect([...wolf.matchAll(/Modifiers::Armor<\/string>\s*<float name="dmg-taken-mul">([\d.]+)<\/float>\s*<bool name="cond-target-self">true<\/bool>\s*<array name="conditional">\s*<s>buff<\/s>\s*<s>has<\/s>\s*<s>tweak\/buffs\/buffs_ranger\.sval:wolf_near<\/s>/g)].map((m) => m[1])).toEqual(['0.9', '0.8', '0.7'])
     const buffs = ranger.get('tweak/buffs/buffs_ranger.sval')!
-    expect(buffs).toMatch(/<dict name="wolf_guarded_3">[\s\S]*?<int name="category-level">13<\/int>[\s\S]*?0\.7 0\.7/)
+    expect(buffs).toMatch(/<dict name="wolf_near">(?:(?!<\/dict>)[\s\S])*special\/icons\/protection\.unit/)
+    expect(buffs).not.toMatch(/wolf_guard/)
     expect(buffs).not.toMatch(/<dict name="wolf_coordinated">(?:(?!<\/dict>)[\s\S])*icon/)
-    // the protection a wolf gives shows; the wolf's own mark doesn't
-    for (const k of [1, 2, 3]) {
-      expect(buffs).toMatch(new RegExp(`<dict name="wolf_guarding_${k}">(?:(?!</dict>)[\\s\\S])*special/icons/protection\\.unit`))
-      expect(buffs).not.toMatch(new RegExp(`<dict name="wolf_guarded_${k}">(?:(?!</dict>)[\\s\\S])*icon`))
-    }
   })
 })

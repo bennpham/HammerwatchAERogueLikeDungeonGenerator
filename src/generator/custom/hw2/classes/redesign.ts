@@ -357,10 +357,10 @@ const WOLF_COORDINATED = `${RANGER_BUFFS}:wolf_coordinated`
 const WOLF_PROTECTION = ['0.9', '0.8', '0.7']
 /** AE's own (special/icons/), so no file to carry */
 export const WOLF_GUARDING_ICON = 'special/icons/protection.unit'
-/** The category the bond's buffs share: a wolf the ranger guards takes no second share from another wolf. */
-const WOLF_BOND = 'wolf_bond'
-const guarded = (k: number): string => `${RANGER_BUFFS}:wolf_guarded_${k}`
-const guarding = (k: number): string => `${RANGER_BUFFS}:wolf_guarding_${k}`
+/** The mark every wolf gives the friends near it: Protective Bond reads it on the ranger. */
+const WOLF_NEAR = `${RANGER_BUFFS}:wolf_near`
+/** How near: 60 needed standing on the wolf in play (2026-12-11). */
+const WOLF_NEAR_RANGE = '100'
 
 /**
  * HW2's `ran_summon_wolf.sval`: Protective Bond and Coordinated Attack no
@@ -374,11 +374,13 @@ const guarding = (k: number): string => `${RANGER_BUFFS}:wolf_guarding_${k}`
  *   (`wolf_coordinated`, a tag the wolf now applies without a bind, the icon
  *   gone so it shows nothing without the talent); the talent's damage bonus
  *   against marked targets stays the ranger's own modifier.
- * - **Protective Bond**: the ranger's aura (AE's `Modifiers::Aura`, a level
- *   each in the same slot, so the level owned wins) guards the wolves near
- *   them; a guarded wolf's aura gives the friends near it, the ranger among
- *   them, the same share off (`wolfInc`). HW2's wolf read the share from
- *   `protection-buff`.
+ * - **Protective Bond**: every wolf's aura marks the friends near it
+ *   (`wolf_near`, `wolfInc`), and the talent's level cuts the ranger's
+ *   damage taken while they carry the mark (`Modifiers::Armor` with
+ *   `cond-target-self`, a level each in the same slot, so the level owned
+ *   wins). Play showed the wolf's aura reaches the ranger but the ranger's
+ *   `Modifiers::Aura` never marked the wolf (2026-12-11), so the cut is the
+ *   ranger's alone. HW2's wolf read its share from `protection-buff`.
  */
 export function redesignWolf(text: string): string {
   const root = parseSval(expandSvalMacros(text))
@@ -403,11 +405,10 @@ export function redesignWolf(text: string): string {
       list('modifiers', [
         list(undefined, [
           dict([
-            scalar('string', 'class', 'Modifiers::Aura'),
-            scalar('string', 'buff', guarded(k + 1)),
-            int('freq', '200'),
-            int('range', '60'),
-            scalar('bool', 'friendly', 'true')
+            scalar('string', 'class', 'Modifiers::Armor'),
+            scalar('float', 'dmg-taken-mul', WOLF_PROTECTION[k] ?? WOLF_PROTECTION[WOLF_PROTECTION.length - 1]),
+            scalar('bool', 'cond-target-self', 'true'),
+            list('conditional', [item('buff'), item('has'), item(WOLF_NEAR)])
           ])
         ])
       ])
@@ -419,38 +420,30 @@ export function redesignWolf(text: string): string {
 const WOLF_AURA = /<dict>\s*<array name="conditional">\s*<s>buff<\/s><s>has<\/s><s>tweak\/buffs\/buffs_ranger\.sval:ranger_protection<\/s>\s*<\/array>[\s\S]*?<string name="buff-bind">protection-buff<\/string>[\s\S]*?<\/dict>/
 const WOLF_MARK = '<string name="buff-bind">coordinated-buff</string>'
 
-/** HW2's `wolf.inc`: it marks what it bites without a bind, and gives its friends the bond's share while guarded. Null when it doesn't read those binds. */
+/** HW2's `wolf.inc`: it marks what it bites without a bind, and marks the friends near it for Protective Bond. Null when it doesn't read those binds. */
 export function wolfInc(text: string): string | null {
   if (!WOLF_AURA.test(text) || !text.includes(WOLF_MARK)) return null
-  const auras = WOLF_PROTECTION.map(
-    (_, i) => `<dict>
-				<array name="conditional">
-					<s>buff</s><s>has</s><s>${guarded(i + 1)}</s>
-				</array>
+  const aura = `<dict>
 				<string name="class">CompositeActorAuraSkill</string>
-				<string name="buff">${guarding(i + 1)}</string>
+				<string name="buff">${WOLF_NEAR}</string>
 				<bool name="friendly">true</bool>
 				<int name="freq">200</int>
-				<int name="range">60</int>
+				<int name="range">${WOLF_NEAR_RANGE}</int>
 			</dict>`
-  ).join('\n\t\t\t')
-  return text.replace(WOLF_AURA, () => auras).replace(WOLF_MARK, () => `<string name="buff">${WOLF_COORDINATED}</string>`)
+  return text.replace(WOLF_AURA, () => aura).replace(WOLF_MARK, () => `<string name="buff">${WOLF_COORDINATED}</string>`)
 }
 
-/** HW2's ranger buffs with Protective Bond's (guarded by the ranger, guarding by a wolf) and the bite's mark shown by nothing. */
+/** HW2's ranger buffs with the wolf's nearness mark and the bite's mark shown by nothing. */
 export function withRangerBuffs(buffsText: string): string {
   const mark = /(<dict name="wolf_coordinated">[\s\S]*?)\s*<string name="icon">[^<]*<\/string>([\s\S]*?<\/dict>)/
   if (!mark.test(buffsText)) throw new Error(`HW2's ${RANGER_BUFFS} has no wolf_coordinated with an icon`)
-  // the protection a wolf gives shows AE's protection icon, so play can see it on (the user, 2026-12-11)
-  const entry = (id: string, level: number, mul: string, icon = false): string => `	<dict name="${id}">
+  // near a wolf shows AE's protection icon, so play can see the bond's reach (the user, 2026-12-11)
+  const entries = `	<dict name="wolf_near">
 		<int name="duration">250</int>
-		<bool name="debuff">false</bool>${icon ? `\n\t\t<string name="icon">${WOLF_GUARDING_ICON}</string>` : ''}
-		<string name="category">${WOLF_BOND}</string>
-		<int name="category-level">${level}</int>
-		<vec2 name="dmg-taken-mul">${mul} ${mul}</vec2>
+		<bool name="debuff">false</bool>
+		<string name="icon">${WOLF_GUARDING_ICON}</string>
 	</dict>
 `
-  const entries = WOLF_PROTECTION.map((m, i) => entry(`wolf_guarded_${i + 1}`, 11 + i, m) + entry(`wolf_guarding_${i + 1}`, 1 + i, m, true)).join('')
   const out = buffsText.replace(mark, (_all, head: string, tail: string) => `${head}${tail}`)
   const at = out.lastIndexOf('</svals>')
   if (at < 0) throw new Error(`HW2's ${RANGER_BUFFS} doesn't end in </svals>`)
