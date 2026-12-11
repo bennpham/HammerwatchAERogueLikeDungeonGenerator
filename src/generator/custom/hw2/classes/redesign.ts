@@ -254,7 +254,7 @@ export function redesignShadowStep(text: string): string {
   const keep = (name: string): SvalNode | undefined => get(skill, name)
   const sound = 'event:/SFX/Character/Classes/rogue/shadow_step'
   // a weapon-damage bind, as Lunge's: the table writes it per element of the rogue's weapon
-  const binds: SvalNode = { tag: 'dict', name: 'binds', text: '', children: [scalar('float', 'ambush-dmg', '1'), scalar('string', 'recup-buff', `${ROGUE_BUFFS}:shadow_step_recup_0`)] }
+  const binds: SvalNode = { tag: 'dict', name: 'binds', text: '', children: [scalar('float', 'ambush-dmg', '1')] }
   skill.children = [
     scalar('string', 'class', 'Skills::Charge'),
     ...['skill-cost', 'cooldown', 'mana-cost'].map(keep).filter((c): c is SvalNode => c !== undefined),
@@ -279,7 +279,7 @@ export function redesignShadowStep(text: string): string {
         scalar('bool', 'clone-owner-params', 'true')
       ])
     ]),
-    list('finish-effects', [applyBuff('buff', ESCAPE), applyBuff('buff-bind', 'recup-buff')])
+    list('finish-effects', [applyBuff('buff', ESCAPE)])
   ]
   // the ranks: more damage, nothing else (the table writes it)
   for (const r of (get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')) r.children = r.children.filter((c) => c.name === 'skill-cost')
@@ -293,7 +293,9 @@ export function redesignShadowStep(text: string): string {
     const levels = [get(recup, 'skill'), ...(get(recup, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
     levels.forEach((l, k) => {
       l.children = l.children.filter((c) => c.name === 'skill-cost')
-      l.children.push({ tag: 'dict', name: 'binds', text: '', children: [scalar('string', 'recup-buff', `${ROGUE_BUFFS}:shadow_step_recup_${k + 1}`)] })
+      // its own finish effects, the buff named outright: a talent's bind never reached the Step in play (2026-12-11);
+      // a talent's keys win over the skill's, as its actions do (Ice Block)
+      l.children.push(list('finish-effects', [applyBuff('buff', ESCAPE), applyBuff('buff', `${ROGUE_BUFFS}:shadow_step_recup_${k + 1}`)]))
     })
   }
   return writeSvalNode(root)
@@ -308,6 +310,7 @@ function recupBuffs(): string {
       (n, i) => `\t<dict name="shadow_step_recup_${i + 1}">
 		<int name="duration">${RECUP_MS}</int>
 		<bool name="debuff">false</bool>
+		<string name="icon">special/icons/pray.unit</string>
 		<array name="modifiers">
 			<dict>
 				<string name="class">Modifiers::AttribAdd</string>

@@ -1194,7 +1194,8 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(rankDmg).toEqual(['40', '60', '80'])
     const finish = writeSvalNode(get(skill, 'finish-effects')!)
     expect(finish).toContain('buffs_rogue.sval:shadow_step_escape')
-    expect(finish).toContain('<string name="buff-bind">recup-buff</string>')
+    // Recuperation's buff comes from the talent's own finish effects, not a bind (play: the bind never landed)
+    expect(finish).not.toContain('recup')
     // no stealth stack, no Ambush stack, and the Assassin's Sneak Attack is the Shade's
     for (const [p, t] of allFiles()) expect(t, p).not.toMatch(/stacks_rogue(_ambush)?\.sval:(shadow_step|ambush)\b/)
     expect(skillOf('rogue', 'assassin', 'rog_sneak_attack')).toBe(skillOf('rogue', 'shade', 'rog_sneak_attack').split('/shade/').join('/assassin/'))
@@ -1203,7 +1204,7 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     // Shadow Recuperation: 1, 2, 4 health and mana a second for 5 s after a Step, no longer cooldown
     const recup = get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_shadow_step_heal')!
     expect(writeSvalNode(recup)).not.toContain('name="cooldown"')
-    expect([...writeSvalNode(recup).matchAll(/recup-buff">[^<]*shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect([...writeSvalNode(recup).matchAll(/<array name="finish-effects">[\s\S]*?shadow_step_escape[\s\S]*?shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
     expect([1, 2, 3].map((k) => new RegExp(`<dict name="shadow_step_recup_${k}">[\\s\\S]*?<float name="health-regen">([\\d.]+)<`).exec(buffs)?.[1])).toEqual(['1', '2', '4'])
   })
 

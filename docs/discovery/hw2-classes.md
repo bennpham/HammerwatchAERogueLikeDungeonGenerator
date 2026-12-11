@@ -394,3 +394,26 @@ The user asked to document only; fixes wait for the next session.
   - Protective Bond's levels are `Modifiers::Armor dmg-taken-mul 0.9/0.8/0.7` with `cond-target-self` and `buff has wolf_near`, the Frost Barrier's proven conditional form.
   - Only the ranger gets the cut now, not the wolf. The icon shows near a wolf even without the talent.
   - The `wolf_guarded`/`wolf_guarding` buffs are gone.
+
+## Fifth play (2026-12-11, translation 18; 104 has the Recuperation icon, uncommitted)
+
+- **Confirmed:**
+  - The dash grenade hits in every rogue build.
+  - Shadow Step cuts through the whole pack.
+  - Flash Freeze without its cooldown.
+  - Toxic Fumes poisons, and so do the dagger and Coated Blades.
+- **Not working:**
+  1. **Shadow Recuperation heals nothing** after a Step. `finish-effects` `ApplyBuff buff-bind recup-buff`; the talent levels bind `recup-buff` to `shadow_step_recup_k` (AttribAdd health/mana regen 1/2/4, 5 s). The buff now shows `special/icons/pray.unit`. If the icon never shows, the bind or the finish effect doesn't land: try a literal buff per talent level through the talent's own `actions`, or a `Modifiers::TriggerEffect` on the talent.
+  2. **Mortal Strike's life leech gives no life.** Not looked at yet.
+  3. **The Poisoner: 28 on a knife hit, 28 on a poisoned target.** We emit `Modifiers::Damage mul 1.1/1.2/1.3` with `conditional [buff, has tag, poison]`, inside `<dict name="modifier">` in the passive's `modifiers` slots. AE's side, read:
+     - `Damage.as` takes `mul` (Dynamic).
+     - Modifiers.mas tests the conditional on the enemy (p1) unless `cond-target-self`.
+     - `CondCheckBuffTag` uses `g_actorBuffTags.GetTag`.
+     - Our poison buffs carry `tags [poison]`, as AE's `Warlock_poison` does.
+     
+     Cause unknown. First check: was the Poisoner owned? If it was, test the same modifier without the conditional to split "the mul" from "the tag".
+- **Fifth play, follow-up:**
+  - **The Poisoner was owned; no Recuperation icon ever showed.** So the talent's `recup-buff` bind never reached the Step's `finish-effects`. Fix (translation 19): each Recuperation level carries its own `finish-effects` (escape + `shadow_step_recup_k`, named outright) and the skill's has only the escape. 104 reinstalled to test.
+  - **Pattern to suspect:** a talent's `binds` read by the skill (or by a modifier's `*-bind`) may never resolve in AE.
+  - **Mortal Strike's leech** (`rog_mortal_strike_leech`: `Modifiers::SkillDamageLeeching life-bind leech-amount`, 2.5%/5%) reads a talent bind the same way. Even working, it heals 1–5 HP on a 50–110 hit. The user decides: make it literal and stronger, or drop it.
+  - **Poisoner, suspected cause:** AE may take a projectile's damage multiplier when the projectile is fired, with no enemy yet, so the "enemy is poisoned" check can't pass for the Saboteur's throwing knives. Unverified. Check how AE's projectiles call `DamageMul`.
