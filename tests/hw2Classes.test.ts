@@ -1329,5 +1329,10 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const buffs = ranger.get('tweak/buffs/buffs_ranger.sval')!
     expect(buffs).toMatch(/<dict name="wolf_guarded_3">[\s\S]*?<int name="category-level">13<\/int>[\s\S]*?0\.7 0\.7/)
     expect(buffs).not.toMatch(/<dict name="wolf_coordinated">(?:(?!<\/dict>)[\s\S])*icon/)
+    // the protection a wolf gives shows; the wolf's own mark doesn't
+    for (const k of [1, 2, 3]) {
+      expect(buffs).toMatch(new RegExp(`<dict name="wolf_guarding_${k}">(?:(?!</dict>)[\\s\\S])*special/icons/protection\\.unit`))
+      expect(buffs).not.toMatch(new RegExp(`<dict name="wolf_guarded_${k}">(?:(?!</dict>)[\\s\\S])*icon`))
+    }
   })
 })

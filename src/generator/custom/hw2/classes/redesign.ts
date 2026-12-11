@@ -355,6 +355,8 @@ export const RANGER_BUFFS = 'tweak/buffs/buffs_ranger.sval'
 const WOLF_COORDINATED = `${RANGER_BUFFS}:wolf_coordinated`
 /** Protective Bond's damage taken by level: HW2's (`buffs_ranger.sval` WolfProtective). */
 const WOLF_PROTECTION = ['0.9', '0.8', '0.7']
+/** AE's own (special/icons/), so no file to carry */
+export const WOLF_GUARDING_ICON = 'special/icons/protection.unit'
 /** The category the bond's buffs share: a wolf the ranger guards takes no second share from another wolf. */
 const WOLF_BOND = 'wolf_bond'
 const guarded = (k: number): string => `${RANGER_BUFFS}:wolf_guarded_${k}`
@@ -439,15 +441,16 @@ export function wolfInc(text: string): string | null {
 export function withRangerBuffs(buffsText: string): string {
   const mark = /(<dict name="wolf_coordinated">[\s\S]*?)\s*<string name="icon">[^<]*<\/string>([\s\S]*?<\/dict>)/
   if (!mark.test(buffsText)) throw new Error(`HW2's ${RANGER_BUFFS} has no wolf_coordinated with an icon`)
-  const entry = (id: string, level: number, mul: string): string => `	<dict name="${id}">
+  // the protection a wolf gives shows AE's protection icon, so play can see it on (the user, 2026-12-11)
+  const entry = (id: string, level: number, mul: string, icon = false): string => `	<dict name="${id}">
 		<int name="duration">250</int>
-		<bool name="debuff">false</bool>
+		<bool name="debuff">false</bool>${icon ? `\n\t\t<string name="icon">${WOLF_GUARDING_ICON}</string>` : ''}
 		<string name="category">${WOLF_BOND}</string>
 		<int name="category-level">${level}</int>
 		<vec2 name="dmg-taken-mul">${mul} ${mul}</vec2>
 	</dict>
 `
-  const entries = WOLF_PROTECTION.map((m, i) => entry(`wolf_guarded_${i + 1}`, 11 + i, m) + entry(`wolf_guarding_${i + 1}`, 1 + i, m)).join('')
+  const entries = WOLF_PROTECTION.map((m, i) => entry(`wolf_guarded_${i + 1}`, 11 + i, m) + entry(`wolf_guarding_${i + 1}`, 1 + i, m, true)).join('')
   const out = buffsText.replace(mark, (_all, head: string, tail: string) => `${head}${tail}`)
   const at = out.lastIndexOf('</svals>')
   if (at < 0) throw new Error(`HW2's ${RANGER_BUFFS} doesn't end in </svals>`)
