@@ -14,6 +14,7 @@ import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { skillShop } from './shop'
 import { expandSvalMacros } from './macros'
+import { classBuffsFile, poisonAmountsIn, poisonEntries, poisonMacros, withEntries } from './poison'
 import { bakeSummons } from './summons'
 import { HW2_BALANCE, isKeep, skillBalance } from './table'
 import { FLUX_STACKS, LOCKED_FLUX_STACKS, isFluxElement, lockElementalFlux, lockedFluxStacks } from './flux'
@@ -33,6 +34,7 @@ import {
   frostBarrierStacks,
   redesignBarrier,
   redesignCrusader,
+  redesignPoisoner,
   redesignShadowStep,
   redesignSmokeCloud,
   stunningSmokeCloud,
@@ -263,15 +265,18 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   let ambush = false
   /** whether a build has the ice tank's Barrier (redesign.ts) */
   let frostBarrier = false
+  /** the class's buffs file, which holds a poison buff for each amount the builds name (poison.ts) */
+  const poisonFile = classBuffsFile(base)
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
     const elements = elementsOf(v)
-    const unitCtx: UnitContext = { elements, constants, applied }
+    const unitCtx: UnitContext = { elements, constants, applied, poisonFile }
     const tag = elements.main.map((w) => w.element).join('_') || 'none'
     const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
     const texts = stems.map((stem) => {
       const text = read(`players/${base}/skills/${stem}.sval`)
       if (stem === 'rog_smoke_cloud') return redesignSmokeCloud(text)
+      if (stem === 'rog_poisoner') return redesignPoisoner(text)
       if (stem === 'wiz_barrier') {
         frostBarrier = true
         return redesignBarrier(text)
@@ -318,6 +323,13 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       refs.set(path, next)
       queue.push(...next)
     }
+    // a unit that sets an include's poison macro sets its buff too (poison.ts)
+    const macros = new Set([...translated.values()].flatMap((r) => [...r.poisons.macros]))
+    for (const r of translated.values()) {
+      const text = poisonMacros(r.text, macros, poisonFile, r.poisons)
+      if (text !== r.text) r.changed = true
+      r.text = text
+    }
     // a unit needs its own copy when it changed, or names one that has one
     const copied = new Set([...translated].filter(([, r]) => r.changed).map(([p]) => p))
     for (let grew = true; grew; ) {
@@ -340,6 +352,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const results = stems.map((stem, i) => {
       // the binds this skill's units deal weapon damage through
       const unitWeaponBinds = new Map<string, Hand>()
+      const unitPoisonBinds = new Set<string>()
       const seen = new Set<string>()
       const stack = classUnitRefs(texts[i], base)
       while (stack.length > 0) {
@@ -347,6 +360,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         if (seen.has(p)) continue
         seen.add(p)
         for (const [b, h] of translated.get(p)?.weaponBinds ?? []) unitWeaponBinds.set(b, h)
+        for (const b of translated.get(p)?.poisons.binds ?? []) unitPoisonBinds.add(b)
         stack.push(...(refs.get(p) ?? []))
       }
       // the passives sell in the defence column unless the shop row says otherwise; an extra skill after them is owned
@@ -370,7 +384,9 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         // the build's own drops, and the talents AE gives nothing for
         drop: new Set([...(v.drop ?? []), ...Object.keys(HW2_DEAD_TALENTS)]),
         ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
-        unitWeaponBinds
+        unitWeaponBinds,
+        unitPoisonBinds,
+        poisonFile
       })
     })
     stems.forEach((stem, i) => {
@@ -413,11 +429,18 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
 
   // the class's buffs and floating actions: less what AE doesn't support (Inner
   // Flame's fire resistance), with the table's numbers (Battle Banner's buff)
-  const shared: UnitContext = { elements: { main: cls.weapon.main, off: cls.weapon.off }, constants, applied }
+  const shared: UnitContext = { elements: { main: cls.weapon.main, off: cls.weapon.off }, constants, applied, poisonFile }
   for (const path of [`tweak/buffs/buffs_${base}.sval`, `players/${base}/skills/actions.sval`]) {
     const hw2 = src.read(path)
     // the Smoke Screen's stun and the Ambush's escape (redesign.ts)
-    const text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2
+    let text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2
+    // the poison buffs the builds apply (poison.ts)
+    // (named by the files written so far: the summon copies get theirs as they're baked)
+    const amounts = path === poisonFile ? poisonAmountsIn(overlay.values(), poisonFile) : new Set<number>()
+    if (amounts.size > 0) {
+      if (text === null) throw new Error(`Hammerwatch 2 has no ${poisonFile} for the ${base}'s poison buffs`)
+      text = withEntries(text, poisonEntries(amounts), poisonFile)
+    }
     const out = text === null ? null : translateShared(path, text, shared)
     if (out !== null) overlay.set(path, out)
     else if (text !== null && text !== hw2) overlay.set(path, text)

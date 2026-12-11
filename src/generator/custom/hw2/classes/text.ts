@@ -116,20 +116,20 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     rog_smoke_cloud: 'A 10 second smoke cloud that stuns enemies inside.',
     rog_assassin: 'Critical hits deal 25% more, up to 100%.',
     rog_sneak_attack: 'Far more damage against unaware foes.',
-    rog_poisoner: 'More poison damage.',
+    rog_poisoner: 'More damage to poisoned enemies.',
     rog_evasion: 'A chance to evade attacks.',
     rog_slice_and_dice: 'Each hit stacks faster attacks.',
     rog_arcane_trickster: 'Your hits add fire and lightning damage.'
   },
   warlock: {
-    war_dagger: 'A dagger stab: 9 physical and poison damage, up to 38.',
+    war_dagger: 'A dagger stab: 9 damage, up to 38, half of it as poison a second.',
     war_dash: 'Step through shadow, untouchable while you move.',
     war_summon_fiends: 'Summons a fiend that bites for 8, with 100 health.',
     war_possession: 'Costs half your health: 100% more damage for 15 seconds.',
     war_soul_vortex: 'A vortex of souls: 16 damage a tick, up to 40.',
     war_ritual: 'A ritual that strikes the area after 3 seconds: 150, up to 250.',
     war_claws: 'Abyssal claws: 22 damage, up to 35.',
-    war_shadow_tendrils: 'Tendrils that lash foes: 17 a hit, up to 29.',
+    war_shadow_tendrils: 'Tendrils that poison foes: 17 a second, up to 29.',
     war_demons_tail: 'A demon’s tail strike that slows and stuns: 50 damage, up to 150.',
     war_dark_pact: 'Deal 20% more damage, take 10% more.',
     war_demonic_resolve: 'Take less damage on low health.',
@@ -157,7 +157,10 @@ export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
   wiz_haste: 'Enter a hasted state that increases your Movement, Attack and Cast Speed.',
   wiz_shining_knight_grace: 'Increases your Movement Speed.',
   ran_bow_overdraw: 'Bow Shot can be charged for a longer time, increasing projectile speed and damage.',
-  war_dark_pact_health: 'Your Health is increased, but your Mana is reduced.'
+  war_dark_pact_health: 'Your Health is increased, but your Mana is reduced.',
+  // AE's poison is a buff that ticks (poison.ts): HW2's raised poison damage, or scaled it by intelligence
+  rog_poisoner: 'Your attacks and skills deal more damage to poisoned enemies.',
+  rog_poisoner_attacks: 'Your attacks poison the enemies they hit.'
 }
 
 /**
@@ -174,7 +177,7 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_grenade: { damage: ['30', '43', '57', '72'] },
   rog_trap: { damage: ['30', '43', '57', '72'] },
   // a tick: the cloud units' and the bolas buffs' table.ts constants
-  rog_trap_toxic: { damage: ['6', '11', '17'] },
+  rog_trap_toxic: { damage: ['6 poison a second', '11 poison a second', '17 poison a second'] },
   rog_flurry_of_blades_bolas: { damage: ['3', '6', '11'] },
   // its rays: table.ts constants
   rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
@@ -182,6 +185,11 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
   // the Ambush blink's hit, by rank (redesign.ts)
   rog_shadow_step: { ambush: ['×2', '×2.5', '×3'], 'mana-cost': ['30'] },
+  // AE's poison, a second (poison.ts)
+  rog_poisoner_attacks: { damage: ['3 poison a second', '4 poison a second', '5 poison a second'] },
+  rog_smoke_cloud_poison: { damage: ['5 poison a second', '8 poison a second', '12 poison a second'] },
+  war_claws_poison: { damage: ['10 poison a second', '20 poison a second', '33 poison a second'] },
+  war_shadow_tendrils: { damage: ['17 poison a second', '23 poison a second', '29 poison a second'] },
   // a tick: table.ts constants
   ran_entangle_heal: { heal: ['4', '9', '13', '17'] },
   // health a second: table.ts constants (HW2's +100/150/200% of AE's regen of 0 was nothing)

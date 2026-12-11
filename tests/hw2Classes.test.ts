@@ -123,7 +123,8 @@ const CTX: SkillContext = {
   owned: false,
   column: 'off',
   drop: new Set(['test_dropped']),
-  unitWeaponBinds: new Map([['proj-damage', 'main']])
+  unitWeaponBinds: new Map([['proj-damage', 'main']]),
+  poisonFile: 'tweak/buffs/buffs_test.sval'
 }
 
 describe('translating a HW2 skill file for AE', () => {
@@ -278,7 +279,8 @@ describe('translating a unit a HW2 skill fires', () => {
   const ctx = (main: Array<{ element: 'ice' | 'physical' | 'poison'; share: number }>, constants: Record<string, number> = {}) => ({
     elements: { main, off: [] },
     constants,
-    applied: new Set<string>()
+    applied: new Set<string>(),
+    poisonFile: 'tweak/buffs/buffs_test.sval'
   })
 
   it('deals the main hand flat, in the build element, with its hit effect and scene', () => {
@@ -295,12 +297,18 @@ describe('translating a unit a HW2 skill fires', () => {
   it('splits a two-element weapon into a bind per element', () => {
     const r = translateUnit('u.unit', UNIT, ctx([{ element: 'physical', share: 0.5 }, { element: 'poison', share: 0.5 }]))
     expect(r.text).toContain('<string name="physical-bind">proj-damage</string>')
-    expect(r.text).toContain('<string name="poison-bind">proj-damage__poison</string>')
+    // the poison half poisons, as AE's poison buff (poison.ts)
+    expect(r.text).not.toContain('name="poison-bind"')
+    expect(r.text).toContain('<string name="buff-bind">proj-damage__poison__poison_buff</string>')
+    expect([...r.poisons.binds]).toEqual(['proj-damage__poison'])
     // the skill's bind: the table's total, split by the shares
     const skill = '<dict><string name="id">dagger</string><dict name="skill"><dict name="binds"><float name="proj-damage">1.2</float></dict></dict></dict>'
-    const out = parseSval(translateSkill(skill, { ...CTX, owned: true, stem: 'dagger', row: { twin: '', skill: { 'proj-damage': [9] } }, unitWeaponBinds: r.weaponBinds, elements: { main: [{ element: 'physical', share: 0.5 }, { element: 'poison', share: 0.5 }], off: [] } }).text)
-    const binds = get(get(out, 'skill'), 'binds')
+    const t = translateSkill(skill, { ...CTX, owned: true, stem: 'dagger', row: { twin: '', skill: { 'proj-damage': [9] } }, unitWeaponBinds: r.weaponBinds, unitPoisonBinds: r.poisons.binds, elements: { main: [{ element: 'physical', share: 0.5 }, { element: 'poison', share: 0.5 }], off: [] } })
+    const binds = get(get(parseSval(t.text), 'skill'), 'binds')
     expect([text(binds, 'proj-damage'), text(binds, 'proj-damage__poison')]).toEqual(['5', '4'])
+    // 4 poison a second, from the class's buffs file
+    expect(text(binds, 'proj-damage__poison__poison_buff')).toBe('tweak/buffs/buffs_test.sval:hw2_poison_4')
+    expect([...t.poisons.amounts].sort()).toEqual([0, 4])
   })
 
   it("deals stat damage as AE's Damage of its type, at the table's numbers", () => {
@@ -444,7 +452,7 @@ describe("a skill's summons with their numbers written in", () => {
       base: 'ranger',
       variant: 'x',
       read: (p) => fiend[p] ?? null,
-      finish: (t) => translateUnit('', t, { elements: { main: [], off: [] }, constants: {}, applied: new Set() }).text
+      finish: (t) => translateUnit('', t, { elements: { main: [], off: [] }, constants: {}, applied: new Set(), poisonFile: 'tweak/buffs/buffs_test.sval' }).text
     })
     expect(done.files.get('players/ranger/units/fiend__x_b.unit')).toContain('<int name="physical">8</int>')
   })
@@ -1140,8 +1148,11 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     for (const [p, t] of tendrils) expect(t, p).not.toContain('-bind">tendril-dmg')
     expect(skillOf('warlock', 'shadow', 'war_shadow_tendrils')).not.toContain('war_shadow_tendrils_flames')
     const rogue = builds.get('rogue')!.overlay
-    const poison = [1, 2, 3].map((k) => /<int name="poison">(\d+)<\/int>/.exec(rogue.get(`players/rogue/units/rog_smoke_cloud__physical__shade_rog_smoke_cloud_poison_${k}.inc`)!)?.[1])
+    // AE's poison: a buff that ticks (poison.ts)
+    const poison = [1, 2, 3].map((k) => /buffs_rogue\.sval:hw2_poison_(\d+)/.exec(rogue.get(`players/rogue/units/rog_smoke_cloud__physical__shade_rog_smoke_cloud_poison_${k}.inc`)!)?.[1])
     expect(poison).toEqual(['5', '8', '12'])
+    const tendril = [1, 2, 3].map((_, k) => /buffs_warlock\.sval:hw2_poison_(\d+)/.exec(builds.get('warlock')!.overlay.get(`players/warlock/units/shadow_tendril__shadow_${k === 0 ? 'b' : `r${k}`}.inc`)!)?.[1])
+    expect(tendril).toEqual(['17', '23', '29'])
   })
 
   it('stun enemies in the Shade’s smoke, its other picks HW2’s', () => {
@@ -1203,6 +1214,41 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       if (/units\/wolf__.*beastmaster/.test(p)) expect(t, p).not.toContain('projectiles-bind')
       if (/spectral_wolf__.*beastmaster/.test(p)) expect(t, p).not.toMatch(/-bind">(str|int)-dmg/)
     }
+  })
+
+  it('poison through AE’s poison buff, never a poison damage AE ignores', () => {
+    for (const [base, b] of builds) {
+      const buffs = b.overlay.get(`tweak/buffs/buffs_${base}.sval`) ?? ''
+      for (const [p, t] of b.overlay) {
+        expect(t.match(/<\w+ name="poison(?:-bind)?">[^<]*</g) ?? [], p).toEqual([])
+        // every buff named is in the class's file, and every macro read is set
+        for (const m of t.matchAll(/buffs_(\w+)\.sval:hw2_poison_(\d+)/g)) {
+          expect(m[1], p).toBe(base)
+          expect(buffs, `${p} names hw2_poison_${m[2]}`).toContain(`<dict name="hw2_poison_${m[2]}">`)
+        }
+        for (const m of t.matchAll(/<string name="buff">(\w+_POISON)<\/string>/g)) {
+          const setters = [...b.overlay.values()].filter((u) => new RegExp(`%replace ${m[1]} \\S+`).test(u))
+          expect(setters.length, `${p} reads ${m[1]}`).toBeGreaterThan(0)
+        }
+      }
+    }
+    // a tick of half the number every 500 ms, for 2.5 s, tagged as AE's poisons are
+    const warlock = builds.get('warlock')!.overlay.get('tweak/buffs/buffs_warlock.sval')!
+    expect(warlock).toMatch(/<dict name="hw2_poison_17">\s*<int name="duration">2500<\/int>[\s\S]*?<string>poison<\/string>[\s\S]*?<int name="freq">500<\/int>[\s\S]*?<int name="physical">9<\/int>/)
+    // the dagger's poison half: 4 a second
+    const dagger = get(get(parseSval(skillOf('warlock', 'shadow', 'war_dagger')), 'skill'), 'binds')
+    expect(text(dagger, 'dagger-dmg__poison__poison_buff')).toBe('tweak/buffs/buffs_warlock.sval:hw2_poison_4')
+    // the toxic trap's clouds: 6, 11, 17 a second
+    const rogue = builds.get('rogue')!.overlay
+    expect([1, 2, 3].map((k) => /%replace DAMAGE_POISON \S+:hw2_poison_(\d+)/.exec(rogue.get(`players/rogue/units/rog_trap_toxic_cloud_${k}__physical.unit`)!)?.[1])).toEqual(['6', '11', '17'])
+  })
+
+  it('make the Poisoner hit poisoned enemies harder, AE having no poison damage to raise', () => {
+    const poisoner = skillOf('rogue', 'saboteur', 'rog_poisoner')
+    expect(poisoner).not.toContain('DamageMulAdd')
+    expect([...poisoner.matchAll(/<s>has tag<\/s>\s*<s>poison<\/s>\s*<\/array>\s*<float name="mul">([\d.]+)</g)].map((m) => m[1])).toEqual(['1.1', '1.2', '1.3'])
+    // Coated Blades poisons for 3, 4, 5 a second
+    expect([...poisoner.matchAll(/int-poison-mul__poison_buff">[^<]*hw2_poison_(\d+)/g)].map((m) => m[1])).toEqual(['0', '3', '4', '5'])
   })
 
   it('list the talents a rank still takes the numbers of, and only those known', () => {

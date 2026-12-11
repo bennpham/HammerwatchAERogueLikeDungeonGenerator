@@ -40,6 +40,8 @@ import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
 import type { Hw2SkillTweak, WeaponElements } from './variants'
+import { poisonBinds, poisonTree, poisonUnit } from './poison'
+import type { Poisons } from './poison'
 
 export type Hand = 'main' | 'off'
 
@@ -686,6 +688,10 @@ export interface SkillContext extends ConstantContext {
   extraModifiers?: readonly SvalNode[]
   /** a change to this one skill (variants.ts HW2_SKILL_TWEAKS) */
   tweak?: Hw2SkillTweak
+  /** the class's buffs file, which holds its poison buffs (poison.ts) */
+  poisonFile: string
+  /** binds the units this skill fires poison through (`translateUnit`) */
+  unitPoisonBinds?: ReadonlySet<string>
 }
 
 /**
@@ -791,6 +797,8 @@ export interface Translated {
 export interface TranslatedSkill extends Translated {
   /** the shop's number lines of the skill and each sold talent, by level (numbers.ts), by id */
   numbers: Map<string, ShownLine[][]>
+  /** what it poisons with: the class's buffs file needs those buffs (poison.ts) */
+  poisons: Poisons
 }
 
 /** A skill's or talent's levels: its own dict, then each upgrade. */
@@ -856,6 +864,9 @@ export function translateSkill(text: string, ctx: SkillContext): TranslatedSkill
   toDamage(root, ctx.elements, weaponBinds)
   splitCustomStats(root, weaponBinds, ctx.elements)
   if (ctx.row !== undefined) applyRow(root, ctx.row, weaponBinds, ctx.elements)
+  // HW2's poison as AE's poison buff, at the numbers just set (poison.ts)
+  const poisons = poisonTree(root, ctx.poisonFile)
+  poisonBinds(root, new Set([...poisons.binds, ...(ctx.unitPoisonBinds ?? [])]), ctx.poisonFile, poisons)
   const shown = aeNumbers(root, hw2Shown)
   const lines: LevelLines = (level) => shown.get(level)?.map((l) => l.text)
   // the levels left doing nothing in AE (they only raised an attribute or stamina) aren't sold
@@ -945,7 +956,7 @@ export function translateSkill(text: string, ctx: SkillContext): TranslatedSkill
   numbers.set(textOf(root, 'id') ?? '', sold([root, ...rankLevels]))
   for (const t of talents) numbers.set(textOf(t, 'id') ?? '', sold(levelsOf(t)))
 
-  return { text: writeSvalNode(root), notes, numbers }
+  return { text: writeSvalNode(root), notes, numbers, poisons }
 }
 
 // ---- units ---------------------------------------------------------------
@@ -961,11 +972,15 @@ const SCENES = ['physical', 'fire', 'ice', 'lightning', 'poison', 'pure']
 export interface UnitContext extends ConstantContext {
   /** the class's weapon elements, the main hand in the build's element */
   elements: Elements
+  /** the class's buffs file, which holds its poison buffs (poison.ts) */
+  poisonFile: string
 }
 
 export interface TranslatedUnit extends Translated {
   /** weapon binds the unit's damage reads, by hand: the skill splits their values by element */
   weaponBinds: Map<string, Hand>
+  /** what it poisons with (poison.ts) */
+  poisons: Poisons
   changed: boolean
 }
 
@@ -1001,6 +1016,10 @@ export function translateUnit(path: string, text: string, ctx: UnitContext): Tra
     changed = true
     return dict
   })
+  // HW2's poison as AE's poison buff (poison.ts)
+  const poisoned = poisonUnit(out, ctx.poisonFile)
+  if (poisoned.text !== out) changed = true
+  out = poisoned.text
   if (path !== '') {
     out = out.replace(REPLACE, (all, head: string, name: string, value: string) => {
       const id = `${path}#${name}`
@@ -1037,7 +1056,7 @@ export function translateUnit(path: string, text: string, ctx: UnitContext): Tra
       current !== element && new RegExp(`<scene name="${element}"`).test(out) ? `<scenes default="${element}">` : all
     )
   }
-  return { text: out, notes, weaponBinds, changed }
+  return { text: out, notes, weaponBinds, poisons: poisoned.found, changed }
 }
 
 // ---- shared files --------------------------------------------------------

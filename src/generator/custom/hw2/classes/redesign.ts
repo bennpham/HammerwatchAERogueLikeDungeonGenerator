@@ -14,6 +14,7 @@
  * - **Smoke Screen** (`rog_smoke_cloud`): a stun smoke, as AE's thief's.
  * - **Shadow Step** (`rog_shadow_step`): the Ambush blink, a dash into one
  *   hard hit and a moment untouchable to get out.
+ * - **Poisoner** (`rog_poisoner`): more damage to poisoned enemies.
  * - **Barrier** (`wiz_barrier`, the Frost build): the ice tank, a mana shield
  *   that slows attackers, and Ice Block's layers that each take a whole hit.
  *
@@ -22,6 +23,7 @@
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { expandSvalMacros } from './macros'
+import { POISON_TAG } from './poison'
 
 const get = (n: SvalNode | undefined, name: string): SvalNode | undefined => n?.children.find((c) => c.name === name)
 const textOf = (n: SvalNode | undefined, name: string): string | undefined => get(n, name)?.text.trim()
@@ -333,6 +335,38 @@ export function ambushSneakAttack(text: string): string {
   const first = get(get(root, 'skill')!, 'modifiers')?.children.find((c) => c.tag === 'array')
   if (first === undefined) throw new Error(`HW2's rog_sneak_attack has no modifiers`)
   first.children.push(dict([scalar('string', 'class', 'Modifiers::InjectModifiersIntoStack'), scalar('string', 'buff', AMBUSH), list('modifiers', [dict([scalar('string', 'class', 'Modifiers::Damage'), scalar('string', 'mul-bind', 'ambush-mul')])])]))
+  return writeSvalNode(root)
+}
+
+// ---- Poisoner ----------------------------------------------------------------
+
+/**
+ * HW2's `rog_poisoner.sval`: +10/20/30% poison damage (`Modifiers::
+ * DamageMulAdd poison`). AE has that modifier, but no poison damage for it to
+ * raise: AE's poison is a buff that ticks physical (poison.ts). So it raises
+ * all your damage against poisoned enemies instead (those with a buff tagged
+ * `poison`, as AE's own and the class's poisons are). AE tests a modifier's
+ * condition on the enemy unless it says `cond-target-self` (Modifiers.mas).
+ */
+export function redesignPoisoner(text: string): string {
+  const root = parseSval(expandSvalMacros(text))
+  let n = 0
+  const visit = (node: SvalNode): void => {
+    for (const c of node.children) {
+      if (classOf(c) === 'Modifiers::DamageMulAdd' && c.children.every((k) => k.name === 'class' || k.name === 'poison')) {
+        const add = Number(textOf(c, 'poison') ?? '0')
+        c.children = [
+          scalar('string', 'class', 'Modifiers::Damage'),
+          list('conditional', [item('buff'), item('has tag'), item(POISON_TAG)]),
+          scalar('float', 'mul', String(Math.round((1 + add) * 100) / 100))
+        ]
+        n++
+      }
+      visit(c)
+    }
+  }
+  visit(root)
+  if (n === 0) throw new Error(`HW2's rog_poisoner has no poison DamageMulAdd`)
   return writeSvalNode(root)
 }
 
