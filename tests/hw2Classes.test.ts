@@ -1165,17 +1165,29 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(shade.actives).not.toContain('rog_shadow_step')
   })
 
-  it('blink the Assassin in for one hard hit, then out untouchable', () => {
+  it('dash the Assassin through the mob, cutting each enemy, then out untouchable', () => {
     const root = parseSval(skillOf('rogue', 'assassin', 'rog_shadow_step'))
     const skill = get(root, 'skill')!
     expect(text(skill, 'class')).toBe('Skills::Charge')
-    expect(writeSvalNode(get(skill, 'finish-effects')!)).toContain('stacks_rogue_ambush.sval:ambush')
-    const all = writeSvalNode(root)
-    expect(all).toContain('buffs_rogue.sval:shadow_step_escape')
-    expect(all).not.toContain('stacks_rogue.sval:shadow_step')
-    expect([...all.matchAll(/<float name="mul">([\d.]+)<\/float>/g)].map((m) => m[1])).toEqual(['2', '1.25', '1.5'])
-    expect(skillOf('rogue', 'assassin', 'rog_sneak_attack')).toContain('stacks_rogue_ambush.sval:ambush')
-    expect(builds.get('rogue')!.overlay.get('tweak/buffs/buffs_rogue.sval')!).toMatch(/<dict name="shadow_step_escape">[\s\S]*?<vec2 name="dmg-taken-mul">0 0<\/vec2>/)
+    expect(text(skill, 'stop-on-hit')).toBe('false')
+    expect(Number(text(skill, 'dist'))).toBeGreaterThan(80)
+    // every enemy in the path takes the table's 40, 60, 80 by rank
+    expect(writeSvalNode(get(skill, 'hit-effects')!)).toContain('<string name="physical-bind">ambush-dmg</string>')
+    const rankDmg = [text(get(skill, 'binds'), 'ambush-dmg'), ...(get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_shadow_step_rank')!.children.flatMap((c) => (c.name === 'skill' ? [c] : c.name === 'upgrades' ? c.children : [])).map((l) => text(get(l, 'binds'), 'ambush-dmg')))]
+    expect(rankDmg).toEqual(['40', '60', '80'])
+    const finish = writeSvalNode(get(skill, 'finish-effects')!)
+    expect(finish).toContain('buffs_rogue.sval:shadow_step_escape')
+    expect(finish).toContain('<string name="buff-bind">recup-buff</string>')
+    // no stealth stack, no Ambush stack, and the Assassin's Sneak Attack is the Shade's
+    for (const [p, t] of allFiles()) expect(t, p).not.toMatch(/stacks_rogue(_ambush)?\.sval:(shadow_step|ambush)\b/)
+    expect(skillOf('rogue', 'assassin', 'rog_sneak_attack')).toBe(skillOf('rogue', 'shade', 'rog_sneak_attack').split('/shade/').join('/assassin/'))
+    const buffs = builds.get('rogue')!.overlay.get('tweak/buffs/buffs_rogue.sval')!
+    expect(buffs).toMatch(/<dict name="shadow_step_escape">[\s\S]*?<vec2 name="dmg-taken-mul">0 0<\/vec2>/)
+    // Shadow Recuperation: 1, 2, 4 health and mana a second for 5 s after a Step, no longer cooldown
+    const recup = get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_shadow_step_heal')!
+    expect(writeSvalNode(recup)).not.toContain('name="cooldown"')
+    expect([...writeSvalNode(recup).matchAll(/recup-buff">[^<]*shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect([1, 2, 3].map((k) => new RegExp(`<dict name="shadow_step_recup_${k}">[\\s\\S]*?<float name="health-regen">([\\d.]+)<`).exec(buffs)?.[1])).toEqual(['1', '2', '4'])
   })
 
   it('give the Demonologist Demon’s Tail and Aura of Atrophy beside its fiends', () => {

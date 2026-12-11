@@ -47,10 +47,6 @@ export const HW2_BUILD_BLURBS: Readonly<Record<string, Readonly<Record<string, s
   },
   hw2_wizard_arcanist: {
     wiz_master_elementalist: 'Your fire damage is always 25% higher, 50% at rank II.'
-  },
-  // its Sneak Attack also lands out of the Ambush blink (redesign.ts)
-  hw2_rogue_assassin: {
-    rog_sneak_attack: 'Far more damage against unaware foes, and out of a Shadow Step.'
   }
 }
 
@@ -107,7 +103,7 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     rog_twin_daggers: 'Two quick stabs: 5 damage each, up to 23.',
     rog_throwing_knives: 'Throws a knife: 8 damage, up to 24.',
     rog_lunge: 'Lunge forward, stabbing for 9.',
-    rog_shadow_step: 'Blink in: your next hit deals double damage, then you slip out untouched.',
+    rog_shadow_step: 'Dash through enemies, cutting each for 40, up to 80, then slip out untouched.',
     rog_mortal_strike: 'A heavy strike on one foe: 50 damage, up to 110.',
     rog_grenade: 'A grenade: 30 damage, up to 72.',
     rog_trap: 'A pressure trap: 30 damage, up to 72, and cripples.',
@@ -183,8 +179,8 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
   // health and mana a second: table.ts constants (HW2's 5/10/20 a second was far past AE's regen)
   rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
-  // the Ambush blink's hit, by rank (redesign.ts)
-  rog_shadow_step: { ambush: ['×2', '×2.5', '×3'], 'mana-cost': ['30'] },
+  // the cutting dash's damage to each enemy, by rank (redesign.ts)
+  rog_shadow_step: { 'ambush-dmg': ['40', '60', '80'], 'mana-cost': ['30'] },
   // AE's poison, a second (poison.ts)
   rog_poisoner_attacks: { damage: ['3 poison a second', '4 poison a second', '5 poison a second'] },
   rog_smoke_cloud_poison: { damage: ['5 poison a second', '8 poison a second', '12 poison a second'] },

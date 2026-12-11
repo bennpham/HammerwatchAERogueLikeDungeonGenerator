@@ -280,7 +280,8 @@ const ROGUE: ClassBalance = {
       }
     },
     rog_lunge: { ...DASH, levels: 3, skill: { ...DASH.skill, 'dash-damage': [9, 10, 11, 13] } },
-    rog_shadow_step: { twin: 'none (a timed buff: HW2’s duration and cooldown)', skill: { 'mana-cost': [30], cooldown: [20000] } },
+    // the cutting dash (redesign.ts): each enemy in its path, Mortal Strike's 50 at the start
+    rog_shadow_step: { twin: 'none (a dash: HW2’s cooldown)', skill: { 'mana-cost': [30], cooldown: [20000], 'ambush-dmg': [40, 60, 80] } },
     rog_mortal_strike: { twin: 'wiz_ice_comet', levels: 2, skill: { 'mana-cost': [35], cooldown: [1000], 'dagger-dmg': [50, 80, 110] } },
     rog_grenade: {
       twin: 'thief_bomb',
@@ -346,13 +347,20 @@ const ROGUE: ClassBalance = {
     'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_1#Modifiers::AttribAdd.health-regen': 2,
     'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_2#Modifiers::AttribAdd.health-regen': 3,
     'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_3#Modifiers::AttribAdd.health-regen': 4,
+    // Shadow Recuperation's regen went from the stealth stack to a buff of its own (redesign.ts), set below
+    'rog_shadow_step#Modifiers::AttribAdd.health-regen': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_1)' },
+    'rog_shadow_step#Modifiers::AttribAdd.mana-regen': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_1)' },
+    'rog_shadow_step#Modifiers::AttribAdd.health-regen#2': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_2)' },
+    'rog_shadow_step#Modifiers::AttribAdd.mana-regen#2': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_2)' },
+    'rog_shadow_step#Modifiers::AttribAdd.health-regen#3': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_3)' },
+    'rog_shadow_step#Modifiers::AttribAdd.mana-regen#3': { keep: 'gone: its buff holds it (buffs_rogue.sval:shadow_step_recup_3)' },
     // a fifth of HW2's 5/10/20 a second: AE's regen tops out at 1–2
-    'rog_shadow_step#Modifiers::AttribAdd.health-regen': 1,
-    'rog_shadow_step#Modifiers::AttribAdd.mana-regen': 1,
-    'rog_shadow_step#Modifiers::AttribAdd.health-regen#2': 2,
-    'rog_shadow_step#Modifiers::AttribAdd.mana-regen#2': 2,
-    'rog_shadow_step#Modifiers::AttribAdd.health-regen#3': 4,
-    'rog_shadow_step#Modifiers::AttribAdd.mana-regen#3': 4
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_1#Modifiers::AttribAdd.health-regen': 1,
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_1#Modifiers::AttribAdd.mana-regen': 1,
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_2#Modifiers::AttribAdd.health-regen': 2,
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_2#Modifiers::AttribAdd.mana-regen': 2,
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_3#Modifiers::AttribAdd.health-regen': 4,
+    'tweak/buffs/buffs_rogue.sval:shadow_step_recup_3#Modifiers::AttribAdd.mana-regen': 4
   }
 }
 

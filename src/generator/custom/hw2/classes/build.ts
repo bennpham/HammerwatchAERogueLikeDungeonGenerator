@@ -20,16 +20,12 @@ import { HW2_BALANCE, isKeep, skillBalance } from './table'
 import { FLUX_STACKS, LOCKED_FLUX_STACKS, isFluxElement, lockElementalFlux, lockedFluxStacks } from './flux'
 import type { FluxElement } from './flux'
 import {
-  AMBUSH_STACKS,
   CRUSADER_STACKS,
   FROST_BARRIER_STACKS,
   HW2_PALADIN_STACKS,
-  HW2_ROGUE_STACKS,
   HW2_WIZARD_STACKS,
   ROGUE_BUFFS,
   SMOKE_CLOUD_INC,
-  ambushSneakAttack,
-  ambushStack,
   crusaderStacks,
   frostBarrierStacks,
   redesignBarrier,
@@ -261,8 +257,6 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const lockedFlux = new Set<FluxElement>()
   /** the Crusader's damage vector by level, when a build has it (redesign.ts) */
   let crusaderDmg: string[] | undefined
-  /** whether a build has the Ambush blink (redesign.ts) */
-  let ambush = false
   /** whether a build has the ice tank's Barrier (redesign.ts) */
   let frostBarrier = false
   /** the class's buffs file, which holds a poison buff for each amount the builds name (poison.ts) */
@@ -281,12 +275,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         frostBarrier = true
         return redesignBarrier(text)
       }
-      if (stem === 'rog_shadow_step') {
-        ambush = true
-        return redesignShadowStep(text)
-      }
-      // the Assassin's Sneak Attack also lands out of the Ambush; the Shade's is HW2's
-      if (stem === 'rog_sneak_attack' && v.actives.includes('rog_shadow_step')) return ambushSneakAttack(text)
+      if (stem === 'rog_shadow_step') return redesignShadowStep(text)
       if (stem === 'pal_crusader') {
         const r = redesignCrusader(text)
         crusaderDmg = r.dmgMul
@@ -432,7 +421,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const shared: UnitContext = { elements: { main: cls.weapon.main, off: cls.weapon.off }, constants, applied, poisonFile }
   for (const path of [`tweak/buffs/buffs_${base}.sval`, `players/${base}/skills/actions.sval`]) {
     const hw2 = src.read(path)
-    // the Smoke Screen's stun and the Ambush's escape (redesign.ts)
+    // the Smoke Screen's stun, Shadow Step's escape and Shadow Recuperation's regen (redesign.ts)
     let text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2
     // the poison buffs the builds apply (poison.ts)
     // (named by the files written so far: the summon copies get theirs as they're baked)
@@ -456,7 +445,6 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   if (lockedFlux.size > 0) overlay.set(LOCKED_FLUX_STACKS, lockedFluxStacks(read(FLUX_STACKS), [...lockedFlux].sort()))
   // the Crusader's stack, a copy per level with its damage (redesign.ts)
   if (crusaderDmg !== undefined) overlay.set(CRUSADER_STACKS, crusaderStacks(read(HW2_PALADIN_STACKS), crusaderDmg))
-  if (ambush) overlay.set(AMBUSH_STACKS, ambushStack(read(HW2_ROGUE_STACKS)))
   if (frostBarrier) overlay.set(FROST_BARRIER_STACKS, frostBarrierStacks(read(HW2_WIZARD_STACKS)))
   // a kept number in a file no class rewrites (HW2's shared status effects) has nothing to do
   for (const [id, value] of Object.entries(constants)) {

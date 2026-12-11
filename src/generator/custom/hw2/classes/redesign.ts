@@ -12,8 +12,8 @@
  *   copy of the stack holding it (`CRUSADER_STACKS`), and the level names its
  *   copy.
  * - **Smoke Screen** (`rog_smoke_cloud`): a stun smoke, as AE's thief's.
- * - **Shadow Step** (`rog_shadow_step`): the Ambush blink, a dash into one
- *   hard hit and a moment untouchable to get out.
+ * - **Shadow Step** (`rog_shadow_step`): a dash that cuts through the mob,
+ *   then a moment untouchable to get out.
  * - **Poisoner** (`rog_poisoner`): more damage to poisoned enemies.
  * - **Barrier** (`wiz_barrier`, the Frost build): the ice tank, a mana shield
  *   that slows attackers, and Ice Block's layers that each take a whole hit.
@@ -171,8 +171,9 @@ export function stunningSmokeCloud(text: string): string | null {
 
 /**
  * HW2's rogue buffs file with the redesigns' buffs: the smoke's stun (AE's
- * `Stun` of `tweak/buffs/buffs.sval`) and the Ambush's escape (no damage
- * taken, faster: AE buffs have no invulnerability of their own).
+ * `Stun` of `tweak/buffs/buffs.sval`), Shadow Step's escape (no damage
+ * taken, faster: AE buffs have no invulnerability of their own) and Shadow
+ * Recuperation's regen.
  */
 export function withRogueBuffs(buffsText: string): string {
   const entry = `	<dict name="shadow_step_escape">
@@ -192,27 +193,27 @@ export function withRogueBuffs(buffsText: string): string {
 		<bool name="disarm">true</bool>
 		<bool name="silence">true</bool>
 	</dict>
-`
+${recupBuffs()}`
   const at = buffsText.lastIndexOf('</svals>')
   if (at < 0) throw new Error(`HW2's ${ROGUE_BUFFS} doesn't end in </svals>`)
   return `${buffsText.slice(0, at)}${entry}${buffsText.slice(at)}`
 }
 
-// ---- Shadow Step: the Ambush blink -----------------------------------------
+// ---- Shadow Step: the cutting dash -------------------------------------------
 
-export const HW2_ROGUE_STACKS = 'tweak/buffs/stacks_rogue.sval'
-const HW2_SHADOW_STEP = `${HW2_ROGUE_STACKS}:shadow_step`
-export const AMBUSH_STACKS = 'tweak/buffs/stacks_rogue_ambush.sval'
-const AMBUSH = `${AMBUSH_STACKS}:ambush`
 const ESCAPE = `${ROGUE_BUFFS}:shadow_step_escape`
-/** The hit out of the blink: × this, then × each rank's on top (2, 2.5, 3). */
-const AMBUSH_MUL = 2
-const AMBUSH_RANK_MUL = ['1.25', '1.5']
-/** The way out after the hit, in ms: untouchable and faster. */
+/** The way out after the dash, in ms: untouchable and faster. */
 const ESCAPE_MS = 1500
+/** Shadow Recuperation's regen after a Step, in ms. */
+const RECUP_MS = 5000
+/** Shadow Recuperation's health and mana a second by level: HW2's, which the table's constants set (table.ts). */
+const RECUP_HW2 = [5, 10, 20]
+/** The dash's length: further than Lunge's 80, through a pack. */
+const STEP_DIST = 112
 
 const SHADOW_STEP_DESCRIPTION =
-  'Blink forward out of the shadows. Your next hit within 5 seconds deals double damage, and landing it leaves you untouchable and faster for 1.5 seconds to get out.'
+  'Dash through your enemies, cutting every one in your path, then stay untouchable and faster for 1.5 seconds to get out.'
+const RECUP_DESCRIPTION = 'After each Shadow Step you regenerate health and mana for 5 seconds.'
 
 const dict = (children: SvalNode[]): SvalNode => ({ tag: 'dict', text: '', children })
 const list = (name: string | undefined, children: SvalNode[]): SvalNode => {
@@ -220,68 +221,40 @@ const list = (name: string | undefined, children: SvalNode[]): SvalNode => {
   if (name !== undefined) n.name = name
   return n
 }
-const damageMul = (mul: string): SvalNode => dict([scalar('string', 'class', 'Modifiers::Damage'), scalar('float', 'mul', mul)])
-const injectIntoAmbush = (mods: SvalNode[]): SvalNode =>
-  dict([scalar('string', 'class', 'Modifiers::InjectModifiersIntoStack'), scalar('string', 'buff', AMBUSH), list('modifiers', mods)])
-
-/** Every literal name of HW2's Shadow Step stack, as the Ambush's. */
-function renameStack(n: SvalNode): void {
-  if (n.children.length === 0 && n.text.trim() === HW2_SHADOW_STEP) n.text = AMBUSH
-  n.children.forEach(renameStack)
-}
+const applyBuff = (key: 'buff' | 'buff-bind', value: string): SvalNode =>
+  dict([scalar('string', 'class', 'ApplyBuff'), scalar('bool', 'target-self', 'true'), scalar('string', key, value)])
 
 /**
- * HW2's `rog_shadow_step.sval` as the Ambush blink. HW2's vanishes from sight
+ * HW2's `rog_shadow_step.sval` as a cutting dash. HW2's vanishes from sight
  * for 5 s, which is engine code AE doesn't have: in AE it gave nothing until
  * its 20% evasion at the end (the user, 2026-12-10: "I'm always detected").
- * The user chose a blink in for a hard hit, then a moment untouchable to get
- * out of the mob: AE's dash (`Skills::Charge`, as the rogue's Lunge) that
- * ends in the Ambush stack (HW2's stack, its own copy: `ambushStack`). The
- * stack doubles your damage (×2.5, ×3 by rank) and goes on the first hit,
- * which gives the escape (`withRogueBuffs`). The ranks raise the damage, not
- * the stack's time. Its lingering evasion talent goes (the build drops it):
- * a dash has no skill actions for it to run.
+ * The first redesign, a blink whose next hit dealt double, added about 5 to
+ * one dagger stab ("a blink that does absolutely fuck all"). The user chose a
+ * dash through the mob instead: AE's `Skills::Charge` (as the rogue's Lunge)
+ * cuts every enemy in its path once (`stop-on-hit` false: Charge.as keeps the
+ * units it hit), its damage the table's `ambush-dmg` by rank (40/60/80), then
+ * 1.5 s untouchable and faster (`withRogueBuffs`). Shadow Recuperation
+ * regenerates health and mana for 5 s after each Step (a buff with its
+ * modifiers, named by its levels' bind), with no longer cooldown: it only
+ * adds. The lingering evasion talent goes (the build drops it): a dash has
+ * no skill actions for it to run.
  */
 export function redesignShadowStep(text: string): string {
   const root = parseSval(expandSvalMacros(text))
   const d = get(root, 'description')
   if (d !== undefined) d.text = SHADOW_STEP_DESCRIPTION
-  // the shop's number lines (numbers.ts): the hit's damage by rank for the stack's time
+  // the shop's number lines (numbers.ts): the dash's damage by rank, not the stealth's time
   const params = get(root, 'description-params')
   if (params !== undefined) {
     params.children = params.children.filter((c) => c.children[0]?.text.trim() !== 'duration')
-    const muls = [AMBUSH_MUL, ...AMBUSH_RANK_MUL.map((m) => AMBUSH_MUL * Number(m))].map((m) => `x${m}`)
-    params.children.unshift(list(undefined, ['ambush', '.skills.desc.params.damage', ...muls].map(item)))
+    params.children.unshift(list(undefined, ['ambush-dmg', '.skills.desc.params.damage', '1', '1.5', '2'].map(item)))
   }
-  renameStack(root)
   const skill = get(root, 'skill')
   if (skill === undefined) throw new Error(`HW2's rog_shadow_step has no skill`)
   const keep = (name: string): SvalNode | undefined => get(skill, name)
-  const binds = keep('binds')
-  if (binds !== undefined) binds.children = binds.children.filter((c) => c.name !== 'duration-add')
-  const modifiers = keep('modifiers')
-  if (modifiers === undefined) throw new Error(`HW2's rog_shadow_step has no modifiers`)
-  // the stack's time is the stack's own: the ranks raise the damage instead
-  const visit = (n: SvalNode): void => {
-    n.children = n.children.filter((c) => classOf(c) !== 'Modifiers::ModifyStack')
-    for (const c of n.children) {
-      if (classOf(c) === 'Modifiers::InjectModifiersIntoStack' && textOf(c, 'buff') === AMBUSH) {
-        const mods = get(c, 'modifiers')
-        if (mods === undefined) continue
-        // the hit that takes the stack away gives the escape
-        for (const m of mods.children) {
-          const effects = get(m, 'effects')
-          if (classOf(m) === 'Modifiers::TriggerEffect' && effects !== undefined) {
-            effects.children.push(dict([scalar('string', 'class', 'ApplyBuff'), scalar('bool', 'target-self', 'true'), scalar('string', 'buff', ESCAPE)]))
-          }
-        }
-        mods.children.push(damageMul(String(AMBUSH_MUL)))
-      }
-      visit(c)
-    }
-  }
-  visit(modifiers)
   const sound = 'event:/SFX/Character/Classes/rogue/shadow_step'
+  // a weapon-damage bind, as Lunge's: the table writes it per element of the rogue's weapon
+  const binds: SvalNode = { tag: 'dict', name: 'binds', text: '', children: [scalar('float', 'ambush-dmg', '1'), scalar('string', 'recup-buff', `${ROGUE_BUFFS}:shadow_step_recup_0`)] }
   skill.children = [
     scalar('string', 'class', 'Skills::Charge'),
     ...['skill-cost', 'cooldown', 'mana-cost'].map(keep).filter((c): c is SvalNode => c !== undefined),
@@ -292,50 +265,60 @@ export function redesignShadowStep(text: string): string {
     scalar('bool', 'blocking', 'false'),
     scalar('int', 'castpoint', '0'),
     scalar('string', 'speed', '18 - st * 10'),
-    scalar('int', 'dist', '96'),
+    scalar('int', 'dist', String(STEP_DIST)),
     scalar('int', 'ray-num', '5'),
     scalar('int', 'ray-width', '24'),
     scalar('bool', 'stop-on-hit', 'false'),
-    ...(binds === undefined ? [] : [binds]),
-    modifiers,
-    list('finish-effects', [
-      dict([scalar('string', 'class', 'AddStacks'), scalar('bool', 'target-self', 'true'), scalar('string', 'buff', AMBUSH), scalar('int', 'stacks', '1')])
-    ])
+    binds,
+    list('hit-effects', [
+      dict([scalar('string', 'class', 'PlayerDamage'), scalar('bool', 'melee', 'true'), scalar('bool', 'off-hand', 'false'), scalar('string', 'mul-bind', 'ambush-dmg')]),
+      dict([scalar('string', 'class', 'PlaySound'), scalar('string', 'sound', 'event:/SFX/Effects/Attacks/hits/stab/stab_3')]),
+      dict([
+        scalar('string', 'class', 'SpawnEffect'),
+        scalar('string', 'effect', 'effects/generic/impacts/impact_slash_1_cc.effect'),
+        scalar('bool', 'clone-owner-params', 'true')
+      ])
+    ]),
+    list('finish-effects', [applyBuff('buff', ESCAPE), applyBuff('buff-bind', 'recup-buff')])
   ]
-  // the ranks: more damage on the hit, nothing else
-  const ranks = (get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')
-  ranks.forEach((r, i) => {
-    const mul = AMBUSH_RANK_MUL[i] ?? AMBUSH_RANK_MUL[AMBUSH_RANK_MUL.length - 1]
-    r.children = r.children.filter((c) => c.name === 'skill-cost')
-    r.children.push(list('modifiers', [list(undefined, [injectIntoAmbush([damageMul(mul)])])]))
-  })
+  // the ranks: more damage, nothing else (the table writes it)
+  for (const r of (get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')) r.children = r.children.filter((c) => c.name === 'skill-cost')
+  // Shadow Recuperation: a buff after each Step, by level
+  const recup = findById(root, 'rog_shadow_step_heal')
+  if (recup !== undefined) {
+    const rd = get(recup, 'description')
+    if (rd !== undefined) rd.text = RECUP_DESCRIPTION
+    const rp = get(recup, 'description-params')
+    if (rp !== undefined) rp.children = rp.children.filter((c) => c.children[0]?.text.trim() !== 'cooldown')
+    const levels = [get(recup, 'skill'), ...(get(recup, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
+    levels.forEach((l, k) => {
+      l.children = l.children.filter((c) => c.name === 'skill-cost')
+      l.children.push({ tag: 'dict', name: 'binds', text: '', children: [scalar('string', 'recup-buff', `${ROGUE_BUFFS}:shadow_step_recup_${k + 1}`)] })
+    })
+  }
   return writeSvalNode(root)
 }
 
-/** HW2's Shadow Step stack as the Ambush's: its own id, and nothing on losing it (HW2's ran the skill's lingering action, which on AE's dash dashes again). */
-export function ambushStack(hw2Stacks: string): string {
-  const hw2 = stackEntries(hw2Stacks).find((e) => textOf(e, 'id') === 'shadow_step')
-  if (hw2 === undefined) throw new Error(`HW2's ${HW2_ROGUE_STACKS} has no shadow_step stack`)
-  const copy = parseSval(writeSvalNode(hw2))
-  get(copy, 'id')!.text = 'ambush'
-  copy.children = copy.children.filter((c) => c.name !== 'lose-effects')
-  return stacksFile([copy])
-}
-
-/**
- * HW2's `rog_sneak_attack.sval` for the Assassin: its bonus (`ambush-mul`)
- * also lands on the hit out of the Ambush blink. HW2's lands on a foe that
- * hasn't noticed you, which in AE is only the first hit of a fight (the user,
- * 2026-12-10: the Assassin only; the Shade's stays HW2's).
- */
-export function ambushSneakAttack(text: string): string {
-  const root = parseSval(expandSvalMacros(text))
-  const d = get(root, 'description')
-  if (d !== undefined) d.text = "Your hits deal more damage to enemies that haven't noticed you, and to any enemy on the hit out of a Shadow Step."
-  const first = get(get(root, 'skill')!, 'modifiers')?.children.find((c) => c.tag === 'array')
-  if (first === undefined) throw new Error(`HW2's rog_sneak_attack has no modifiers`)
-  first.children.push(dict([scalar('string', 'class', 'Modifiers::InjectModifiersIntoStack'), scalar('string', 'buff', AMBUSH), list('modifiers', [dict([scalar('string', 'class', 'Modifiers::Damage'), scalar('string', 'mul-bind', 'ambush-mul')])])]))
-  return writeSvalNode(root)
+/** Shadow Recuperation's buffs: none at 0, then each level's regen (HW2's numbers: the table's constants set AE's). */
+function recupBuffs(): string {
+  const none = `\t<dict name="shadow_step_recup_0">\n\t\t<int name="duration">1</int>\n\t\t<bool name="debuff">false</bool>\n\t</dict>\n`
+  return (
+    none +
+    RECUP_HW2.map(
+      (n, i) => `\t<dict name="shadow_step_recup_${i + 1}">
+		<int name="duration">${RECUP_MS}</int>
+		<bool name="debuff">false</bool>
+		<array name="modifiers">
+			<dict>
+				<string name="class">Modifiers::AttribAdd</string>
+				<float name="health-regen">${n}</float>
+				<float name="mana-regen">${n}</float>
+			</dict>
+		</array>
+	</dict>
+`
+    ).join('')
+  )
 }
 
 // ---- Poisoner ----------------------------------------------------------------
