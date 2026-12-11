@@ -1092,7 +1092,7 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(at('hw2_wizard_fire', 'wiz_wall').map((l) => l.find((x) => x.startsWith('Damage')))).toEqual(['Damage: 16.', 'Damage: 24.', 'Damage: 32.', 'Damage: 38.'])
     expect(at('hw2_warlock_demonologist', 'war_dagger')[0][0]).toBe('Damage: 9.')
     expect(at('hw2_wizard_frost', 'wiz_barrier_ice')[0]).toContain('Cooldown: 24s.')
-    expect(at('hw2_wizard_frost', 'wiz_frost_nova_freeze')[0]).toEqual(['Status Effect: Minor Freeze.', 'Cooldown: 6s.'])
+    expect(at('hw2_wizard_frost', 'wiz_frost_nova_freeze')[0]).toEqual(['Status Effect: Minor Freeze.', 'Cooldown: 0s.'])
     expect(at('hw2_paladin_guardian', 'pal_banner')[2].slice(0, 2)).toEqual(['Damage: +50%.', 'Attack Speed: +50%.'])
     // every hand-set line names a talent and a line some build sells
     const used = new Set([...builds.values()].flatMap((b) => [...b.numbers].flatMap(([k, ls]) => ls.flat().filter((x) => x.source === 'hand').map((x) => `${k.split(' ')[1]} ${x.key}`))))

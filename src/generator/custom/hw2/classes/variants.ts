@@ -250,7 +250,9 @@ export interface Hw2SkillTweak {
  * Souls fed (the user, 2026-12-01).
  */
 export const HW2_SKILL_TWEAKS: Readonly<Record<string, Hw2SkillTweak>> = {
-  war_summon_fiends: { cooldown: 0, freeOf: 'tweak/buffs/stacks_warlock.sval:orb' }
+  war_summon_fiends: { cooldown: 0, freeOf: 'tweak/buffs/stacks_warlock.sval:orb' },
+  // Flash Freeze keeps the nova's no cooldown: mana limits the spam (the user, 2026-12-11)
+  wiz_frost_nova: { cooldown: 0 }
 }
 
 /** `hw2-wizard`: the class mod a base class's variants form. */
