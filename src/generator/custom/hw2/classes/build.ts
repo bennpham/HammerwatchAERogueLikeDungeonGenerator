@@ -31,6 +31,11 @@ import {
   redesignBarrier,
   redesignCrusader,
   redesignPoisoner,
+  redesignWolf,
+  RANGER_BUFFS,
+  WOLF_INC,
+  withRangerBuffs,
+  wolfInc,
   redesignShadowStep,
   redesignSmokeCloud,
   stunningSmokeCloud,
@@ -271,6 +276,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       const text = read(`players/${base}/skills/${stem}.sval`)
       if (stem === 'rog_smoke_cloud') return redesignSmokeCloud(text)
       if (stem === 'rog_poisoner') return redesignPoisoner(text)
+      if (stem === 'ran_summon_wolf') return redesignWolf(text)
       if (stem === 'wiz_barrier') {
         frostBarrier = true
         return redesignBarrier(text)
@@ -305,8 +311,11 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       // the Smoke Screen's cloud stuns (redesign.ts)
       const stunning = path === SMOKE_CLOUD_INC ? stunningSmokeCloud(text) : null
       if (path === SMOKE_CLOUD_INC && stunning === null) throw new Error(`${path}: no smoke_cloud_area buff to stun beside`)
-      const r = translateUnit(path, stunning ?? text, unitCtx)
-      if (stunning !== null) r.changed = true
+      // the wolf marks its bites and shares Protective Bond without binds (redesign.ts)
+      const wolf = path === WOLF_INC ? wolfInc(text) : null
+      if (path === WOLF_INC && wolf === null) throw new Error(`${path}: no protection-buff aura or coordinated-buff mark`)
+      const r = translateUnit(path, stunning ?? wolf ?? text, unitCtx)
+      if (stunning !== null || wolf !== null) r.changed = true
       translated.set(path, r)
       const next = classUnitRefs(text, base)
       refs.set(path, next)
@@ -422,7 +431,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   for (const path of [`tweak/buffs/buffs_${base}.sval`, `players/${base}/skills/actions.sval`]) {
     const hw2 = src.read(path)
     // the Smoke Screen's stun, Shadow Step's escape and Shadow Recuperation's regen (redesign.ts)
-    let text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2
+    let text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2 !== null && path === RANGER_BUFFS ? withRangerBuffs(hw2) : hw2
     // the poison buffs the builds apply (poison.ts)
     // (named by the files written so far: the summon copies get theirs as they're baked)
     const amounts = path === poisonFile ? poisonAmountsIn(overlay.values(), poisonFile) : new Set<number>()

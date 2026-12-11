@@ -192,7 +192,11 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
 
   // Orb of Souls is in no build: it deals nothing and only fed Soul Essence, which
   // Summon Fiends no longer needs (HW2_SKILL_TWEAKS). The user, 2026-12-01: "ditch it".
-  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_demons_tail'], ['war_aura', 'war_demonic_resolve']),
+  // Explosive Demise sets the fiends' numbers their ranks set, and Infernal holds the skill's actions,
+  // so it can't mutate the fiends (summons.ts): it isn't sold
+  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_demons_tail'], ['war_aura', 'war_demonic_resolve'], {
+    drop: ['war_summon_fiends_explosive']
+  }),
   build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_aura']),
   // Shadow Tendrils' flames talent swaps the tendrils' stacks, and the stacks carry their
   // numbers written in (summons.ts): owned, it would take the ranks' damage away

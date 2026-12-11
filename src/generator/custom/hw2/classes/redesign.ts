@@ -321,6 +321,112 @@ function recupBuffs(): string {
   )
 }
 
+// ---- Wolf Companion's talents ------------------------------------------------
+
+export const WOLF_INC = 'players/ranger/units/wolf.inc'
+export const RANGER_BUFFS = 'tweak/buffs/buffs_ranger.sval'
+const WOLF_COORDINATED = `${RANGER_BUFFS}:wolf_coordinated`
+/** Protective Bond's damage taken by level: HW2's (`buffs_ranger.sval` WolfProtective). */
+const WOLF_PROTECTION = ['0.9', '0.8', '0.7']
+/** The category the bond's buffs share: a wolf the ranger guards takes no second share from another wolf. */
+const WOLF_BOND = 'wolf_bond'
+const guarded = (k: number): string => `${RANGER_BUFFS}:wolf_guarded_${k}`
+const guarding = (k: number): string => `${RANGER_BUFFS}:wolf_guarding_${k}`
+
+/**
+ * HW2's `ran_summon_wolf.sval`: Protective Bond and Coordinated Attack no
+ * longer reach the wolf through the skill's binds. All three of the wolf's
+ * talents set binds the wolf reads, and so do its ranks: AE gives a bind one
+ * level's value, so a talent's took the rank's numbers away (summons.ts
+ * `lost`), and only one talent can mutate the wolf instead. Vicious Bites
+ * (the bleed chance) mutates it. The other two work from the ranger's side:
+ *
+ * - **Coordinated Attack**: every wolf marks what it bites
+ *   (`wolf_coordinated`, a tag the wolf now applies without a bind, the icon
+ *   gone so it shows nothing without the talent); the talent's damage bonus
+ *   against marked targets stays the ranger's own modifier.
+ * - **Protective Bond**: the ranger's aura (AE's `Modifiers::Aura`, a level
+ *   each in the same slot, so the level owned wins) guards the wolves near
+ *   them; a guarded wolf's aura gives the friends near it, the ranger among
+ *   them, the same share off (`wolfInc`). HW2's wolf read the share from
+ *   `protection-buff`.
+ */
+export function redesignWolf(text: string): string {
+  const root = parseSval(expandSvalMacros(text))
+  const unbind = (level: SvalNode | undefined, names: readonly string[]): void => {
+    const b = get(level, 'binds')
+    if (b === undefined || level === undefined) return
+    b.children = b.children.filter((c) => !names.includes(c.name ?? ''))
+    if (b.children.length === 0) level.children = level.children.filter((c) => c !== b)
+  }
+  const levels = (t: SvalNode): SvalNode[] => [get(t, 'skill'), ...(get(t, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
+  // the wolf reads none of these now
+  unbind(get(root, 'skill'), ['protection-buff', 'bleed-buff', 'coordinated-buff'])
+  const coordinated = findById(root, 'ran_wolf_coordinated')
+  if (coordinated === undefined) throw new Error(`HW2's ran_summon_wolf has no ran_wolf_coordinated talent`)
+  for (const l of levels(coordinated)) unbind(l, ['coordinated-buff'])
+  const protective = findById(root, 'ran_wolf_protective')
+  if (protective === undefined) throw new Error(`HW2's ran_summon_wolf has no ran_wolf_protective talent`)
+  levels(protective).forEach((l, k) => {
+    unbind(l, ['protection-buff', 'damage-taken'])
+    l.children = l.children.filter((c) => c.name !== 'modifiers')
+    l.children.push(
+      list('modifiers', [
+        list(undefined, [
+          dict([
+            scalar('string', 'class', 'Modifiers::Aura'),
+            scalar('string', 'buff', guarded(k + 1)),
+            int('freq', '200'),
+            int('range', '60'),
+            scalar('bool', 'friendly', 'true')
+          ])
+        ])
+      ])
+    )
+  })
+  return writeSvalNode(root)
+}
+
+const WOLF_AURA = /<dict>\s*<array name="conditional">\s*<s>buff<\/s><s>has<\/s><s>tweak\/buffs\/buffs_ranger\.sval:ranger_protection<\/s>\s*<\/array>[\s\S]*?<string name="buff-bind">protection-buff<\/string>[\s\S]*?<\/dict>/
+const WOLF_MARK = '<string name="buff-bind">coordinated-buff</string>'
+
+/** HW2's `wolf.inc`: it marks what it bites without a bind, and gives its friends the bond's share while guarded. Null when it doesn't read those binds. */
+export function wolfInc(text: string): string | null {
+  if (!WOLF_AURA.test(text) || !text.includes(WOLF_MARK)) return null
+  const auras = WOLF_PROTECTION.map(
+    (_, i) => `<dict>
+				<array name="conditional">
+					<s>buff</s><s>has</s><s>${guarded(i + 1)}</s>
+				</array>
+				<string name="class">CompositeActorAuraSkill</string>
+				<string name="buff">${guarding(i + 1)}</string>
+				<bool name="friendly">true</bool>
+				<int name="freq">200</int>
+				<int name="range">60</int>
+			</dict>`
+  ).join('\n\t\t\t')
+  return text.replace(WOLF_AURA, () => auras).replace(WOLF_MARK, () => `<string name="buff">${WOLF_COORDINATED}</string>`)
+}
+
+/** HW2's ranger buffs with Protective Bond's (guarded by the ranger, guarding by a wolf) and the bite's mark shown by nothing. */
+export function withRangerBuffs(buffsText: string): string {
+  const mark = /(<dict name="wolf_coordinated">[\s\S]*?)\s*<string name="icon">[^<]*<\/string>([\s\S]*?<\/dict>)/
+  if (!mark.test(buffsText)) throw new Error(`HW2's ${RANGER_BUFFS} has no wolf_coordinated with an icon`)
+  const entry = (id: string, level: number, mul: string): string => `	<dict name="${id}">
+		<int name="duration">250</int>
+		<bool name="debuff">false</bool>
+		<string name="category">${WOLF_BOND}</string>
+		<int name="category-level">${level}</int>
+		<vec2 name="dmg-taken-mul">${mul} ${mul}</vec2>
+	</dict>
+`
+  const entries = WOLF_PROTECTION.map((m, i) => entry(`wolf_guarded_${i + 1}`, 11 + i, m) + entry(`wolf_guarding_${i + 1}`, 1 + i, m)).join('')
+  const out = buffsText.replace(mark, (_all, head: string, tail: string) => `${head}${tail}`)
+  const at = out.lastIndexOf('</svals>')
+  if (at < 0) throw new Error(`HW2's ${RANGER_BUFFS} doesn't end in </svals>`)
+  return `${out.slice(0, at)}${entries}${out.slice(at)}`
+}
+
 // ---- Poisoner ----------------------------------------------------------------
 
 /**

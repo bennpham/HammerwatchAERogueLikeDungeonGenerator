@@ -437,7 +437,24 @@ describe("a skill's summons with their numbers written in", () => {
   it('names every copy where a ModifySummons named the summon', () => {
     const mods = get(get(talents[2], 'skill'), 'modifiers')!.children[0].children
     const named = mods.filter((m) => text(m, 'class') === 'Modifiers::ModifySummons').map((m) => text(m, 'unit'))
-    expect(named).toEqual(['players/ranger/units/wolf__beast_b.unit', 'players/ranger/units/wolf__beast_r1.unit', 'players/ranger/units/wolf__beast_r2.unit'])
+    const ranks = ['b', 'r1', 'r2'].map((t) => `players/ranger/units/wolf__beast_${t}.unit`)
+    const bled = ['r0', 'r1', 'r2'].map((t) => `players/ranger/units/wolf__beast_${t}_wolf_bleed_1.unit`)
+    expect(named).toEqual([...ranks, ...bled])
+  })
+
+  it('mutates the summon under every rank for the one talent that sets its numbers, as Serious Sam’s cannonball', () => {
+    expect([...r.mutated]).toEqual([['wolf_bleed', ['wolf-unit__wolf_bleed_1']]])
+    expect(r.lost).toEqual([])
+    // each rank names the copy with its numbers and the talent's
+    expect(bindAt(get(out, 'skill'), 'wolf-unit__wolf_bleed_1')).toBe('players/ranger/units/wolf__beast_r0_wolf_bleed_1.unit')
+    expect(bindAt(get(talents[0], 'upgrades')!.children[0], 'wolf-unit__wolf_bleed_1')).toBe('players/ranger/units/wolf__beast_r2_wolf_bleed_1.unit')
+    const r2 = r.files.get('players/ranger/units/wolf__beast_r2_wolf_bleed_1.inc')!
+    expect(r2).toContain('<int name="hp">700</int>')
+    expect(r2).toContain('<float name="chance">0.25</float>')
+    // the talent spawns through it: the skill's actions, the bind renamed
+    const spawn = writeSvalNode(get(get(talents[1], 'skill'), 'actions')!)
+    expect(spawn).toContain('<string name="unit-bind">wolf-unit__wolf_bleed_1</string>')
+    expect(bindAt(get(talents[1], 'skill'), 'wolf-unit')).toBeUndefined()
   })
 
   it('runs the unit translation again over a copy, once its binds are written in', () => {
@@ -1265,7 +1282,46 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
 
   it('list the talents a rank still takes the numbers of, and only those known', () => {
     const lost = [...builds.values()].flatMap((b) => b.notes).filter((n) => n.includes('talent numbers lost under the ranks:'))
-    const talents = [...new Set(lost.map((n) => /lost under the ranks: (\w+) /.exec(n)![1]))].sort()
-    expect(talents).toEqual(['pal_banner_protection', 'ran_wolf_bleeding', 'ran_wolf_coordinated', 'ran_wolf_protective', 'rog_trap_toxic', 'war_summon_fiends_explosive'])
+    // Toxic Traps, Banner of Protection and Vicious Bites mutate their summon; Explosive Demise isn't sold
+    expect(lost).toEqual([])
+    const mutating = [...builds.values()].flatMap((b) => b.notes).flatMap((n) => /talent (\w+) mutates the summon/.exec(n)?.[1] ?? [])
+    expect([...new Set(mutating)].sort()).toEqual(['pal_banner_protection', 'ran_wolf_bleeding', 'rog_trap_toxic'])
+    expect(skillOf('warlock', 'demonologist', 'war_summon_fiends')).not.toContain('war_summon_fiends_explosive')
+  })
+
+  it('throw a toxic trap with the rank’s numbers and the talent level’s cloud', () => {
+    const trap = parseSval(skillOf('rogue', 'saboteur', 'rog_trap'))
+    const toxic = get(trap, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_trap_toxic')!
+    const levels = [get(toxic, 'skill')!, ...get(toxic, 'upgrades')!.children]
+    const rogue = builds.get('rogue')!.overlay
+    levels.forEach((l, k) => {
+      const projectile = /<string name="projectile">([^<]+)<\/string>/.exec(writeSvalNode(get(l, 'actions')!))![1]
+      expect(rogue.get(projectile), projectile).toContain(`<string name="unit-bind">trap-unit__rog_trap_toxic_${k + 1}</string>`)
+      expect(text(get(l, 'binds'), 'trap-unit')).toBeUndefined()
+    })
+    // rank 2 (the rank talent's second level) with level 3: 57 damage, and the third cloud
+    const rank = get(trap, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_trap_rank')!
+    const copy = text(get(get(rank, 'upgrades')!.children[0], 'binds'), 'trap-unit__rog_trap_toxic_3')!
+    expect(copy).toMatch(/rog_trap_toxic__.*r2_rog_trap_toxic_3\.unit$/)
+    const inc = rogue.get(/%include "([^"]+)"/.exec(rogue.get(copy)!)![1])!
+    expect(inc).toContain('<int name="physical">38</int>')
+    expect(inc).toContain('<int name="lightning">19</int>')
+    expect(inc).toMatch(/rog_trap_toxic_cloud_3__\w+\.unit/)
+  })
+
+  it('give the wolf’s bond and mark without binds, so its bleed can mutate it', () => {
+    const ranger = builds.get('ranger')!.overlay
+    const wolves = [...ranger].filter(([p]) => /units\/wolf__.*beastmaster.*\.inc$/.test(p))
+    expect(wolves.length).toBe(12)
+    for (const [p, t] of wolves) {
+      expect(t, p).not.toMatch(/protection-buff|coordinated-buff/)
+      expect(t, p).toContain('<string name="buff">tweak/buffs/buffs_ranger.sval:wolf_coordinated</string>')
+      expect(t.match(/wolf_guarding_\d/g)?.length, p).toBe(3)
+    }
+    const wolf = skillOf('ranger', 'beastmaster', 'ran_summon_wolf')
+    expect([...wolf.matchAll(/Modifiers::Aura<\/string>\s*<string name="buff">[^<]*wolf_guarded_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    const buffs = ranger.get('tweak/buffs/buffs_ranger.sval')!
+    expect(buffs).toMatch(/<dict name="wolf_guarded_3">[\s\S]*?<int name="category-level">13<\/int>[\s\S]*?0\.7 0\.7/)
+    expect(buffs).not.toMatch(/<dict name="wolf_coordinated">(?:(?!<\/dict>)[\s\S])*icon/)
   })
 })

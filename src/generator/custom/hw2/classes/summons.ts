@@ -27,6 +27,19 @@
  *   runs a stack's effects with no skill behind them, so the Shadow Tendrils
  *   it shot read `tendril-dmg` as nothing and dealt nothing (2026-12-10). Its
  *   copy is the stack alone, in a file of its own, naming the units' copies.
+ * - **A talent that swaps or sets a summon the ranks also set** is a mutation,
+ *   as the Serious Sam mod's rocket that a talent turns into a cannonball while
+ *   the damage upgrades still count (the user, 2026-12-10). AE gives a bind one
+ *   level's value, so the talent's numbers and the rank's can't meet in one
+ *   bind. Instead each rank (the base too) also names, in `<bind>__<talent>_<k>`,
+ *   a copy with its numbers and the talent's level k, and each talent level
+ *   spawns through that bind: its own `actions`, the skill's with the bind
+ *   renamed (a talent's actions win over the skill's in AE, as Ice Block's
+ *   cast does), down to a copy of a unit on the way (the trap's throw). So
+ *   owning rank r and talent level k spawns copy (r, k) (`mutated`). Only one
+ *   talent's actions can win: so only a skill's one clashing talent mutates,
+ *   and none beside a talent with actions of its own; otherwise its numbers
+ *   are `lost`.
  *
  * Pure: text in, text out.
  */
@@ -69,6 +82,8 @@ export interface BakedSummons {
    * either keeps the rank's numbers or the talent's (`<talent> <level>: <bind>`)
    */
   lost: string[]
+  /** talents that mutate a summon the ranks set, by id: the binds they spawn through */
+  mutated: Map<string, string[]>
 }
 
 /** The bind values written into a summon: numbers, and text (a buff's path, a unit's). */
@@ -144,7 +159,8 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
   const root = parseSval(skillText)
   const skill = get(root, 'skill')
   const lost: string[] = []
-  if (skill === undefined) return { text: skillText, files, notes, lost }
+  const mutated = new Map<string, string[]>()
+  if (skill === undefined) return { text: skillText, files, notes, lost, mutated }
 
   /** A unit or include's text, or a stack's entry alone. */
   const readAny = (p: string): string | null => {
@@ -269,6 +285,37 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
     return copy
   }
 
+  /**
+   * `node` with every read of a bind in `renames` renamed, and every class unit
+   * it names that reads one (or names such a unit), not a summon, as a copy
+   * that does the same (the trap's throw spawns `unit-bind trap-unit`).
+   */
+  const needsCopy = new Map<string, boolean>()
+  const reads = (p: string, renames: ReadonlyMap<string, string>, depth: number): boolean => {
+    const key = `${p}|${[...renames.keys()].join(',')}`
+    const known = needsCopy.get(key)
+    if (known !== undefined) return known
+    if (depth > MAX_CLOSURE || isSummon(p)) return false
+    const t = readAny(p)
+    const out = t !== null && ([...t.matchAll(BIND_PARAM)].some((m) => renames.has(m[2])) || classRefs(t, ctx.base).some((q) => q !== p && reads(q, renames, depth + 1)))
+    needsCopy.set(key, out)
+    return out
+  }
+  const renameText = (t: string, renames: ReadonlyMap<string, string>, tag: string, depth: number): string =>
+    t
+      .replace(BIND_PARAM, (all, param: string, bind: string) => (renames.has(bind) ? `<string name="${param}-bind">${renames.get(bind)!}</string>` : all))
+      .replace(new RegExp(`players/${ctx.base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g'), (p) => {
+        if (depth > MAX_CLOSURE || !reads(p, renames, 0)) return p
+        const at = copyName(p, ctx.base, `${ctx.variant}_${tag}`)
+        if (!copies.has(at)) copies.set(at, renameText(readAny(p)!, renames, tag, depth + 1))
+        return at
+      })
+  const throughUnits = (node: SvalNode, renames: ReadonlyMap<string, string>, tag: string): SvalNode => {
+    const out = parseSval(renameText(writeSvalNode(node), renames, tag, 0))
+    out.name = node.name
+    return out
+  }
+
   const v0 = merged(new Map(), skill)
   const baked = new Set<string>()
   /** Points a level's summon binds at the copies with the numbers it knows. */
@@ -320,22 +367,66 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
   // take the rank's numbers away while owned (the wolf's bleed chance).
   const readBy = (unit: string): Set<string> =>
     new Set((closureOf(unit) ?? []).flatMap((p) => [...(readAny(p) ?? '').matchAll(BIND_PARAM)].map((m) => m[2])))
-  for (const t of talents) {
-    if (t === rank) continue
-    levelsOf(t).forEach((level, k) => {
+  // a talent can mutate only when no talent of the skill has actions of its own (one talent's actions win)
+  const actionsOwners = talents.filter((t) => t !== rank && levelsOf(t).some((l) => get(l, 'actions') !== undefined))
+  const skillActions = get(skill, 'actions')
+  const rankLevels: Array<{ level: SvalNode; values: ReadonlyMap<string, SvalNode> }> = [
+    { level: skill, values: v0 },
+    ...(rank === undefined ? [] : levelsOf(rank).map((level) => ({ level, values: levelValues.get(level)! })))
+  ]
+  // the rank-set summons each talent level swaps or sets the numbers of
+  const clashesOf = (t: SvalNode): string[][] =>
+    levelsOf(t).map((level) => {
       const own = ownBinds.get(level)!
       const values = levelValues.get(level)!
       const swaps = new Set(summonBinds(own))
-      const tid = get(t, 'id')?.text.trim() ?? 't'
+      return summonBinds(values).filter((name) => byRank.has(name) && (swaps.has(name) || [...own.keys()].some((b) => readBy(values.get(name)!.text.trim()).has(b))))
+    })
+  // and the one talent that mutates: two would each need their actions to win
+  const clashing = talents.filter((t) => t !== rank && clashesOf(t).some((c) => c.length > 0))
+  const mutator = clashing.length === 1 && actionsOwners.length === 0 && skillActions !== undefined ? clashing[0] : undefined
+  for (const t of talents) {
+    if (t === rank) continue
+    const tid = get(t, 'id')?.text.trim() ?? 't'
+    const tLevels = levelsOf(t)
+    const clashes = clashesOf(t)
+    const mutates = t === mutator
+    tLevels.forEach((level, k) => {
+      const own = ownBinds.get(level)!
+      const values = levelValues.get(level)!
+      const swaps = new Set(summonBinds(own))
       for (const name of summonBinds(values)) {
         const reads = readBy(values.get(name)!.text.trim())
         const sets = [...own.keys()].some((b) => reads.has(b))
         // the ranks set this summon's numbers: a swap takes them away, and numbers alone don't reach it
-        if (byRank.has(name) && (swaps.has(name) || sets)) lost.push(`${tid} ${k + 1}: ${name}`)
+        if (byRank.has(name) && (swaps.has(name) || sets) && !mutates) lost.push(`${tid} ${k + 1}: ${name}`)
+        // a mutation spawns it through binds of its own (below)
+        if (byRank.has(name) && mutates) swaps.delete(name)
         if (swaps.has(name) || byRank.has(name)) continue
         if (sets) swaps.add(name)
       }
-      if (swaps.size > 0) point(level, values, `${get(t, 'id')?.text.trim() ?? 't'}_${k + 1}`, swaps)
+      if (swaps.size > 0) point(level, values, `${tid}_${k + 1}`, swaps)
+      if (!mutates || clashes[k].length === 0) return
+      // each rank names its copy with this level's numbers; the level spawns through that bind
+      const renames = new Map<string, string>()
+      for (const name of clashes[k]) {
+        const via = `${name}__${tid}_${k + 1}`
+        renames.set(name, via)
+        rankLevels.forEach(({ level: r, values: rv }, ri) => {
+          // the talent's binds as written: a level below may have lost its swap already
+          const both = new Map([...rv, ...ownBinds.get(tLevels[0])!, ...(k === 0 ? [] : ownBinds.get(level)!)])
+          const unit = both.get(name)!.text.trim()
+          const copy = bake(unit, both, `r${ri}_${tid}_${k + 1}`)
+          if (copy !== unit) baked.add(unit)
+          setBind(r, via, copy)
+        })
+        const b = get(level, 'binds')
+        if (b !== undefined) b.children = b.children.filter((c) => c.name !== name)
+        mutated.set(tid, [...new Set([...(mutated.get(tid) ?? []), via])])
+      }
+      const actions = parseSval(writeSvalNode(skillActions!))
+      actions.name = 'actions'
+      level.children.push(throughUnits(actions, renames, `${tid}_${k + 1}`))
     })
   }
 
@@ -366,5 +457,6 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
     else files.set(p.slice(0, at + '.sval'.length), stacksFile([parseSval(t)]))
   }
   if (baked.size > 0) notes.push(`summons with their numbers written in: ${[...baked].sort().join(', ')} (${copies.size} copies)`)
-  return { text: baked.size > 0 || literal > 0 ? writeSvalNode(root) : skillText, files, notes, lost }
+  for (const [tid, binds] of mutated) notes.push(`talent ${tid} mutates the summon under every rank: ${binds.join(', ')}`)
+  return { text: baked.size > 0 || literal > 0 || mutated.size > 0 ? writeSvalNode(root) : skillText, files, notes, lost, mutated }
 }
