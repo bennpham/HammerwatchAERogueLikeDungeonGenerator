@@ -233,3 +233,61 @@ for the level it sells (`numbers.ts`), in AE's numbers:
     Hammer of Devotion the hammer at 2 s (0.5 s), Mantle of Darkness Shadow Tendrils at 24 s (9 s). The shop now
     shows the whole cooldown. Not changed: the user's call. [UNVERIFIED in play: #192]
 - Translation 11, reinstalled (#192).
+
+### Play notes, all 20 builds (2026-12-10)
+
+The user played every build. Fine as they were: Fire, Guardian, Bulwark, Beastmaster, Marksman (Enchanted Arrow),
+Wildwarden, Stalker, Saboteur and Reaper. The rest had skills that did nothing in AE:
+
+- **Haste ended at once (Storm).** Its stack ends when `stamina lt 0.05`; AE has no stamina, so it always was.
+  `translate.ts` `dropStaminaGated` drops every effect gated on stamina. Its shop text and three others' spoke of
+  stamina (Shining Knight's grace, Bow Shot's overdraw, Dark Pact): `text.ts` `HW2_AE_DESCS` rewrites them.
+- **The tornado vanished (Bladedancer), Zealous Onslaught shone in place (Zealot).** AE's channelling skill pays
+  `mana-cost` at every tick and stops when it can't; the table had set a whole cast's 30 a tick. A channel's cost is
+  per tick now: Whirling Death 3 (250 ms), Zealous Onslaught 2 (200 ms).
+- **Crusader's stacks added nothing.** AE's `Modifiers::Damage` reads `mul` as a float ("'mul' needs to be float");
+  HW2's is a vector by stacks. AE does scale a stack's own buff `dmg-mul` by its stacks: each level gets its own copy
+  of the stack holding HW2's vector (`redesign.ts`, `stacks_paladin_crusader.sval`).
+- **Natural Mending healed nothing (Marksman).** "+100% health regeneration" multiplies AE's, which is 0 for every
+  class. Flat now: 2/3/4 health a second (`translate.ts` `flatRegen`; the smoke's revitalising too).
+- **Shadow Tendrils dealt nothing (Shadow, Hexer); the Fumes smoke poisoned for 0 (Shade).** Both read their damage
+  from a bind when they hit, long after the cast: AE runs a stack's effects with no skill behind them, and a danger
+  area found no number either. Baked like the summons (`summons.ts`): the tendril stack and its units get a copy per
+  level, and the smoke (one level now; its ranks only lengthened it, and a rank would take the poison away) a cloud
+  per Toxic Fumes level, poison 5/8/12. Tendrils' flames talent isn't sold.
+- **The log's "Couldn't find class `Projectile::TimeToLive`"** (and `Retargeter`, `DirectionSteering`,
+  `AttachedLoopingSound`): HW2-only projectile parts on the spectral wolf, demon's tail, soul dagger, wind weaver,
+  hammer and soul vortex. Dropped; those projectiles fly straight.
+- **The log's null pointer in `PlayerOwnedStateActor::FetchData` ← `Nova`:** the wolf's pack-leader nova reads Wolf
+  Pack's `wolf-num`, a bind its own skill (Summon Wolf) doesn't set. AE reads it as the wolf is built, before it has
+  an owner. A summon now takes the build's other skills' first-level numbers for such binds (`summons.ts` `others`):
+  6 spectral wolves, each the translated Wolf Pack's 5 physical and 5 ice. [UNVERIFIED in play]
+
+Redesigned, the user's choices:
+
+- **Assassin's Shadow Step → the Ambush blink.** HW2 vanishes from sight, engine code AE lacks ("I'm always
+  detected"). Now AE's dash (`Skills::Charge`) into an Ambush stack: the next hit within 5 s deals ×2 (×2.5, ×3 by
+  rank) and leaves you untouchable and 50% faster for 1.5 s. The Assassin's Sneak Attack also lands on that hit; the
+  Shade's is HW2's. Its lingering-evasion talent isn't sold (a dash runs no skill actions).
+- **Shade's Smoke Screen stuns** enemies inside (a 600 ms stun each 500 ms tick), as AE's thief's smoke. HW2's
+  smoke hid you from sight, which AE can't. The Shade's other picks are unchanged.
+- **Demonologist:** Possession (doubles your own hits and silences you: nothing for an imp build) → Demon's Tail;
+  Dark Pact → Aura of Atrophy. Demonic Resolve stays.
+- **Frost's Barrier, the ice tank.** HW2's took 40–50% off for 5–7 s, and Ice Block's layers blocked a flat 20/40/60
+  (AE leaves at least 1 of a typed block) and took the barrier down with the last layer. Now, in the build's own
+  stacks (`stacks_wizard_barrier.sval`): while the barrier holds, damage that gets through drains mana before health,
+  a point a point (AE's `Modifiers::ShieldBlock`, a block paid in mana: AE's own mana shield is a passive skill,
+  always on), and attackers are slowed (AE's sorcerer Frost Shield slow; a 1 s freeze at Barrier III). Ice Block's
+  3/4/5 layers each block a whole hit (an `any` block) and freeze the attacker, and the barrier stays up after them.
+  The shield waits while a layer is up (a `buff stacks … lt 1` conditional), so a blocked hit costs no mana.
+- **Arcanist's Duplicate** lasts until it has taken its hits (`ttl` -1: AE's forever), so Army's 2 and 3 can be up
+  at once. HW2's ranks set `stacks-num`, which nothing reads: its duplicate always took 5 hits. Now 5/7/9 by rank.
+
+Answers given, nothing changed: Dark Ritual cancels when you leave it (HW2's `cancel-radius`); HW2's wizard has no
+other lightning spell for Storm; Blessed Flames deals 0.3/0.4/0.5 × intelligence 10 × 0.76 ≈ 2/3/4 fire a hit.
+
+Still wasting money, not fixed: a rank of the summoning skill takes a talent's numbers away (AE gives a bind one
+level's value), for Banner protection (Guardian), the wolf's protective, bleeding and coordinated talents
+(Beastmaster), the toxic trap (Saboteur) and the exploding fiends (Demonologist). The build notes list them.
+
+Translation 12 (#193).

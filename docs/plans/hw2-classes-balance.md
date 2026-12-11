@@ -28,7 +28,8 @@ Sources: AE's `players/*/skills/*.sval` and HW2's `players/*/skills/*.sval`, rea
 
    For example, Frost Arrows' 50/70/100 ice becomes 36/50/72.
 5. **Mana** is the twin's. AE skills cost mana and have almost no cooldown, unlike HW2 (stamina and cooldowns
-   of seconds).
+   of seconds). A channel pays its cost at every tick and stops when it can't, so its cost is per tick
+   (2026-12-10: Whirling Death and Zealous Onslaught had a whole cast's 30 a tick).
 6. **Cooldowns.**
    - Attacks, dashes and damage spells take the twin's short cooldown.
    - Timed buffs, areas and summons keep HW2's duration and cooldown. AE does the same with its own timed
@@ -82,7 +83,7 @@ Skill 1 is the class dash in every build.
 | | Saboteur | Throwing Knives | Grenade, Pressure Trap | Poisoner, Evasion |
 | | Bladedancer | Twin Daggers | Flurry of Blades, Whirling Death | Slice and Dice, **Assassin** |
 | | Shade | Twin Daggers | Smoke Screen, Throwing Knives | Evasion, Sneak Attack |
-| Warlock | Demonologist | Soul Dagger | Summon Fiends, Possession | Dark Pact, Demonic Resolve |
+| Warlock | Demonologist | Soul Dagger | Summon Fiends, **Demon's Tail** | **Aura of Atrophy**, Demonic Resolve |
 | | Reaper | Soul Dagger | Vortex of Souls, Dark Ritual | Soul Harvester, **Aura of Atrophy** |
 | | Shadow | Soul Dagger | Abyssal Claws, Shadow Tendrils | **Dark Pact**, Aura of Atrophy |
 | | Hexer | Soul Dagger | Shadow Tendrils, Demon's Tail | **Demonic Resolve**, Dark Pact |
@@ -110,10 +111,10 @@ projectiles.
 | Meteor | Meteor Strike | one meteor 180 → 240/300 (AE's three of 60, in one). Meteor Shower: 3/5 meteors at 80/60% | 90 | 1,000 | buy off3 2,200; levels off4/5: 4,000/5,000 |
 | Wall of Flames | Draining Field | 16 per 0.5 s → 24/32/38, for 8 s | 35 | 8,000 (= duration) | buy off2 2,000; levels off3/4/5: 2,000/3,500/4,500 |
 | Frost Nova | Ice Shard Nova | 12 shards of 8 → 11/14/17, ice | 50 | 0 | buy def2 1,300; levels def3/4/5: 2,000/3,000/4,000 |
-| Barrier | Frost Shield | −40/45/50% damage taken for 5/6/7 s (HW2's). Its talents' flat values × R 1.14: fire aura 6/17/34 per 0.25 s, ice block 23/46/68, bolts 17/29/46 | 30 | 16,000 | buy def2 1,000; levels def3/4: 2,000/3,000 |
+| Barrier | Frost Shield | −40/45/50% damage taken for 5/6/7 s (HW2's); while up, damage left drains mana first (a point a point) and attackers slow, freeze 1 s at III (2026-12-10). Ice Block: 3/4/5 layers, each blocks a whole hit. Other talents' flat values × R 1.14: fire aura 6/17/34 per 0.25 s, bolts 17/29/46 | 30 | 16,000 | buy def2 1,000; levels def3/4: 2,000/3,000 |
 | Arc Lightning | Lightning Strike | 22 → 26/30/35, chains 3 → 4/5/6, −10% per chain | 20 | 500 | buy off2 1,400; levels off2–5: 1,400/2,400/3,200/4,500 |
 | Haste | (none) | +30% move speed, +30/40/50% attack and cast speed for 8/9/10 s; its stamina drain goes | 50 | 30,000 | buy def2 1,200; levels def3/4: 2,000/3,000 |
-| Duplicate | Gargoyle | a copy firing bolts of 8 (half of Arcane Bolt's 16), gone after 5/7/9 hits or 30/35/40 s | 35 | 15,000 | buy def2 900; levels def3/4: 2,000/3,000 |
+| Duplicate | Gargoyle | a copy firing bolts of 8 (half of Arcane Bolt's 16), gone after 5/7/9 hits, no time limit (2026-12-10) | 35 | 15,000 | buy def2 900; levels def3/4: 2,000/3,000 |
 | Elemental Flux | passive | +25/50% damage of the element in turn (HW2's); the Fire build holds fire, always +25/50% (2026-12-09). Ascendancy talents: the build's element only; a held Flux sells its rank I only | — | — | buy def2 1,200 |
 | Incanter's Flow | passive | in no build since 2026-12-09 (it paid per spell cast, one every 15–20 s on AE's mana). Per stack: −3/4/5% spell mana, +cast speed (HW2's). Its regen talent: health regen per stack 0.05/0.1/0.15 (HW2's 0.5/1/1.5 is 4–12 per second at 8 stacks; AE's priest regen tops out at 1) | — | — | buy def2 1,200 |
 | Weaver of Time | passive | 5/10/15% reset chance (HW2's). Shockwave talent: 46/68/91 pure (× R) | — | — | buy def3 2,000 |
@@ -149,7 +150,7 @@ projectiles.
 | Judgement | Ice Comet | 50 → 80/110/150 in its area. Trial by Fire: 15/23/34/49 per 0.5 s (× R) | 30 | 1,000 | buy off3 2,200; levels off3/4/5: 1,800/2,400/3,200 |
 | Lay on Hands | Healing | heals 30 → 40/50/60 at once (HW2's 60–300 is up to 4× an AE paladin's 75 health) | 30 | 13,000 | buy def2 700; levels def3/4/5: 1,700/2,600/3,500 |
 | Battle Banner | (none) | **change, your call:** +25/35/50% damage and attack speed for 15 s. HW2's +10/20/30% "did nothing" in play | 40 | 30,000 | buy def3 1,500 |
-| Zealous Onslaught | Charge | contact damage 23 → 26/30/33 while charging up to 4 s. Lance talent: 38/76/114 (HW2's 50/100/150 × R) | 30 | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
+| Zealous Onslaught | Charge | contact damage 23 → 26/30/33 while charging up to 4 s. Lance talent: 38/76/114 (HW2's 50/100/150 × R) | 2 a tick (40 over 4 s) | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
 | Pillar of Light | Meteor Strike | 120 physical + fire → 160/200, and blinds | 60 | 1,000 | buy off3 2,200; levels off4/5: 4,000/5,000 |
 | Crusader | passive | per kill stack: +1% move speed, +2/4% damage (HW2's) | — | — | buy off3 2,000 |
 | Shining Knight | passive | +10/20/40 armor (rule 3) | — | — | buy def2 1,200 |
@@ -166,13 +167,13 @@ projectiles.
 | Throwing Knives (Saboteur's attack) | Ice Shard | 8 → 11/14/17/21/24 | 0 | 80 | owned; levels off1–5: 700/1,600/2,700/4,500/6,000 |
 | Throwing Knives (Shade's Skill 3) | Knife Fan | 10 → 16/23/30 a knife; its Knife Fan talent is the AE fan's 6/7/8 | 15 | 100 | buy off2 700; levels off2/3/3: 1,700/3,100/4,300 |
 | Lunge | Charge | 9 (Charge's 1.75 × Knives 5) → 10/11/13 | 10 | 250 | owned |
-| Shadow Step | (none) | undetected for 5/7.5/10 s (HW2's) | 30 | 20,000 | buy def3 1,200 |
+| Shadow Step | (none) | the Ambush blink (2026-12-10): a dash, then the next hit within 5 s ×2/2.5/3 and 1.5 s untouchable and faster | 30 | 20,000 | buy def3 1,200 |
 | Mortal Strike | Ice Comet | one target, 50 → 80/110; Phantasmal Strike's rays 3 pure each (intelligence 10 × 1 × R) | 35 | 1,000 | buy off3 2,200; levels off4/5: 2,400/3,200 |
 | Grenade | Bomb | 30 → 43/57/72. Incendiary ground: 4/6/9/12 per 0.5 s (× R). Cluster bombs half the grenade's: 15/22/29/36 | 20 | 100 | buy off2 900; levels off2/3/3: 900/2,000/3,200 |
 | Pressure Trap | Bomb | 30 → 43/57/72, split 2:1 physical and lightning as HW2's, and cripples; at most 2/4/6/8 traps | 15 | 200 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
 | Flurry of Blades | Knife Fan | three strikes of 10 → 16/23/30, evading while it lasts | 20 | 1,000 | buy off2 1,000; levels off2/3/3: 1,700/3,100/4,300 |
-| Whirling Death | Holy Storm | 10 per 0.25 s → 13/16 for 2.5–4 s | 30 | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
-| Smoke Screen | Smoke Bomb | a zone giving 20% evasion for 7/10/14 s (HW2's) | 25 | 30,000 | buy def3 1,200; levels def4/5: 2,000/2,600 |
+| Whirling Death | Holy Storm | 10 per 0.25 s → 13/16 for 2.5–4 s | 3 a tick (30–48) | 10,000 | buy off3 2,200; levels off4/5: 2,800/3,800 |
+| Smoke Screen | Smoke Bomb | a 10 s zone that stuns enemies and gives allies 20% evasion (2026-12-10; one level) | 25 | 30,000 | buy def3 1,200 |
 | Assassin | passive | +25/50/100% critical damage (HW2's) | — | — | buy off4 3,000 |
 | Sneak Attack | passive | +50/100/150/200% against unaware enemies (HW2's) | — | — | buy off3 2,000 |
 | Poisoner | passive | +10/20/30% poison damage (HW2's). Coated Blades: 3/4/5 poison a hit (HW2's intelligence-based damage made flat) | — | — | buy off3 2,000 |
@@ -187,7 +188,7 @@ projectiles.
 | Soul Dagger | Dagger | 9 → 14/20/26/32/38, split like HW2's (half physical, half poison). Soul projectiles at 50% | 0 | 150 | owned; levels off1–5: 700/1,600/2,700/3,900/5,200 |
 | Dimensional Step | Charge | invulnerable while dashing. Rift talent: 5/10/15/20 pure (× R) | 10 | 250 | owned |
 | Summon Fiends | Gargoyle | each fiend bites 8 (its HW2 strength damage made flat), health 100 → 200/300/400, lives 4/6/8/10 s, up to 10. No Soul Essence (PR #25). Explosive talent: 10/15/23 (HW2's 20/30/45 × R) | 10 a fiend | 0 | buy def2 900; levels def3/4/5: 2,000/3,000/4,000 |
-| Possession | (none) | costs 50% health: +100/150/200% damage for up to 15 s (HW2's). Hellfire talent: 20/40/60 (× R) | 0 | 30,000 | buy off4 3,000 |
+| Possession | (none) | in no build since 2026-12-10 (the Demonologist took Demon's Tail). Was: costs 50% health: +100/150/200% damage for up to 15 s; Hellfire talent 20/40/60 (× R) | 0 | 30,000 | — |
 | Vortex of Souls | Electrical Storm | 16 per 0.25 s → 28/40 for 8/10/12 s | 120 | = duration | buy off3 2,200; levels off4/5: 3,500/4,500 |
 | Dark Ritual | Meteor Strike | 150 pure → 200/250 after 3 s; allies get 10/15/20% life leech (HW2's) | 50 | 10,000 | buy off3 2,200; levels off4/5: 4,000/5,000 |
 | Abyssal Claws | Lightning Strike | 22 → 26/30/35 | 20 | 500 | buy off2 1,400; levels off2–5: 1,400/2,400/3,200/4,500 |
