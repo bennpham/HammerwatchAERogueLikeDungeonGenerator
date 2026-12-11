@@ -13,10 +13,31 @@
 import { parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
 import { skillShop } from './shop'
+import { expandSvalMacros } from './macros'
 import { bakeSummons } from './summons'
 import { HW2_BALANCE, isKeep, skillBalance } from './table'
 import { FLUX_STACKS, LOCKED_FLUX_STACKS, isFluxElement, lockElementalFlux, lockedFluxStacks } from './flux'
 import type { FluxElement } from './flux'
+import {
+  AMBUSH_STACKS,
+  CRUSADER_STACKS,
+  FROST_BARRIER_STACKS,
+  HW2_PALADIN_STACKS,
+  HW2_ROGUE_STACKS,
+  HW2_WIZARD_STACKS,
+  ROGUE_BUFFS,
+  SMOKE_CLOUD_INC,
+  ambushSneakAttack,
+  ambushStack,
+  crusaderStacks,
+  frostBarrierStacks,
+  redesignBarrier,
+  redesignCrusader,
+  redesignShadowStep,
+  redesignSmokeCloud,
+  stunningSmokeCloud,
+  withRogueBuffs
+} from './redesign'
 import { HW2_BUILD_BLURBS, HW2_BUILD_DESCS, HW2_SKILL_BLURBS } from './text'
 import { translateShared, translateSkill, translateUnit } from './translate'
 import type { ShownLine } from './numbers'
@@ -116,6 +137,9 @@ export const AE_TARGET_EFFECTS: ReadonlyArray<readonly [ae: string, hw2: string]
  * short of mana (the user, 2026-12-08: "my 47 mana meteor goes back to 63 mana
  * and gets cancelled"). The timer is held past the class's longest cast point.
  */
+/** A note's mark: a talent level whose numbers can't reach a summon its skill's ranks set (summons.ts `lost`). */
+export const LOST_UNDER_RANKS = 'talent numbers lost under the ranks:'
+
 export const SPENT_AFTER_CAST: Readonly<Partial<Record<Hw2ClassId, ReadonlyArray<{ file: string; id: string }>>>> = {
   wizard: [{ file: 'tweak/buffs/stacks_wizard.sval', id: 'phase_shift_spell_cd' }]
 }
@@ -137,6 +161,19 @@ export function holdPastCast(text: string, id: string, ms: number): string | nul
 function classUnitRefs(text: string, base: Hw2ClassId): string[] {
   const re = new RegExp(`players/${base}/[\\w/.-]+?\\.(?:unit|inc)\\b`, 'g')
   return [...new Set([...text.matchAll(re)].map((m) => m[0]))].sort()
+}
+
+/**
+ * The numbers translated skills set at their first level, for a summon that reads
+ * another skill's (summons.ts `others`): the first skill to set one wins.
+ */
+function otherBinds(texts: readonly string[]): Map<string, SvalNode> {
+  const out = new Map<string, SvalNode>()
+  for (const t of texts) {
+    const binds = parseSval(expandSvalMacros(t)).children.find((c) => c.name === 'skill')?.children.find((c) => c.name === 'binds')
+    for (const b of binds?.children ?? []) if (b.name !== undefined && /^(int|float)$/.test(b.tag) && !out.has(b.name)) out.set(b.name, b)
+  }
+  return out
 }
 
 /** Bounds the unit walk; a class's skills fire a few dozen units. */
@@ -220,6 +257,12 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const ownFiles: Array<{ path: string; text: string }> = []
   /** the elements builds hold Elemental Flux to */
   const lockedFlux = new Set<FluxElement>()
+  /** the Crusader's damage vector by level, when a build has it (redesign.ts) */
+  let crusaderDmg: string[] | undefined
+  /** whether a build has the Ambush blink (redesign.ts) */
+  let ambush = false
+  /** whether a build has the ice tank's Barrier (redesign.ts) */
+  let frostBarrier = false
   for (const v of variants) {
     if (v.base !== base) throw new Error(`variant ${v.id} is a ${v.base}, not a ${base}`)
     const elements = elementsOf(v)
@@ -228,6 +271,22 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     const stems = [v.attack, ...v.actives, ...v.passives, ...(v.extra ?? [])]
     const texts = stems.map((stem) => {
       const text = read(`players/${base}/skills/${stem}.sval`)
+      if (stem === 'rog_smoke_cloud') return redesignSmokeCloud(text)
+      if (stem === 'wiz_barrier') {
+        frostBarrier = true
+        return redesignBarrier(text)
+      }
+      if (stem === 'rog_shadow_step') {
+        ambush = true
+        return redesignShadowStep(text)
+      }
+      // the Assassin's Sneak Attack also lands out of the Ambush; the Shade's is HW2's
+      if (stem === 'rog_sneak_attack' && v.actives.includes('rog_shadow_step')) return ambushSneakAttack(text)
+      if (stem === 'pal_crusader') {
+        const r = redesignCrusader(text)
+        crusaderDmg = r.dmgMul
+        return r.text
+      }
       if (stem !== 'wiz_master_elementalist' || v.lockFlux !== true) return text
       if (!isFluxElement(v.element)) throw new Error(`${hw2VariantClassId(v)} locks Elemental Flux but has no fire, ice or lightning element`)
       lockedFlux.add(v.element)
@@ -249,7 +308,11 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         notes.push(`${path}: named by a skill, not in Hammerwatch 2`)
         continue
       }
-      const r = translateUnit(path, text, unitCtx)
+      // the Smoke Screen's cloud stuns (redesign.ts)
+      const stunning = path === SMOKE_CLOUD_INC ? stunningSmokeCloud(text) : null
+      if (path === SMOKE_CLOUD_INC && stunning === null) throw new Error(`${path}: no smoke_cloud_area buff to stun beside`)
+      const r = translateUnit(path, stunning ?? text, unitCtx)
+      if (stunning !== null) r.changed = true
       translated.set(path, r)
       const next = classUnitRefs(text, base)
       refs.set(path, next)
@@ -273,7 +336,8 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
     }
 
     const skillPaths: string[] = []
-    stems.forEach((stem, i) => {
+    // every skill translated first: a summon may read another skill's numbers (summons.ts `others`)
+    const results = stems.map((stem, i) => {
       // the binds this skill's units deal weapon damage through
       const unitWeaponBinds = new Map<string, Hand>()
       const seen = new Set<string>()
@@ -290,7 +354,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       const shop = skillShop(base, stem, v.id)
       // AE's selection screen shows the first six skills' hover text
       const blurb = i < 6 ? (HW2_BUILD_BLURBS[hw2VariantClassId(v)]?.[stem] ?? HW2_SKILL_BLURBS[base][stem]) : undefined
-      const r = translateSkill(texts[i], {
+      return translateSkill(texts[i], {
         lang: src.lang,
         stem,
         elements,
@@ -308,18 +372,25 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         ...(HW2_SKILL_TWEAKS[stem] === undefined ? {} : { tweak: HW2_SKILL_TWEAKS[stem] }),
         unitWeaponBinds
       })
+    })
+    stems.forEach((stem, i) => {
+      const r = results[i]
       const path = variantSkillPath(v, stem)
       // its summons, with the numbers they'd read from it written in (summons.ts)
       const summons = bakeSummons(renamePaths(r.text, renames), {
         base,
         variant: v.id,
         read: (p) => overlay.get(p) ?? src.read(p),
-        finish: (t) => translateUnit('', t, unitCtx).text
+        finish: (t) => translateUnit('', t, unitCtx).text,
+        // the Smoke Screen's cloud read its poison as nothing (summons.ts)
+        ...(stem === 'rog_smoke_cloud' ? { areas: true } : {}),
+        others: otherBinds(results.filter((_, k) => k !== i).map((x) => x.text))
       })
       overlay.set(path, summons.text)
       for (const [p, t] of summons.files) overlay.set(p, t)
       for (const [id, lines] of r.numbers) numbers.set(`${hw2VariantClassId(v)} ${id}`, lines)
       for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)
+      for (const l of summons.lost) notes.push(`${hw2VariantClassId(v)} ${stem}: ${LOST_UNDER_RANKS} ${l}`)
       skillPaths.push(HW2_PREFIX + path)
     })
     // AE skills the class's builds own (the paladin's block), then the twin's misc
@@ -344,9 +415,12 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   // Flame's fire resistance), with the table's numbers (Battle Banner's buff)
   const shared: UnitContext = { elements: { main: cls.weapon.main, off: cls.weapon.off }, constants, applied }
   for (const path of [`tweak/buffs/buffs_${base}.sval`, `players/${base}/skills/actions.sval`]) {
-    const text = src.read(path)
+    const hw2 = src.read(path)
+    // the Smoke Screen's stun and the Ambush's escape (redesign.ts)
+    const text = hw2 !== null && path === ROGUE_BUFFS ? withRogueBuffs(hw2) : hw2
     const out = text === null ? null : translateShared(path, text, shared)
     if (out !== null) overlay.set(path, out)
+    else if (text !== null && text !== hw2) overlay.set(path, text)
   }
   // stacks spent a moment after a cast, held until the mana is taken (SPENT_AFTER_CAST)
   for (const { file, id } of SPENT_AFTER_CAST[base] ?? []) {
@@ -357,6 +431,10 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   }
   // the element stacks a locked Flux holds (flux.ts)
   if (lockedFlux.size > 0) overlay.set(LOCKED_FLUX_STACKS, lockedFluxStacks(read(FLUX_STACKS), [...lockedFlux].sort()))
+  // the Crusader's stack, a copy per level with its damage (redesign.ts)
+  if (crusaderDmg !== undefined) overlay.set(CRUSADER_STACKS, crusaderStacks(read(HW2_PALADIN_STACKS), crusaderDmg))
+  if (ambush) overlay.set(AMBUSH_STACKS, ambushStack(read(HW2_ROGUE_STACKS)))
+  if (frostBarrier) overlay.set(FROST_BARRIER_STACKS, frostBarrierStacks(read(HW2_WIZARD_STACKS)))
   // a kept number in a file no class rewrites (HW2's shared status effects) has nothing to do
   for (const [id, value] of Object.entries(constants)) {
     if (!applied.has(id) && !isKeep(value)) notes.push(`the twin table's constant ${id} matched no number in the class's files`)

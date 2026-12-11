@@ -24,11 +24,11 @@ export const HW2_BUILD_DESCS: Readonly<Record<string, string>> = {
   hw2_paladin_guardian: 'Hammerwatch 2 paladin. Heals with a touch and rallies allies under a banner.',
   hw2_paladin_zealot: 'Hammerwatch 2 paladin. Charges in and strikes with pillars of light.',
   hw2_paladin_bulwark: 'Hammerwatch 2 paladin. Hard to kill: judgement, healing and heavy armor.',
-  hw2_rogue_assassin: 'Hammerwatch 2 rogue. Slips into the shadows and strikes to kill.',
+  hw2_rogue_assassin: 'Hammerwatch 2 rogue. Blinks in for one deadly hit, then slips out untouched.',
   hw2_rogue_saboteur: 'Hammerwatch 2 rogue. Throws knives and grenades, and lays traps.',
   hw2_rogue_bladedancer: 'Hammerwatch 2 rogue. A whirl of blades, faster with every stab.',
-  hw2_rogue_shade: 'Hammerwatch 2 rogue. Hides in smoke and evades what it cannot outrun.',
-  hw2_warlock_demonologist: 'Hammerwatch 2 warlock. Summons fiends and lets a demon take hold.',
+  hw2_rogue_shade: 'Hammerwatch 2 rogue. Stuns foes in smoke and evades what it cannot outrun.',
+  hw2_warlock_demonologist: 'Hammerwatch 2 warlock. Summons fiends, and pins foes down for them with a demon’s tail.',
   hw2_warlock_reaper: 'Hammerwatch 2 warlock. Reaps souls with a vortex and a blood ritual.',
   hw2_warlock_shadow: 'Hammerwatch 2 warlock. Rends with abyssal claws and shadowy tendrils.',
   hw2_warlock_hexer: 'Hammerwatch 2 warlock. Binds foes in tendrils and lashes them with a demon’s tail.'
@@ -47,6 +47,10 @@ export const HW2_BUILD_BLURBS: Readonly<Record<string, Readonly<Record<string, s
   },
   hw2_wizard_arcanist: {
     wiz_master_elementalist: 'Your fire damage is always 25% higher, 50% at rank II.'
+  },
+  // its Sneak Attack also lands out of the Ambush blink (redesign.ts)
+  hw2_rogue_assassin: {
+    rog_sneak_attack: 'Far more damage against unaware foes, and out of a Shadow Step.'
   }
 }
 
@@ -58,10 +62,10 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     wiz_meteor: 'Calls down a meteor: 180 fire and physical damage, up to 300.',
     wiz_wall: 'A wall of flames: 16 fire damage every half second, up to 38.',
     wiz_frost_nova: 'A ring of ice shards: 8 ice damage each, up to 17.',
-    wiz_barrier: 'A barrier taking 40% less damage for 5 seconds, up to 50% for 7.',
+    wiz_barrier: 'A barrier taking 40% less damage for 5 seconds (50% for 7), the rest paid from your mana, that slows attackers.',
     wiz_arc_lightning: 'Lightning that chains between foes: 22 damage, up to 35.',
     wiz_haste: 'Faster movement, attacks and casting for 8 seconds.',
-    wiz_duplicate: 'A copy of yourself that fires bolts of 8.',
+    wiz_duplicate: 'A copy of yourself that fires bolts of 8, until it has taken 5 to 9 hits.',
     wiz_master_elementalist: 'Your element in turn deals 25% more damage, up to 50%.',
     wiz_incanters_flow: 'Casting builds stacks of cheaper, faster spells.',
     wiz_time: 'A chance for a spell to reset its cooldown.',
@@ -103,13 +107,13 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     rog_twin_daggers: 'Two quick stabs: 5 damage each, up to 23.',
     rog_throwing_knives: 'Throws a knife: 8 damage, up to 24.',
     rog_lunge: 'Lunge forward, stabbing for 9.',
-    rog_shadow_step: 'Vanish from sight for 5 seconds.',
+    rog_shadow_step: 'Blink in: your next hit deals double damage, then you slip out untouched.',
     rog_mortal_strike: 'A heavy strike on one foe: 50 damage, up to 110.',
     rog_grenade: 'A grenade: 30 damage, up to 72.',
     rog_trap: 'A pressure trap: 30 damage, up to 72, and cripples.',
     rog_flurry_of_blades: 'Three strikes of 10, evading while they last.',
     rog_whirling_death: 'Spin with blades out: 10 damage a tick, up to 16.',
-    rog_smoke_cloud: 'A smoke cloud giving 20% evasion.',
+    rog_smoke_cloud: 'A 10 second smoke cloud that stuns enemies inside.',
     rog_assassin: 'Critical hits deal 25% more, up to 100%.',
     rog_sneak_attack: 'Far more damage against unaware foes.',
     rog_poisoner: 'More poison damage.',
@@ -140,9 +144,20 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
  * by id: the shop showed the bare key (`.skills.paladin.spell_1.up3.desc`).
  */
 export const HW2_MISSING_DESCS: Readonly<Record<string, string>> = {
-  rog_shadow_step: 'Vanish from sight for 5 seconds, longer with each rank. Hitting an enemy ends it.',
   pal_hammer_return: 'The hammer flies back to you, hitting enemies again on its way. Its cooldown is 1 second longer.',
   war_dagger_bounce: 'Soul projectiles bounce to another enemy: once, then twice, then three times.'
+}
+
+/**
+ * Descriptions in AE's terms, over HW2's, by skill or talent id (a talent's
+ * levels show its text): HW2's spoke of stamina, which no build has. Haste's
+ * stamina limit is gone from the skill too (translate.ts `dropStaminaGated`).
+ */
+export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
+  wiz_haste: 'Enter a hasted state that increases your Movement, Attack and Cast Speed.',
+  wiz_shining_knight_grace: 'Increases your Movement Speed.',
+  ran_bow_overdraw: 'Bow Shot can be charged for a longer time, increasing projectile speed and damage.',
+  war_dark_pact_health: 'Your Health is increased, but your Mana is reduced.'
 }
 
 /**
@@ -165,14 +180,17 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
   // health and mana a second: table.ts constants (HW2's 5/10/20 a second was far past AE's regen)
   rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
+  // the Ambush blink's hit, by rank (redesign.ts)
+  rog_shadow_step: { ambush: ['×2', '×2.5', '×3'], 'mana-cost': ['30'] },
   // a tick: table.ts constants
   ran_entangle_heal: { heal: ['4', '9', '13', '17'] },
+  // health a second: table.ts constants (HW2's +100/150/200% of AE's regen of 0 was nothing)
+  ran_barkskin_regen: { regen: ['+2/s', '+3/s', '+4/s'] },
   // the user's +25/35/50% (table.ts constants)
   pal_banner: { damage: ['+25%', '+35%', '+50%'], 'attack-speed': ['+25%', '+35%', '+50%'] },
   pal_lawbringer_guilt: { damage: ['7', '10', '13'] },
   // a bite, and the infernal fiend's fireball: table.ts constants
   war_summon_fiends: { damage: ['8'] },
-  war_summon_fiends_infernal: { damage: ['2'] },
-  // a tick: the hellfire units' table.ts constants
-  war_demonic_hellfire: { damage: ['20', '40', '60'] }
+  war_summon_fiends_infernal: { damage: ['2'] }
+  // Demonic Hellfire (Possession), in no build since 2026-12-10: was 20/40/60 a tick
 }

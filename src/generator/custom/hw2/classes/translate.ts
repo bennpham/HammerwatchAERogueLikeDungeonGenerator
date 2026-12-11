@@ -35,7 +35,7 @@ import { MACRO, editUnitDicts, entryList, entryName, forEachConstant, isNumeric,
 import { AE_TALENT_PRICES } from './shop'
 import { cumulativeNumbers, numberLines, paramLines, withNumbers } from './numbers'
 import type { ShownLine } from './numbers'
-import { HW2_MISSING_DESCS, HW2_TALENT_NUMBERS } from './text'
+import { HW2_AE_DESCS, HW2_MISSING_DESCS, HW2_TALENT_NUMBERS } from './text'
 import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
@@ -305,13 +305,75 @@ function staminaTrade(dict: SvalNode): boolean {
   return dict.children.some((c) => c.name !== undefined && /-mul$/.test(c.name) && !STAMINA_KEY.test(c.name) && Number(c.text.trim()) === 0)
 }
 
+/** A dict whose `conditional` tests `stamina`. */
+function testsStamina(node: SvalNode | undefined): boolean {
+  if (node?.tag !== 'dict') return false
+  const cond = get(node, 'conditional')
+  return cond !== undefined && cond.children.some((c) => c.text.trim() === 'stamina')
+}
+
+/**
+ * Whatever is gated on stamina goes: a modifier or effect whose own
+ * `conditional` tests it, or a list led by such a condition. HW2's Haste ends
+ * itself through one (`stamina lt 0.05`: a `TimedTriggerEffect` takes the
+ * stack away), and AE, with no stamina, finds it always true, so Haste ended
+ * as it began (2026-12-10). A list left empty goes when unnamed (a modifier's
+ * condition-and-modifier pair); a named one (`effects`) empties, and takes
+ * its wrapper with it.
+ */
+function dropStaminaGated(node: SvalNode): void {
+  if (node.tag !== 'array') return
+  const first = node.children.find((k) => k.tag !== 'null')
+  // a condition leading the list gates all of it
+  if (first !== undefined && classOf(first) === undefined && testsStamina(first)) {
+    node.children = []
+    return
+  }
+  node.children = node.children.filter((c) => !(classOf(c) !== undefined && testsStamina(c)))
+}
+
+/** An unnamed list in a list, left empty: a condition-and-modifier pair whose modifier went. */
+const emptyPair = (parent: SvalNode, c: SvalNode): boolean =>
+  parent.tag === 'array' && c.tag === 'array' && c.name === undefined && !c.children.some((k) => k.tag !== 'null')
+
+/**
+ * The regen stats AE gives every class none of, as its `AttribAdd` names them:
+ * health. Mana regen isn't 0 (the thief's 1 a second), so a share of it works.
+ */
+const REGEN_STATS: Readonly<Record<string, string>> = { HealthRegen: 'health-regen' }
+
+/**
+ * A regen grown by a share of itself (`ConvertStat` HealthRegen → HealthRegen,
+ * `add`: Natural Mending's +100/150/200%) gives nothing in AE, where every
+ * class's base health regen is 0: the ranger healed nothing (2026-12-10). It
+ * becomes a flat `AttribAdd` of the regen, HW2's share as the number until
+ * the twin table's constant sets AE's.
+ */
+function flatRegen(node: SvalNode): void {
+  for (const c of node.children) {
+    if (classOf(c) === 'Modifiers::ConvertStat') {
+      const from = textOf(c, 'from')
+      const stat = from === undefined ? undefined : REGEN_STATS[from]
+      if (stat !== undefined && textOf(c, 'to') === from && textOf(c, 'add') === 'true') {
+        const bind = get(c, 'mul-bind')
+        const value = bind !== undefined ? scalar('string', `${stat}-bind`, bind.text) : scalar('float', stat, get(c, 'mul')?.text.trim() ?? '1')
+        c.children = [scalar('string', 'class', 'Modifiers::AttribAdd'), value]
+        continue
+      }
+    }
+    flatRegen(c)
+  }
+}
+
 /** Post-order: children first, so a wrapper sees its list as it ends up. */
 function strip(node: SvalNode, dropped: Set<string>): void {
+  dropStaminaGated(node)
   // before its own stamina keys go, which tell it apart
   node.children = node.children.filter((c) => !staminaTrade(c))
   for (const c of node.children) strip(c, dropped)
   node.children = node.children.filter((c) => {
     if (c.name !== undefined && STAMINA_KEY.test(c.name)) return false
+    if (emptyPair(node, c)) return false
     const cls = classOf(c)
     if (cls === undefined) return true
     if (DROPPED_EFFECTS.has(cls) || unsupported(c, dropped)) return false
@@ -336,6 +398,7 @@ function strip(node: SvalNode, dropped: Set<string>): void {
  */
 export function stripUnsupported(root: SvalNode): Set<string> {
   const before = boundNames(root)
+  flatRegen(root)
   strip(root, new Set())
   const after = boundNames(root)
   return new Set([...before].filter((b) => !after.has(b)))
@@ -501,14 +564,16 @@ function literal(key: string | undefined, lang: Hw2Lang): string | undefined {
 }
 
 /**
- * A skill or talent dict's shown text made literal (a description HW2's English
- * file lacks from text.ts `HW2_MISSING_DESCS`); the HW2-only text keys go.
+ * A skill or talent dict's shown text made literal (a description in AE's
+ * terms from text.ts `HW2_AE_DESCS`, else HW2's, else one HW2's English file
+ * lacks from `HW2_MISSING_DESCS`); the HW2-only text keys go.
  */
 function textFor(dict: SvalNode, lang: Hw2Lang): string {
+  const id = textOf(dict, 'id') ?? ''
   for (const key of ['name', 'description']) {
     const node = get(dict, key)
     if (node === undefined) continue
-    const lit = literal(node.text.trim(), lang) ?? (key === 'description' ? HW2_MISSING_DESCS[textOf(dict, 'id') ?? ''] : undefined)
+    const lit = key === 'description' ? (HW2_AE_DESCS[id] ?? literal(node.text.trim(), lang) ?? HW2_MISSING_DESCS[id]) : literal(node.text.trim(), lang)
     node.text = lit ?? node.text.trim()
   }
   remove(dict, 'type-name')
@@ -907,6 +972,15 @@ export interface TranslatedUnit extends Translated {
 const REPLACE = /^(%replace\s+(\w+)\s+)(\S+)/gm
 
 /**
+ * HW2's projectile parts AE has no class for: a hit's extra lifetime
+ * (`TimeToLive`), finding a new target after a hit (`Retargeter`), a weaving
+ * path (`DirectionSteering`), a sound that flies along
+ * (`AttachedLoopingSound`). Spectral wolves, the demon's tail, soul daggers,
+ * the wind weaver, the hammer and the soul vortex.
+ */
+export const HW2_ONLY_PROJECTILE_PARTS = ['Projectile::TimeToLive', 'Projectile::Retargeter', 'Projectile::DirectionSteering', 'Projectile::AttachedLoopingSound']
+
+/**
  * A unit (or `.inc`) at HW2 path `path`: the table's constants written in
  * (its script dicts' numbers, and the `%replace` values it sets an include's
  * macros with), its `PlayerDamage` and `StatBasedDamage` as AE's `Damage`, and
@@ -936,6 +1010,14 @@ export function translateUnit(path: string, text: string, ctx: UnitContext): Tra
       if (isKeep(v) || String(v) === value) return all
       changed = true
       return `${head}${v}`
+    })
+  }
+  // projectile parts AE has no class for: the log said so and the projectile went
+  // on without them (2026-12-10), so they go
+  for (const cls of HW2_ONLY_PROJECTILE_PARTS) {
+    out = out.replace(flatDicts(cls), () => {
+      changed = true
+      return ''
     })
   }
   const element = ctx.elements.main[0]?.element

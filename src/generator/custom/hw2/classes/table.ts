@@ -13,7 +13,11 @@
  *   `str`/`dex`/`int` amounts, and AE classes have no attributes;
  * - damage HW2 added per player level (`stat lvl`) → 0 where the twin's number
  *   is the whole hit;
- * - a weapon multiple × the twin attack's base damage.
+ * - a weapon multiple × the twin attack's base damage;
+ * - a channel's (`PlayerSkillDirectionalChannelling`) mana cost is a tick's:
+ *   AE charges it at every cast point and stops the channel when it can't pay,
+ *   so the twin's cost goes over the channel's ticks (30 a tick ended Whirling
+ *   Death and Zealous Onslaught after two or three, 2026-12-10).
  *
  * Plain data.
  */
@@ -109,7 +113,7 @@ const WIZARD: ClassBalance = {
     wiz_time: { twin: 'none (passive)', talents: { wiz_time_slow_aoe: { 'pure-dmg': [46, 68, 91] } } },
     wiz_arc_lightning: { twin: 'wiz_lightning_strike', levels: 3, skill: { 'mana-cost': [20], cooldown: [500], 'arc-damage': [22, 26, 30, 35] } },
     wiz_haste: { twin: 'none (a timed buff: HW2’s duration and cooldown)', levels: 2, skill: { 'mana-cost': [50], cooldown: [30000] } },
-    wiz_duplicate: { twin: 'warlock_gargoyle', levels: 2, skill: { 'mana-cost': [35], cooldown: [15000] } }
+    wiz_duplicate: { twin: 'warlock_gargoyle', levels: 2, skill: { 'mana-cost': [35], cooldown: [15000], 'duplicate-ttl': [-1], 'duplicate-hits': [5, 7, 9] } }
   },
   constants: {
     'players/wizard/projectiles/frost_nova.unit#StatBasedDamage.amount': PER_LEVEL,
@@ -181,6 +185,11 @@ const RANGER: ClassBalance = {
     'tweak/buffs/buffs_ranger.sval:entangle_heal_2#Heal.heal': 9,
     'tweak/buffs/buffs_ranger.sval:entangle_heal_3#Heal.heal': 13,
     'tweak/buffs/buffs_ranger.sval:entangle_heal_4#Heal.heal': 17,
+    // Natural Mending's health a second after a hit, for 3/4/5 s: HW2 grew the regen by
+    // 100/150/200%, of AE's 0 (translate.ts flatRegen); a 50-health ranger heals 6/12/20
+    'tweak/buffs/buffs_ranger.sval:barkskin_regen_1#Modifiers::AttribAdd.health-regen': 2,
+    'tweak/buffs/buffs_ranger.sval:barkskin_regen_2#Modifiers::AttribAdd.health-regen': 3,
+    'tweak/buffs/buffs_ranger.sval:barkskin_regen_3#Modifiers::AttribAdd.health-regen': 4,
     // dexterity 16 × 0.5/0.75/1 × R
     'players/ranger/projectiles/wind_slash_1.unit#DAMAGEMUL': 6,
     'players/ranger/projectiles/wind_slash_2.unit#DAMAGEMUL': 9,
@@ -224,7 +233,8 @@ const PALADIN: ClassBalance = {
     pal_zealous_onslaught: {
       twin: 'pal_charge',
       levels: 3,
-      skill: { 'mana-cost': [30], cooldown: [10000], 'physical-dmg': [23, 26, 30, 33] },
+      // a channel: AE charges its cost at every 200 ms tick (rule: channel cost), 40 over the 4 s
+      skill: { 'mana-cost': [2], cooldown: [10000], 'physical-dmg': [23, 26, 30, 33] },
       talents: { pal_zealous_onslaught_lance: { 'lance-damage': [38, 76, 114] } }
     },
     pal_pillars_of_justice: {
@@ -290,12 +300,16 @@ const ROGUE: ClassBalance = {
       twin: 'paladin_holy_storm',
       levels: 2,
       // its knives: 0.5/0.75/1 × Knives' 5
-      skill: { 'mana-cost': [30], cooldown: [10000], 'whirl-dmg': [10, 13, 16], 'proj-dmg': [3] },
+      // a channel: AE charges its cost at every 250 ms tick (rule: channel cost), 30–36 over 2.5–3 s
+      skill: { 'mana-cost': [3], cooldown: [10000], 'whirl-dmg': [10, 13, 16], 'proj-dmg': [3] },
       talents: { rog_whirling_death_knives: { 'proj-dmg': [3, 4, 5] } }
     },
     rog_smoke_cloud: {
       twin: 'thief_smoke_bomb',
-      skill: { 'mana-cost': [25], cooldown: [30000], 'area-poison-dmg': [0] },
+      // one level, a 10 s cloud that stuns (redesign.ts): its ranks only lengthened it,
+      // and would take Toxic Fumes' poison away (summons.ts lost)
+      levels: 0,
+      skill: { 'mana-cost': [25], cooldown: [30000], 'area-ttl': [10000], 'area-poison-dmg': [0] },
       talents: { rog_smoke_cloud_poison: { 'area-poison-dmg': [5, 8, 12] } }
     },
     rog_arcane_trickster: {
@@ -327,6 +341,11 @@ const ROGUE: ClassBalance = {
     // the shadow's strikes: half of Knives' 5
     'players/rogue/units/shadow_rogue.unit#PlayerDamage.mul': 3,
     'players/rogue/units/shadow_rogue.unit#PlayerDamage.mul#2': 3,
+    // health a second in the smoke, as Natural Mending's (translate.ts flatRegen): HW2's
+    // +100/150/200% of AE's 0; its mana share stays, of the thief's 1 a second
+    'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_1#Modifiers::AttribAdd.health-regen': 2,
+    'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_2#Modifiers::AttribAdd.health-regen': 3,
+    'tweak/buffs/buffs_rogue.sval:smoke_cloud_area_regen_3#Modifiers::AttribAdd.health-regen': 4,
     // a fifth of HW2's 5/10/20 a second: AE's regen tops out at 1–2
     'rog_shadow_step#Modifiers::AttribAdd.health-regen': 1,
     'rog_shadow_step#Modifiers::AttribAdd.mana-regen': 1,
@@ -393,9 +412,8 @@ const WARLOCK: ClassBalance = {
     'players/warlock/units/fiend.inc#StatBasedDamage.amount#2': 1,
     // intelligence 18 × 0.25 × R
     'players/warlock/units/fiend_fireball.unit#StatBasedDamage.amount': 2,
-    'players/warlock/units/hellfire_1.unit#FIRE_DMG': 20,
-    'players/warlock/units/hellfire_2.unit#FIRE_DMG': 40,
-    'players/warlock/units/hellfire_3.unit#FIRE_DMG': 60,
+    // Demonic Hellfire (Possession), in no build since 2026-12-10: was
+    // 'players/warlock/units/hellfire_1.unit#FIRE_DMG': 20, then 40 and 60 (hellfire_2, _3)
     'players/warlock/units/soul_vortex.inc#Damage.lightning': 5,
     'players/warlock/units/ritual_area.inc#StatBasedDamage.amount': PER_LEVEL,
     'war_claws#StatBasedDamage.amount': PER_LEVEL,

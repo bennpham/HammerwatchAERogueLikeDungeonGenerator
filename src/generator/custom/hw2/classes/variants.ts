@@ -132,6 +132,11 @@ function build(base: Hw2ClassId, id: string, label: string, attack: string, skil
  * Crusader; Arcane Trickster (Bladedancer) → Assassin; Malevolent Casting
  * (Shadow, Hexer) → Dark Pact and Demonic Resolve. Every Elemental Flux holds
  * its build's element (flux.ts). The user: "Swap them all".
+ *
+ * Swapped on the play of all 20 (2026-12-10): the Demonologist's Possession
+ * (half your health for more damage of your own hits, and silence, so no
+ * summoning) → Demon's Tail, which slows and stuns for the fiends; its Dark
+ * Pact (your own hits again) → Aura of Atrophy, which weakens enemies near you.
  */
 export const HW2_VARIANTS: readonly Hw2Variant[] = [
   // Incanter's Cadence pays per spell cast, one every 15–20 s on AE's mana, so
@@ -176,17 +181,27 @@ export const HW2_VARIANTS: readonly Hw2Variant[] = [
   }),
   build('paladin', 'bulwark', 'Bulwark', 'pal_mace', ['pal_judgement', 'pal_lay_on_hands'], ['pal_guardian_angel', 'pal_shining_knight']),
 
-  build('rogue', 'assassin', 'Assassin', 'rog_twin_daggers', ['rog_shadow_step', 'rog_mortal_strike'], ['rog_assassin', 'rog_sneak_attack']),
+  // Shadow Step is the Ambush blink (redesign.ts): a dash runs no skill actions, so the
+  // lingering evasion it ran has nothing to run it
+  build('rogue', 'assassin', 'Assassin', 'rog_twin_daggers', ['rog_shadow_step', 'rog_mortal_strike'], ['rog_assassin', 'rog_sneak_attack'], {
+    drop: ['rog_shadow_step_lingering']
+  }),
   build('rogue', 'saboteur', 'Saboteur', 'rog_throwing_knives', ['rog_grenade', 'rog_trap'], ['rog_poisoner', 'rog_evasion']),
   build('rogue', 'bladedancer', 'Bladedancer', 'rog_twin_daggers', ['rog_flurry_of_blades', 'rog_whirling_death'], ['rog_slice_and_dice', 'rog_assassin']),
   build('rogue', 'shade', 'Shade', 'rog_twin_daggers', ['rog_smoke_cloud', 'rog_throwing_knives'], ['rog_evasion', 'rog_sneak_attack']),
 
   // Orb of Souls is in no build: it deals nothing and only fed Soul Essence, which
   // Summon Fiends no longer needs (HW2_SKILL_TWEAKS). The user, 2026-12-01: "ditch it".
-  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_possession'], ['war_dark_pact', 'war_demonic_resolve']),
+  build('warlock', 'demonologist', 'Demonologist', 'war_dagger', ['war_summon_fiends', 'war_demons_tail'], ['war_aura', 'war_demonic_resolve']),
   build('warlock', 'reaper', 'Reaper', 'war_dagger', ['war_soul_vortex', 'war_ritual'], ['war_soul_harvester', 'war_aura']),
-  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_dark_pact', 'war_aura']),
-  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_demonic_resolve', 'war_dark_pact'])
+  // Shadow Tendrils' flames talent swaps the tendrils' stacks, and the stacks carry their
+  // numbers written in (summons.ts): owned, it would take the ranks' damage away
+  build('warlock', 'shadow', 'Shadow', 'war_dagger', ['war_claws', 'war_shadow_tendrils'], ['war_dark_pact', 'war_aura'], {
+    drop: ['war_shadow_tendrils_flames']
+  }),
+  build('warlock', 'hexer', 'Hexer', 'war_dagger', ['war_shadow_tendrils', 'war_demons_tail'], ['war_demonic_resolve', 'war_dark_pact'], {
+    drop: ['war_shadow_tendrils_flames']
+  })
 ]
 
 /**

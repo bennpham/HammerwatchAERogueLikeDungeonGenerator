@@ -82,7 +82,8 @@ export const HW2_SHOP: Readonly<Record<Hw2ClassId, Readonly<Record<string, Skill
     rog_trap: { buy: 'def2 900', levels: 'def3 1500, def4 2100, def5 2500' },
     rog_flurry_of_blades: { buy: 'off2 1000', levels: 'off2 1700, off3 3100, off3 4300' },
     rog_whirling_death: { buy: 'off3 2200', levels: 'off4 2800, off5 3800' },
-    rog_smoke_cloud: { buy: 'def3 1200', levels: 'def4 2000, def5 2600' },
+    // one level (table.ts): its ranks only lengthened the cloud
+    rog_smoke_cloud: { buy: 'def3 1200' },
     rog_assassin: { buy: 'off4 3000' },
     rog_sneak_attack: { buy: 'off3 2000' },
     rog_poisoner: { buy: 'off3 2000' },

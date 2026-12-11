@@ -11,7 +11,7 @@ import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, pa
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
-import { HW2_BUILD_DESCS, HW2_SKILL_BLURBS, HW2_TALENT_NUMBERS } from '../src/generator/custom/hw2/classes/text'
+import { HW2_AE_DESCS, HW2_BUILD_DESCS, HW2_SKILL_BLURBS, HW2_TALENT_NUMBERS } from '../src/generator/custom/hw2/classes/text'
 import { numberLines, paramLines, withNumbers } from '../src/generator/custom/hw2/classes/numbers'
 import type { ParamLine, ShownLine } from '../src/generator/custom/hw2/classes/numbers'
 import type { Hw2ClassSources } from '../src/generator/custom/hw2/classes/build'
@@ -1078,5 +1078,136 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     const assassin = hw2VariantsOf('rogue').find((v) => v.id === 'assassin')!
     const strike = builds.get('rogue')!.overlay.get(variantSkillPath(assassin, 'rog_mortal_strike'))!
     expect(strike).toMatch(/<string name="repeat-bind">phantasmal-repeats<\/string>[\s\S]*?<int name="pure">3<\/int>/)
+  })
+
+  // ---- the user's play of all 20 builds (2026-12-10) ----------------------
+
+  const skillOf = (base: Hw2ClassId, id: string, stem: string): string => {
+    const v = hw2VariantsOf(base).find((x) => x.id === id)!
+    return builds.get(base)!.overlay.get(variantSkillPath(v, stem))!
+  }
+  const allFiles = (): Array<[string, string]> => [...builds.values()].flatMap((b) => [...b.overlay, ...b.files.map((f) => [f.path, f.text] as [string, string])])
+
+  it('keep Haste up: no stamina test left to end it, and no shop text of stamina', () => {
+    expect(skillOf('wizard', 'storm', 'wiz_haste')).not.toMatch(/stamina/i)
+    for (const [p, t] of allFiles()) {
+      if (/^tweak\/buffs\//.test(p)) expect(t, p).not.toMatch(/<s>stamina<\/s>/)
+      expect(t.match(/<string name="(?:alt-)?description">[^<]*<\/string>/g)?.filter((d) => /stamina/i.test(d)) ?? [], p).toEqual([])
+    }
+    const sold = new Set(allFiles().flatMap(([, t]) => [...t.matchAll(/<string name="id">([\w]+)<\/string>/g)].map((m) => m[1])))
+    expect(Object.keys(HW2_AE_DESCS).filter((id) => !sold.has(id))).toEqual([])
+  })
+
+  it('charge a channel a few mana a tick, so the tornado and Zealous Onslaught last while held', () => {
+    for (const [base, id, stem] of [['rogue', 'bladedancer', 'rog_whirling_death'], ['paladin', 'zealot', 'pal_zealous_onslaught']] as const) {
+      const costs = [...skillOf(base, id, stem).matchAll(/<int name="mana-cost">(\d+)<\/int>/g)].map((m) => Number(m[1]))
+      expect(costs.length, stem).toBeGreaterThan(0)
+      expect(Math.max(...costs), stem).toBeLessThanOrEqual(5)
+    }
+  })
+
+  it('give no Modifiers::Damage a vector multiplier (AE reads a float), and give Crusader its stacks’ damage', () => {
+    const vectorMul = (n: SvalNode): boolean =>
+      (n.tag === 'dict' && text(n, 'class') === 'Modifiers::Damage' && n.children.some((c) => c.tag === 'vec2' && /mul$/.test(c.name ?? ''))) || n.children.some(vectorMul)
+    for (const [p, t] of allFiles()) {
+      if (!p.endsWith('.sval')) continue
+      let root: SvalNode
+      try {
+        root = parseSval(expandSvalMacros(t.replace(/<loader[^>]*>[^<]*<\/loader>/, '')))
+      } catch {
+        continue
+      }
+      expect(vectorMul(root), p).toBe(false)
+    }
+    expect(skillOf('paladin', 'crusader', 'pal_crusader')).not.toContain('crusader-dmg')
+    const stacks = builds.get('paladin')!.overlay.get('tweak/buffs/stacks_paladin_crusader.sval')!
+    expect(stacks.match(/<vec2 name="dmg-mul">[\d.]+ [\d.]+<\/vec2>/g)?.length).toBeGreaterThan(0)
+  })
+
+  it('heal flat over time where HW2 multiplied a regeneration AE has none of (Natural Mending, the smoke)', () => {
+    const ranger = builds.get('ranger')!.overlay.get('tweak/buffs/buffs_ranger.sval')!
+    expect(ranger).not.toContain('HealthRegen')
+    expect(ranger).toMatch(/Modifiers::AttribAdd<\/string>\s*<float name="health-regen">2<\/float>/)
+  })
+
+  it('carry none of the projectile parts only HW2 has', () => {
+    for (const [p, t] of allFiles()) expect(t, p).not.toMatch(/Projectile::(TimeToLive|Retargeter|DirectionSteering|AttachedLoopingSound)/)
+  })
+
+  it('write the Shadow Tendrils’ damage into the stack that shoots them, and the poison into the Fumes clouds', () => {
+    const tendrils = allFiles().filter(([p]) => /shadow_tendril/.test(p))
+    expect(tendrils.length).toBeGreaterThan(0)
+    for (const [p, t] of tendrils) expect(t, p).not.toContain('-bind">tendril-dmg')
+    expect(skillOf('warlock', 'shadow', 'war_shadow_tendrils')).not.toContain('war_shadow_tendrils_flames')
+    const rogue = builds.get('rogue')!.overlay
+    const poison = [1, 2, 3].map((k) => /<int name="poison">(\d+)<\/int>/.exec(rogue.get(`players/rogue/units/rog_smoke_cloud__physical__shade_rog_smoke_cloud_poison_${k}.inc`)!)?.[1])
+    expect(poison).toEqual(['5', '8', '12'])
+  })
+
+  it('stun enemies in the Shade’s smoke, its other picks HW2’s', () => {
+    const cloud = builds.get('rogue')!.overlay.get('players/rogue/units/rog_smoke_cloud__physical__shade_b.inc')!
+    expect(cloud).toContain('tweak/buffs/buffs_rogue.sval:smoke_cloud_stun')
+    const buffs = builds.get('rogue')!.overlay.get('tweak/buffs/buffs_rogue.sval')!
+    expect(buffs).toMatch(/<dict name="smoke_cloud_stun">[\s\S]*?<bool name="disarm">true<\/bool>/)
+    const shade = hw2VariantsOf('rogue').find((v) => v.id === 'shade')!
+    expect(skillOf('rogue', 'shade', 'rog_sneak_attack')).not.toContain('stacks_rogue_ambush')
+    expect(shade.actives).not.toContain('rog_shadow_step')
+  })
+
+  it('blink the Assassin in for one hard hit, then out untouchable', () => {
+    const root = parseSval(skillOf('rogue', 'assassin', 'rog_shadow_step'))
+    const skill = get(root, 'skill')!
+    expect(text(skill, 'class')).toBe('Skills::Charge')
+    expect(writeSvalNode(get(skill, 'finish-effects')!)).toContain('stacks_rogue_ambush.sval:ambush')
+    const all = writeSvalNode(root)
+    expect(all).toContain('buffs_rogue.sval:shadow_step_escape')
+    expect(all).not.toContain('stacks_rogue.sval:shadow_step')
+    expect([...all.matchAll(/<float name="mul">([\d.]+)<\/float>/g)].map((m) => m[1])).toEqual(['2', '1.25', '1.5'])
+    expect(skillOf('rogue', 'assassin', 'rog_sneak_attack')).toContain('stacks_rogue_ambush.sval:ambush')
+    expect(builds.get('rogue')!.overlay.get('tweak/buffs/buffs_rogue.sval')!).toMatch(/<dict name="shadow_step_escape">[\s\S]*?<vec2 name="dmg-taken-mul">0 0<\/vec2>/)
+  })
+
+  it('give the Demonologist Demon’s Tail and Aura of Atrophy beside its fiends', () => {
+    const demo = hw2VariantsOf('warlock').find((v) => v.id === 'demonologist')!
+    expect(demo.actives).toContain('war_demons_tail')
+    expect(demo.passives).toEqual(['war_aura', 'war_demonic_resolve'])
+  })
+
+  it('make the Frost Barrier a tank: a mana shield that chills, and ice layers that each take a whole hit', () => {
+    const barrier = skillOf('wizard', 'frost', 'wiz_barrier')
+    expect(barrier).not.toContain('stacks_wizard.sval:barrier_1')
+    expect(barrier).not.toContain('block-amount')
+    // the ice talent's cast raises the barrier and its layers
+    const ice = get(parseSval(barrier), 'modifier-skills')!.children.find((t) => text(t, 'id') === 'wiz_barrier_ice')!
+    expect(writeSvalNode(ice)).toMatch(/<string name="buff-bind">barrier<\/string>[\s\S]*<string name="buff-bind">barrier-ice<\/string>/)
+    const stacks = builds.get('wizard')!.overlay.get('tweak/buffs/stacks_wizard_barrier.sval')!
+    const ids = [...stacks.matchAll(/<string name="id">([\w]+)<\/string>/g)].map((m) => m[1])
+    // the layers first: a conditional finds only stacks already loaded
+    expect(ids).toEqual(['barrier_ice_1', 'barrier_ice_2', 'barrier_ice_3', 'barrier_1', 'barrier_2', 'barrier_3'])
+    expect(stacks.match(/Modifiers::ShieldBlock/g)?.length).toBe(3)
+    expect(stacks.match(/<int name="any">100000<\/int>/g)?.length).toBe(3)
+    expect(stacks).toContain('tweak/buffs/buffs.sval:sorc_frost_shield')
+    expect(stacks).toContain('tweak/buffs/status_effects.sval:freeze_minor')
+  })
+
+  it('keep the duplicate until it takes its hits, more hits by rank', () => {
+    const dup = skillOf('wizard', 'arcanist', 'wiz_duplicate')
+    expect(dup).not.toMatch(/Duration/)
+    const units = [...builds.get('wizard')!.overlay].filter(([p]) => /units\/duplicate__.*arcanist/.test(p))
+    expect(units.map(([, t]) => /<int name="stacks">(\d+)<\/int>/.exec(t)?.[1]).sort()).toEqual(['5', '7', '9'])
+    for (const [p, t] of units) expect(t, p).toContain('<int name="ttl">-1</int>')
+  })
+
+  it('write the numbers a summon reads from another skill: the wolf’s pack-leader nova', () => {
+    for (const [p, t] of builds.get('ranger')!.overlay) {
+      if (/units\/wolf__.*beastmaster/.test(p)) expect(t, p).not.toContain('projectiles-bind')
+      if (/spectral_wolf__.*beastmaster/.test(p)) expect(t, p).not.toMatch(/-bind">(str|int)-dmg/)
+    }
+  })
+
+  it('list the talents a rank still takes the numbers of, and only those known', () => {
+    const lost = [...builds.values()].flatMap((b) => b.notes).filter((n) => n.includes('talent numbers lost under the ranks:'))
+    const talents = [...new Set(lost.map((n) => /lost under the ranks: (\w+) /.exec(n)![1]))].sort()
+    expect(talents).toEqual(['pal_banner_protection', 'ran_wolf_bleeding', 'ran_wolf_coordinated', 'ran_wolf_protective', 'rog_trap_toxic', 'war_summon_fiends_explosive'])
   })
 })

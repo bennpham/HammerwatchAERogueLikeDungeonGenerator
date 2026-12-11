@@ -15,11 +15,24 @@
  * - Binds that aren't numbers (buffs) stay binds, as before.
  * - A talent that only changes such numbers (the wolf's bleed chance) doesn't
  *   reach the summon.
+ * - A bind the skill doesn't set takes another skill's first-level number
+ *   (`others`), else it stays a bind.
+ * - With `areas`, a danger area the skill spawns is baked as a summon: the
+ *   Smoke Screen's poison read `area-poison-dmg` and dealt 0 (2026-12-10).
+ *   Only where the skill has no ranks: a talent that swaps an area the ranks
+ *   set would take their numbers away (`lost`), and other skills' areas get
+ *   their binds as AE spawns them.
+ * - So is one of the class's stacks (`tweak/buffs/stacks_warlock.sval:
+ *   shadow_tendrils_default`) that shoots or spawns the class's units: AE
+ *   runs a stack's effects with no skill behind them, so the Shadow Tendrils
+ *   it shot read `tendril-dmg` as nothing and dealt nothing (2026-12-10). Its
+ *   copy is the stack alone, in a file of its own, naming the units' copies.
  *
  * Pure: text in, text out.
  */
 import { escapeXml, parseSval, writeSvalNode } from '../../../ae/sval'
 import type { SvalNode } from '../../../ae/sval'
+import { stackEntries, stacksFile } from './redesign'
 
 export interface SummonContext {
   /** the class folder (`ranger`): only its own units are summons */
@@ -34,6 +47,15 @@ export interface SummonContext {
    * dmg-stat`), so only then can it be made flat (it dealt nothing, 2026-12-01).
    */
   finish?: (text: string) => string
+  /** danger areas are summons too (the Smoke Screen's cloud) */
+  areas?: boolean
+  /**
+   * Numbers the build's other skills set at their first level, written in for
+   * binds the summoning skill doesn't set: the wolf's pack-leader nova reads
+   * Wolf Pack's `wolf-num`. Left a bind, AE read it as the wolf was built,
+   * before it had an owner, and stopped on a null pointer (2026-12-10).
+   */
+  others?: ReadonlyMap<string, SvalNode>
 }
 
 export interface BakedSummons {
@@ -41,6 +63,12 @@ export interface BakedSummons {
   /** the summon copies, by HW2 path */
   files: Map<string, string>
   notes: string[]
+  /**
+   * Talent levels whose numbers can't reach a summon the ranks also set:
+   * AE gives a bind one level's value, a talent's over a rank's, so a copy
+   * either keeps the rank's numbers or the talent's (`<talent> <level>: <bind>`)
+   */
+  lost: string[]
 }
 
 /** The bind values written into a summon: numbers, and text (a buff's path, a unit's). */
@@ -97,14 +125,37 @@ function classRefs(text: string, base: string): string[] {
 /** `<string name="hp-bind">wolf-hp</string>`: the parameter and the bind it reads. */
 const BIND_PARAM = /<string name="([\w-]+)-bind">([\w-]+)<\/string>/g
 
+/** A stack of the class's: `tweak/buffs/stacks_warlock.sval:shadow_tendrils_default`. */
+function stackRef(s: string, base: string): { file: string; id: string } | null {
+  const m = new RegExp(`^(tweak/buffs/stacks_${base}\\.sval):([\\w-]+)$`).exec(s)
+  return m === null ? null : { file: m[1], id: m[2] }
+}
+
+/** A summon, include or stack copy's name: `…__shadow_b.unit`, `…stacks_warlock__shadow_tendrils_default__shadow_b.sval:shadow_tendrils_default`. */
+function copyName(p: string, base: string, suffix: string): string {
+  const ref = stackRef(p, base)
+  if (ref !== null) return `${ref.file.replace(/\.sval$/, `__${ref.id}__${suffix}.sval`)}:${ref.id}`
+  return p.replace(/\.(unit|inc)$/, `__${suffix}.$1`)
+}
+
 export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons {
   const notes: string[] = []
   const files = new Map<string, string>()
   const root = parseSval(skillText)
   const skill = get(root, 'skill')
-  if (skill === undefined) return { text: skillText, files, notes }
+  const lost: string[] = []
+  if (skill === undefined) return { text: skillText, files, notes, lost }
 
-  // a unit is a summon when something under it is a player-owned actor
+  /** A unit or include's text, or a stack's entry alone. */
+  const readAny = (p: string): string | null => {
+    const ref = stackRef(p, ctx.base)
+    if (ref === null) return ctx.read(p)
+    const file = ctx.read(ref.file)
+    const entry = file === null ? undefined : stackEntries(file).find((d) => get(d, 'id')?.text.trim() === ref.id)
+    return entry === undefined ? null : writeSvalNode(entry)
+  }
+  // a unit is a summon when something under it is a player-owned actor or a danger
+  // area; a stack is one when the units under it read binds
   const closures = new Map<string, string[] | null>()
   const closureOf = (unit: string): string[] | null => {
     let c = closures.get(unit)
@@ -112,22 +163,28 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
     const seen: string[] = []
     const queue = [unit]
     let owned = false
+    const isStack = stackRef(unit, ctx.base) !== null
     while (queue.length > 0 && seen.length <= MAX_CLOSURE) {
       const p = queue.shift()!
       if (seen.includes(p)) continue
-      const t = ctx.read(p)
+      const t = readAny(p)
       if (t === null) continue
       seen.push(p)
       // a player's summon (PlayerOwnedActor…) or another unit owned by them (the rogue's
-      // trap, OwnedTripMineP): each takes its owner's binds as it starts
+      // trap, OwnedTripMineP), or with `areas` a danger area: each takes its owner's
+      // binds as it starts
       if (/<behavior class="(?:Player)?Owned\w*"/.test(t)) owned = true
+      if (ctx.areas === true && /<behavior class="DangerArea\w*"/.test(t)) owned = true
+      if (isStack && p !== unit && BIND_PARAM.test(t)) owned = true
+      BIND_PARAM.lastIndex = 0
       queue.push(...classRefs(t, ctx.base))
     }
     c = owned ? seen : null
     closures.set(unit, c)
     return c
   }
-  const isSummon = (path: string): boolean => path.startsWith(`players/${ctx.base}/`) && path.endsWith('.unit') && closureOf(path) !== null
+  const isSummon = (path: string): boolean =>
+    ((path.startsWith(`players/${ctx.base}/`) && path.endsWith('.unit')) || stackRef(path, ctx.base) !== null) && closureOf(path) !== null
 
   // A summon a SpawnUnit names literally. In the skill's own actions, which read the
   // skill's binds (the wolf's `unit-bind`), it's spawned through a bind of its own,
@@ -168,9 +225,10 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
   const copies = new Map<string, string>()
   const allCopies = new Map<string, string[]>()
   const byNumbers = new Map<string, string>()
-  const bake = (unit: string, values: ReadonlyMap<string, SvalNode>, tag: string): string => {
+  const bake = (unit: string, own: ReadonlyMap<string, SvalNode>, tag: string): string => {
+    const values = new Map([...(ctx.others ?? []), ...own])
     const closure = closureOf(unit)!
-    const texts = new Map(closure.map((p) => [p, ctx.read(p)!]))
+    const texts = new Map(closure.map((p) => [p, readAny(p)!]))
     // levels that give the summon the same numbers share one copy
     const numbers = closure
       .flatMap((p) => [...texts.get(p)!.matchAll(BIND_PARAM)].map((m) => m[2]))
@@ -192,7 +250,7 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
       }
     }
     if (!changed.has(unit)) return unit
-    const named = new Map([...changed].map((p) => [p, p.replace(/\.(unit|inc)$/, `__${ctx.variant}_${tag}.$1`)]))
+    const named = new Map([...changed].map((p) => [p, copyName(p, ctx.base, `${ctx.variant}_${tag}`)]))
     for (const p of changed) {
       let t = texts.get(p)!.replace(BIND_PARAM, (all, param: string, bind: string) => {
         const v = values.get(bind)
@@ -261,17 +319,21 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
   // images), except a summon the ranks already point: the talent's copy would
   // take the rank's numbers away while owned (the wolf's bleed chance).
   const readBy = (unit: string): Set<string> =>
-    new Set((closureOf(unit) ?? []).flatMap((p) => [...(ctx.read(p) ?? '').matchAll(BIND_PARAM)].map((m) => m[2])))
+    new Set((closureOf(unit) ?? []).flatMap((p) => [...(readAny(p) ?? '').matchAll(BIND_PARAM)].map((m) => m[2])))
   for (const t of talents) {
     if (t === rank) continue
     levelsOf(t).forEach((level, k) => {
       const own = ownBinds.get(level)!
       const values = levelValues.get(level)!
       const swaps = new Set(summonBinds(own))
+      const tid = get(t, 'id')?.text.trim() ?? 't'
       for (const name of summonBinds(values)) {
-        if (swaps.has(name) || byRank.has(name)) continue
         const reads = readBy(values.get(name)!.text.trim())
-        if ([...own.keys()].some((b) => reads.has(b))) swaps.add(name)
+        const sets = [...own.keys()].some((b) => reads.has(b))
+        // the ranks set this summon's numbers: a swap takes them away, and numbers alone don't reach it
+        if (byRank.has(name) && (swaps.has(name) || sets)) lost.push(`${tid} ${k + 1}: ${name}`)
+        if (swaps.has(name) || byRank.has(name)) continue
+        if (sets) swaps.add(name)
       }
       if (swaps.size > 0) point(level, values, `${get(t, 'id')?.text.trim() ?? 't'}_${k + 1}`, swaps)
     })
@@ -297,7 +359,12 @@ export function bakeSummons(skillText: string, ctx: SummonContext): BakedSummons
     })
   })
 
-  for (const [p, t] of copies) files.set(p, t)
+  for (const [p, t] of copies) {
+    // a stack's copy is a stacks file of its own
+    const at = p.indexOf('.sval:')
+    if (at < 0) files.set(p, t)
+    else files.set(p.slice(0, at + '.sval'.length), stacksFile([parseSval(t)]))
+  }
   if (baked.size > 0) notes.push(`summons with their numbers written in: ${[...baked].sort().join(', ')} (${copies.size} copies)`)
-  return { text: baked.size > 0 || literal > 0 ? writeSvalNode(root) : skillText, files, notes }
+  return { text: baked.size > 0 || literal > 0 ? writeSvalNode(root) : skillText, files, notes, lost }
 }

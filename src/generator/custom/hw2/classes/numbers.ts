@@ -9,7 +9,7 @@
  * multiplier as a percentage up or down, or a fixed ratio). A matched line
  * prints the translated setting the same way; a line matched to nothing keeps
  * HW2's text. What AE can't use goes: stamina; damage per player level once
- * the table made it 0. A weapon multiple or a damage per attribute the table
+ * the table made it 0; a time the table made forever (a negative `ttl`). A weapon multiple or a damage per attribute the table
  * made flat damage prints as plain damage. `text.ts` `HW2_TALENT_NUMBERS` sets
  * a line by hand where neither does.
  *
@@ -244,6 +244,8 @@ export function numberLines(
     // a cooldown the table made none
     if (/^cooldown$/i.test(line.label) && aeSeq.every((v) => v === undefined || v === 0)) continue
     const shown = parseShown(line.values[0])!
+    // a time the table made forever (AE's -1 `ttl`: the Duplicate lasts until its hits)
+    if (shown.suffix === 's' && aeSeq.every((v) => v === undefined || v < 0)) continue
     // the table made a weapon multiple or a damage per attribute flat damage
     const flat = isFlat(line.label)
     const label = flat ? flatLabel(line.label) : line.label
