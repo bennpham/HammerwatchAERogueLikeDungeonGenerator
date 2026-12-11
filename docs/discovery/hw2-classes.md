@@ -328,3 +328,26 @@ that does absolutely fuck all".
 - **Explosive Demise isn't sold** (Demonologist): Infernal already holds the fiend skill's actions.
 
 Translation 13 (#194).
+
+## Third play (2026-12-10, translation 13): notes, NOT fixed yet
+
+The user asked to document only; fixes wait for the next session.
+
+- **Meteor deals 360:** keep it. The user likes the damage; it sets the HW2 wizard apart from AE's.
+- **Saboteur poison traps:** good, keep.
+- **Shadow Tendrils:** good, keep exactly as is.
+- **REGRESSION: the thief dash's grenade deals 0.** The rogue dash's chance to drop a grenade hurt enemies in an earlier round (translation 12 or before); at translation 13 it deals 0. Suspects, in order:
+  1. The poison pass (`poison.ts`, new in 13): a `Damage` dict on the grenade's path that had `poison` beside its blast damage, or that read its damage through a bind the pass renamed or dropped.
+  2. The mutate (`summons.ts`, new in 13): a talent level that now owns `actions`, or a copied unit whose binds no longer resolve.
+  3. Compare the grenade's emitted unit/projectile at translation 12 (commit 40ce0bf) against 13 (df2c07e) before changing anything.
+- **The user's questions, to answer next session:**
+  - Where did the grenade's original explosive damage go, given that the ranger's dropped bombs still hit?
+  - Can the dash drop a grenade at all, and how strong is that next to Shadow Step's 40/60/80 cut?
+- **Not played yet:** Banner of Protection, Vicious Bites, Protective Bond, Coordinated Attack (checklist #194 rows).
+- **User decision on the grenade:** restore it to exactly how it worked before translation 13: same chance, same damage. No retuning against Shadow Step.
+- **User rule: no regressions.** Anything that looked good before gets restored to that state first. Only after the grenade is fixed, send the user its numbers (chance, damage, radius) beside Shadow Step's, and decide together from there.
+- **Grenade finding (same night, NOT fixed):** not a translation-13 regression. Every lunge and bomb file the rogue mod builds is byte-identical at 40ce0bf (translation 12) and df2c07e (13); only the toxic-trap copies were renamed. The dash grenade (`rog_lunge_grenade` → `rog_bomb_throw_dash` → `rog_bomb_explode.inc`) deals two parts:
+  1. `physical-bind grenade_damage`. This is a custom stat that only the Grenade skill's `Modifiers::CustomStat` adds (`add-bind grenade-dmg`, 30/43/57/72). So it hurts only in a build that owns Grenade (the Saboteur). In the Assassin, Bladedancer and Shade it is 0.
+  2. `StatBasedDamage lvl × 3`, which the twin table flattens to `PER_LEVEL = 0` (table.ts, since d3e266c).
+  Likely the earlier play that "damaged" was the Saboteur, or PR #25's build, which turned lvl × 3 into flat damage. **Fix to make next session:** give the dash bomb its own flat damage, so it doesn't depend on owning Grenade (e.g. a `bomb-dmg` bind on `rog_lunge_grenade`'s levels read by a dash-only Damage; the bomb `.inc` already branches on `%if DASH`). Then send the user the numbers beside Shadow Step's 40/60/80.
+- **Fixed (translation 14):** the dash's bomb deals its own flat 30 physical (`dashBombInc`, redesign.ts; Grenade's first level). Owning Grenade (the Saboteur) still adds its 30–72 stat on top, so no build lost damage. The user was most likely playing the Saboteur when it "damaged" before. Numbers to send: chance 25/50/75/100% per talent level, 30 damage (+30–72 with Grenade), radius 44 falling off from 12.

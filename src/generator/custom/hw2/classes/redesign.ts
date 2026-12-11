@@ -324,6 +324,33 @@ function recupBuffs(): string {
 // ---- Wolf Companion's talents ------------------------------------------------
 
 export const WOLF_INC = 'players/ranger/units/wolf.inc'
+
+// ---- the dash's bomb ----------------------------------------------------------
+
+/** Lunge's grenade talent drops this bomb; HW2's damage is the Grenade skill's custom stat. */
+export const BOMB_EXPLODE_INC = 'players/rogue/projectiles/rog_bomb_explode.inc'
+/** The dash bomb's own damage: the Grenade's first level (table.ts `grenade-dmg`). */
+export const DASH_BOMB_DMG = 30
+
+/**
+ * HW2's bomb reads `grenade_damage`, a custom stat only the Grenade skill
+ * adds, so a build without Grenade dropped bombs for 0 from its dash. The
+ * dash's copy (`%define DASH`) gets its own flat physical beside it; owning
+ * Grenade still adds its stat on top, so the Saboteur loses nothing.
+ */
+export function dashBombInc(text: string): string | null {
+  if (!text.includes('%if !DASH')) return null
+  return text.replace(
+    '%if !DASH',
+    `%if DASH
+					<dict>
+						<string name="class">Damage</string>
+						<int name="physical">${DASH_BOMB_DMG}</int>
+					</dict>
+%endif
+%if !DASH`
+  )
+}
 export const RANGER_BUFFS = 'tweak/buffs/buffs_ranger.sval'
 const WOLF_COORDINATED = `${RANGER_BUFFS}:wolf_coordinated`
 /** Protective Bond's damage taken by level: HW2's (`buffs_ranger.sval` WolfProtective). */

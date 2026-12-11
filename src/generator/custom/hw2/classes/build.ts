@@ -34,6 +34,8 @@ import {
   redesignWolf,
   RANGER_BUFFS,
   WOLF_INC,
+  BOMB_EXPLODE_INC,
+  dashBombInc,
   withRangerBuffs,
   wolfInc,
   redesignShadowStep,
@@ -314,8 +316,11 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       // the wolf marks its bites and shares Protective Bond without binds (redesign.ts)
       const wolf = path === WOLF_INC ? wolfInc(text) : null
       if (path === WOLF_INC && wolf === null) throw new Error(`${path}: no protection-buff aura or coordinated-buff mark`)
-      const r = translateUnit(path, stunning ?? wolf ?? text, unitCtx)
-      if (stunning !== null || wolf !== null) r.changed = true
+      // the dash's bomb deals its own damage, with or without Grenade owned (redesign.ts)
+      const bomb = path === BOMB_EXPLODE_INC ? dashBombInc(text) : null
+      if (path === BOMB_EXPLODE_INC && bomb === null) throw new Error(`${path}: no %if !DASH branch`)
+      const r = translateUnit(path, stunning ?? wolf ?? bomb ?? text, unitCtx)
+      if (stunning !== null || wolf !== null || bomb !== null) r.changed = true
       translated.set(path, r)
       const next = classUnitRefs(text, base)
       refs.set(path, next)

@@ -1289,6 +1289,12 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(skillOf('warlock', 'demonologist', 'war_summon_fiends')).not.toContain('war_summon_fiends_explosive')
   })
 
+  it('give the dash’s bomb its own damage, with Grenade’s stat still on top', () => {
+    const bomb = builds.get('rogue')!.overlay.get('players/rogue/projectiles/rog_bomb_explode__physical.inc')!
+    expect(bomb).toMatch(/%if DASH\s*<dict>\s*<string name="class">Damage<\/string>\s*<int name="physical">30<\/int>/)
+    expect(bomb).toContain('<string name="physical-bind">grenade_damage</string>')
+  })
+
   it('throw a toxic trap with the rank’s numbers and the talent level’s cloud', () => {
     const trap = parseSval(skillOf('rogue', 'saboteur', 'rog_trap'))
     const toxic = get(trap, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_trap_toxic')!
