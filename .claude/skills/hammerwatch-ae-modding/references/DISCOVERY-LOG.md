@@ -1857,3 +1857,11 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   health regen is `HealthRegen` (class `base-health-regen`, 0 for every stock class), raised by `Modifiers::AttribAdd`
   `health-regen` (a `vec2`, lerped by a stack's intensity) or set by `AttribSet` (the priest's passive, 0.2–1.0).
   Record: `docs/discovery/hw2-classes.md` (the Fire build); BOOT-CHECKLIST #190.
+- `[VERIFIED]` source (2026-12-10): AE never takes poison damage off health. `CompositeActorBehavior.Damage` and
+  `Player.as` subtract physical, fire, ice, lightning and pure only. AE's poisons are buffs (`tweak/buffs/buffs.sval`
+  `Warlock_poison`: 2.5 s, `Damage physical` every 500 ms, tag `poison`); re-applying the same buff def refreshes it
+  (`ActorBuffList.Add`), and a buff `category` keeps the highest `category-level`. A skill's `modifiers` array of
+  arrays is slots, each taken from the first layered level that sets it (`Modifiers.as` `LoadIModifiers`).
+  `Modifiers::Aura` and `CompositeActorAuraSkill` skip the caster. `Skills::Charge` with `stop-on-hit` false hits
+  each unit once and runs `finish-effects` at the end. Record: `docs/discovery/hw2-classes.md` (second play);
+  BOOT-CHECKLIST #194.

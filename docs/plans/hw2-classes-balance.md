@@ -167,7 +167,7 @@ projectiles.
 | Throwing Knives (Saboteur's attack) | Ice Shard | 8 → 11/14/17/21/24 | 0 | 80 | owned; levels off1–5: 700/1,600/2,700/4,500/6,000 |
 | Throwing Knives (Shade's Skill 3) | Knife Fan | 10 → 16/23/30 a knife; its Knife Fan talent is the AE fan's 6/7/8 | 15 | 100 | buy off2 700; levels off2/3/3: 1,700/3,100/4,300 |
 | Lunge | Charge | 9 (Charge's 1.75 × Knives 5) → 10/11/13 | 10 | 250 | owned |
-| Shadow Step | (none) | the Ambush blink (2026-12-10): a dash, then the next hit within 5 s ×2/2.5/3 and 1.5 s untouchable and faster | 30 | 20,000 | buy def3 1,200 |
+| Shadow Step | (none) | the cutting dash (2026-12-10, second round): 112 through the mob, 40/60/80 to each enemy by rank, then 1.5 s untouchable and faster | 30 | 20,000 | buy def3 1,200 |
 | Mortal Strike | Ice Comet | one target, 50 → 80/110; Phantasmal Strike's rays 3 pure each (intelligence 10 × 1 × R) | 35 | 1,000 | buy off3 2,200; levels off4/5: 2,400/3,200 |
 | Grenade | Bomb | 30 → 43/57/72. Incendiary ground: 4/6/9/12 per 0.5 s (× R). Cluster bombs half the grenade's: 15/22/29/36 | 20 | 100 | buy off2 900; levels off2/3/3: 900/2,000/3,200 |
 | Pressure Trap | Bomb | 30 → 43/57/72, split 2:1 physical and lightning as HW2's, and cripples; at most 2/4/6/8 traps | 15 | 200 | buy def2 900; levels def3/4/5: 1,500/2,100/2,500 |
@@ -221,7 +221,9 @@ A test fails on any it doesn't name. Those the tables above don't list follow th
   - the warlock dash's heal, a share of max health.
 - **Changed with a reason:**
   - Entangle's heal is × R: 4/9/13/17.
-  - Shadow Step's regen is a fifth of HW2's: 1/2/4 a second. AE's regen tops out at 1–2.
+  - Shadow Step's regen is a fifth of HW2's: 1/2/4 a second. AE's regen tops out at 1–2. Since the second round it's
+    Shadow Recuperation's buff for 5 s after each Step.
+  - Poison (second round): HW2's poison N is AE's poison buff at N a second for 2.5 s (`poison.ts`).
   - Malevolent Casting deals 20 pure. HW2 dealt half your current mana; AE has nothing that reads current mana,
     so 20 is about half of a mid-fight pool (the AE warlock holds 75).
 - **Cooldowns "= duration"** for skills whose duration grows per level are the longest duration: Soul Vortex

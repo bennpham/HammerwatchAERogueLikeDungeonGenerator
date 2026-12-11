@@ -254,7 +254,8 @@ Wildwarden, Stalker, Saboteur and Reaper. The rest had skills that did nothing i
   from a bind when they hit, long after the cast: AE runs a stack's effects with no skill behind them, and a danger
   area found no number either. Baked like the summons (`summons.ts`): the tendril stack and its units get a copy per
   level, and the smoke (one level now; its ranks only lengthened it, and a rank would take the poison away) a cloud
-  per Toxic Fumes level, poison 5/8/12. Tendrils' flames talent isn't sold.
+  per Toxic Fumes level, poison 5/8/12. Tendrils' flames talent isn't sold. (That still dealt 0: AE ignores poison
+  damage. See the second play below.)
 - **The log's "Couldn't find class `Projectile::TimeToLive`"** (and `Retargeter`, `DirectionSteering`,
   `AttachedLoopingSound`): HW2-only projectile parts on the spectral wolf, demon's tail, soul dagger, wind weaver,
   hammer and soul vortex. Dropped; those projectiles fly straight.
@@ -286,8 +287,44 @@ Redesigned, the user's choices:
 Answers given, nothing changed: Dark Ritual cancels when you leave it (HW2's `cancel-radius`); HW2's wizard has no
 other lightning spell for Storm; Blessed Flames deals 0.3/0.4/0.5 × intelligence 10 × 0.76 ≈ 2/3/4 fire a hit.
 
-Still wasting money, not fixed: a rank of the summoning skill takes a talent's numbers away (AE gives a bind one
+Still wasting money then: a rank of the summoning skill takes a talent's numbers away (AE gives a bind one
 level's value), for Banner protection (Guardian), the wolf's protective, bleeding and coordinated talents
-(Beastmaster), the toxic trap (Saboteur) and the exploding fiends (Demonologist). The build notes list them.
+(Beastmaster), the toxic trap (Saboteur) and the exploding fiends (Demonologist). Fixed in the second play's round.
 
 Translation 12 (#193).
+
+### Second play (2026-12-10): poison, Shadow Step, the lost talents
+
+The user: the Frost Barrier is good now. The Shadow Tendrils float and attack but deal 0. Shadow Step is "a blink
+that does absolutely fuck all".
+
+- **AE never takes poison off health.** `CompositeActorBehavior.Damage` and `Player.as` subtract physical, fire,
+  ice, lightning and pure only; a `Damage` effect's `poison` is dropped. AE poisons with a buff:
+  `tweak/buffs/buffs.sval` `Warlock_poison` lasts 2.5 s and ticks `Damage physical` every 500 ms. HW2's poison
+  builds up an affliction AE lacks. So every HW2 poison dealt 0: tendrils, Toxic Fumes, the toxic trap's cloud, the
+  dagger's poison half, Claws, Soul Vortex. The user chose AE's poison at N a second (`poison.ts`): a `Damage`'s
+  poison becomes an `ApplyBuff` of the class's `hw2_poison_<N>` (in its own buffs file, `round(N/2)` physical every
+  500 ms for 2.5 s, tagged `poison`). Binds carry it as `<bind>__poison_buff`, the toxic cloud's macro as
+  `DAMAGE_POISON`. Tendrils 17/23/29 a second, Toxic Fumes 5/8/12, the toxic cloud 6/11/17, the dagger 4.
+  The Poisoner (AE has its modifier but no poison damage to raise) deals +10/20/30% to enemies with a `poison`-tagged
+  buff (a modifier's conditional tests the enemy unless `cond-target-self`, `Modifiers.mas`). Coated Blades
+  poisons for 3/4/5 a second.
+- **Shadow Step cuts through the mob.** The Ambush blink doubled one dagger stab, about +5. Now a dash
+  (`Skills::Charge`, `stop-on-hit` false: `Charge.as` hits each unit once) of 112 that deals 40/60/80 by rank to
+  every enemy in its path, then 1.5 s untouchable and faster. Shadow Recuperation is a 5 s regen buff after each Step
+  (1/2/4 health and mana a second, a buff with modifiers named by a bind), without HW2's longer cooldown. Sneak Attack
+  is HW2's again. Whether the dash passes through bodies only playing shows.
+- **Talents mutate a summon the ranks set** (`summons.ts`), as the Serious Sam mod's rocket that a talent turns
+  into a cannonball while the damage upgrades still count. Each rank names a copy with its numbers and the talent's
+  level in `<bind>__<talent>_<k>`; the talent level's own `actions` (the skill's, the bind renamed, and the trap's
+  throw copied) spawn through it. AE takes a talent's actions over the skill's (Ice Block's cast), and a modifier
+  slot from the first level that sets it (`Modifiers.as` `LoadIModifiers`). Only one talent's actions can win, so a
+  skill's one clashing talent mutates: Toxic Traps, Banner of Protection, the wolf's Vicious Bites.
+- **The wolf's other two talents work without binds.** Every wolf marks what it bites (`wolf_coordinated`, icon
+  gone); Coordinated Attack's bonus against marked targets is the ranger's modifier. Protective Bond: the ranger's
+  aura (AE's `Modifiers::Aura`, which skips the player) gives wolves near them `wolf_guarded_k`, and a guarded
+  wolf's aura gives friends near it, the ranger among them, `wolf_guarding_k` (×0.9/0.8/0.7 damage taken). Both
+  share a buff category, guarded above guarding, so a guarded wolf takes no second share.
+- **Explosive Demise isn't sold** (Demonologist): Infernal already holds the fiend skill's actions.
+
+Translation 13 (#194).
