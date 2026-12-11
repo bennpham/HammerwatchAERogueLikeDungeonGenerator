@@ -156,7 +156,9 @@ export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
   war_dark_pact_health: 'Your Health is increased, but your Mana is reduced.',
   // AE's poison is a buff that ticks (poison.ts): HW2's raised poison damage, or scaled it by intelligence
   rog_poisoner: 'Your attacks and skills deal more damage to poisoned enemies.',
-  rog_poisoner_attacks: 'Your attacks poison the enemies they hit.'
+  rog_poisoner_attacks: 'Your attacks poison the enemies they hit.',
+  // only the ranger takes the cut: the wolf's aura marks them (redesign.ts)
+  ran_wolf_protective: 'You take less damage while close to your wolf.'
 }
 
 /**
