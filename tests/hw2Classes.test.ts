@@ -783,7 +783,8 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
         for (const [path, t] of b.overlay) expect(t.includes(`<string name="id">${id}</string>`), `${id} in ${path}`).toBe(false)
       }
       // no build carries a skill that does nothing by itself (the swaps took those out)
-      expect(b.notes.filter((n) => n.includes('owned from the start')), base).toEqual([])
+      // but the Saboteur's Poisoner, its bonus gone, is owned for Coated Blades (the user, 2026-12-11)
+      expect(b.notes.filter((n) => n.includes('owned from the start') && !n.startsWith('hw2_rogue_saboteur rog_poisoner:')), base).toEqual([])
     }
     // Inner Flame's buff: its fire damage stays, its fire resistance goes
     const buffs = builds.get('paladin')!.overlay.get('tweak/buffs/buffs_paladin.sval')!
@@ -1201,10 +1202,16 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(skillOf('rogue', 'assassin', 'rog_sneak_attack')).toBe(skillOf('rogue', 'shade', 'rog_sneak_attack').split('/shade/').join('/assassin/'))
     const buffs = builds.get('rogue')!.overlay.get('tweak/buffs/buffs_rogue.sval')!
     expect(buffs).toMatch(/<dict name="shadow_step_escape">[\s\S]*?<vec2 name="dmg-taken-mul">0 0<\/vec2>/)
-    // Shadow Recuperation: 1, 2, 4 health and mana a second for 5 s after a Step, no longer cooldown
+    // Shadow Recuperation: each spell cast gives 1, 2, 4 health and mana a second for 5 s (AE's warlock-style trigger), no cooldown
     const recup = get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_shadow_step_heal')!
     expect(writeSvalNode(recup)).not.toContain('name="cooldown"')
-    expect([...writeSvalNode(recup).matchAll(/<array name="finish-effects">[\s\S]*?shadow_step_escape[\s\S]*?shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect([...writeSvalNode(recup).matchAll(/Modifiers::TriggerEffect<\/string>\s*<string name="trigger">castspell<\/string>[\s\S]*?shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect(writeSvalNode(recup)).not.toContain('finish-effects')
+    // Mortal Strike's Life Leech: each enemy a spell hits heals 2, then 4 (a trigger, not a talent bind)
+    const leech = parseSval(skillOf('rogue', 'assassin', 'rog_mortal_strike'))
+    const lt = writeSvalNode(get(leech, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_mortal_strike_leech')!)
+    expect(lt).not.toMatch(/leech-amount|SkillDamageLeeching/)
+    expect([...lt.matchAll(/<string name="trigger">spellhit<\/string>[\s\S]*?<string name="class">Heal<\/string>\s*<int name="heal">(\d+)</g)].map((m) => m[1])).toEqual(['2', '4'])
     expect([1, 2, 3].map((k) => new RegExp(`<dict name="shadow_step_recup_${k}">[\\s\\S]*?<float name="health-regen">([\\d.]+)<`).exec(buffs)?.[1])).toEqual(['1', '2', '4'])
   })
 
@@ -1273,10 +1280,9 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect([1, 2, 3].map((k) => /%replace DAMAGE_POISON \S+:hw2_poison_(\d+)/.exec(rogue.get(`players/rogue/units/rog_trap_toxic_cloud_${k}__physical.unit`)!)?.[1])).toEqual(['6', '11', '17'])
   })
 
-  it('make the Poisoner hit poisoned enemies harder, AE having no poison damage to raise', () => {
+  it('drop the Poisoner’s own bonus, which never applied in play, and keep Coated Blades', () => {
     const poisoner = skillOf('rogue', 'saboteur', 'rog_poisoner')
-    expect(poisoner).not.toContain('DamageMulAdd')
-    expect([...poisoner.matchAll(/<s>has tag<\/s>\s*<s>poison<\/s>\s*<\/array>\s*<float name="mul">([\d.]+)</g)].map((m) => m[1])).toEqual(['1.1', '1.2', '1.3'])
+    expect(poisoner).not.toMatch(/DamageMulAdd|Modifiers::Damage|has tag/)
     // Coated Blades poisons for 3, 4, 5 a second
     expect([...poisoner.matchAll(/int-poison-mul__poison_buff">[^<]*hw2_poison_(\d+)/g)].map((m) => m[1])).toEqual(['0', '3', '4', '5'])
   })

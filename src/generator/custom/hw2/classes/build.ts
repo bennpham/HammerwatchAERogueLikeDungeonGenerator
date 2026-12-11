@@ -31,6 +31,7 @@ import {
   redesignBarrier,
   redesignCrusader,
   redesignPoisoner,
+  redesignMortalStrike,
   redesignWolf,
   RANGER_BUFFS,
   WOLF_INC,
@@ -278,6 +279,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       const text = read(`players/${base}/skills/${stem}.sval`)
       if (stem === 'rog_smoke_cloud') return redesignSmokeCloud(text)
       if (stem === 'rog_poisoner') return redesignPoisoner(text)
+      if (stem === 'rog_mortal_strike') return redesignMortalStrike(text)
       if (stem === 'ran_summon_wolf') return redesignWolf(text)
       if (stem === 'wiz_barrier') {
         frostBarrier = true

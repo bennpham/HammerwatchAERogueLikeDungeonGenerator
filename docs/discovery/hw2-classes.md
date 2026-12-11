@@ -417,3 +417,8 @@ The user asked to document only; fixes wait for the next session.
   - **Pattern to suspect:** a talent's `binds` read by the skill (or by a modifier's `*-bind`) may never resolve in AE.
   - **Mortal Strike's leech** (`rog_mortal_strike_leech`: `Modifiers::SkillDamageLeeching life-bind leech-amount`, 2.5%/5%) reads a talent bind the same way. Even working, it heals 1–5 HP on a 50–110 hit. The user decides: make it literal and stronger, or drop it.
   - **Poisoner, suspected cause:** AE may take a projectile's damage multiplier when the projectile is fired, with no enemy yet, so the "enemy is poisoned" check can't pass for the Saboteur's throwing knives. Unverified. Check how AE's projectiles call `DamageMul`.
+- **Fifth play, round 2:** neither Recuperation's own `finish-effects` nor Mortal Strike's leech healed, and the Recuperation icon never showed. A Poisoner-owned knife hit did 5 = 5 poisoned or not, and an unupgraded run was the same. The user's read: AE doesn't do these number bonuses. They chose to reuse AE's warlock heal-on-kill logic (`warlock_kill_heal.sval`: `Modifiers::TriggerEffect` trigger `kill`, `Heal heal 1`; AE health is tens). Built (translation 20):
+  - Shadow Recuperation: each level's `modifiers` = TriggerEffect `castspell` → ApplyBuff `shadow_step_recup_k` (the regen buff, icon `pray.unit`).
+  - Mortal Strike's Life Leech: TriggerEffect `spellhit` → `Heal 2`, then 4 (`redesignMortalStrike`).
+  - The Poisoner: its damage bonus and its number line are dropped. It's owned free (a talent's poison default bind no longer counts as "does something", translate.ts `effective`), and Coated Blades stays for sale.
+  - Pattern: in AE a talent's `binds` and its own skill keys don't reach the skill; a talent's `modifiers` do.

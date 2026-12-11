@@ -213,7 +213,16 @@ const STEP_DIST = 112
 
 const SHADOW_STEP_DESCRIPTION =
   'Dash through your enemies, cutting every one in your path, then stay untouchable and faster for 1.5 seconds to get out.'
-const RECUP_DESCRIPTION = 'After each Shadow Step you regenerate health and mana for 5 seconds.'
+const RECUP_DESCRIPTION = 'Each spell you cast regenerates your health and mana for 5 seconds.'
+
+/**
+ * A talent level's own trigger, as AE's warlock heals on kills
+ * (`warlock_kill_heal.sval`: `Modifiers::TriggerEffect`). In play a talent's
+ * binds and its own finish effects never reached the skill (2026-12-11), but
+ * a talent's modifiers do (Coordinated Attack).
+ */
+const triggerLevel = (trigger: string, effects: SvalNode[]): SvalNode =>
+  list('modifiers', [list(undefined, [dict([scalar('string', 'class', 'Modifiers::TriggerEffect'), scalar('string', 'trigger', trigger), list('effects', effects)])])])
 
 const dict = (children: SvalNode[]): SvalNode => ({ tag: 'dict', text: '', children })
 const list = (name: string | undefined, children: SvalNode[]): SvalNode => {
@@ -293,9 +302,8 @@ export function redesignShadowStep(text: string): string {
     const levels = [get(recup, 'skill'), ...(get(recup, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
     levels.forEach((l, k) => {
       l.children = l.children.filter((c) => c.name === 'skill-cost')
-      // its own finish effects, the buff named outright: a talent's bind never reached the Step in play (2026-12-11);
-      // a talent's keys win over the skill's, as its actions do (Ice Block)
-      l.children.push(list('finish-effects', [applyBuff('buff', ESCAPE), applyBuff('buff', `${ROGUE_BUFFS}:shadow_step_recup_${k + 1}`)]))
+      // each spell cast gives the level's regen buff (neither a bind nor its own finish effects reached the Step in play)
+      l.children.push(triggerLevel('castspell', [applyBuff('buff', `${ROGUE_BUFFS}:shadow_step_recup_${k + 1}`)]))
     })
   }
   return writeSvalNode(root)
@@ -464,24 +472,40 @@ export function withRangerBuffs(buffsText: string): string {
  * condition on the enemy unless it says `cond-target-self` (Modifiers.mas).
  */
 export function redesignPoisoner(text: string): string {
+  // play (2026-12-11): a damage bonus against poisoned enemies never applied
+  // (28 = 28 on a knife), so the passive's own bonus goes; Coated Blades, its
+  // talent, poisons and stays
   const root = parseSval(expandSvalMacros(text))
   let n = 0
   const visit = (node: SvalNode): void => {
-    for (const c of node.children) {
-      if (classOf(c) === 'Modifiers::DamageMulAdd' && c.children.every((k) => k.name === 'class' || k.name === 'poison')) {
-        const add = Number(textOf(c, 'poison') ?? '0')
-        c.children = [
-          scalar('string', 'class', 'Modifiers::Damage'),
-          list('conditional', [item('buff'), item('has tag'), item(POISON_TAG)]),
-          scalar('float', 'mul', String(Math.round((1 + add) * 100) / 100))
-        ]
-        n++
-      }
-      visit(c)
-    }
+    const before = node.children.length
+    node.children = node.children.filter((c) => !(classOf(c) === 'Modifiers::DamageMulAdd' && c.children.every((k) => k.name === 'class' || k.name === 'poison')))
+    n += before - node.children.length
+    for (const c of node.children) visit(c)
   }
   visit(root)
   if (n === 0) throw new Error(`HW2's rog_poisoner has no poison DamageMulAdd`)
+  // nor its "Damage: +10%" line (its talents keep theirs)
+  root.children = root.children.filter((c) => c.name !== 'description-params')
+  return writeSvalNode(root)
+}
+
+/**
+ * HW2's `rog_mortal_strike.sval`: Life Leech read its share through a talent
+ * bind (`Modifiers::SkillDamageLeeching life-bind`), which never healed in
+ * play. AE's warlock heals by a trigger instead, so each enemy a spell hits
+ * heals 2, then 4 (AE's health is tens: HW2's 2.5/5% of a 50–110 strike).
+ */
+export const MORTAL_LEECH_HEAL = ['2', '4']
+export function redesignMortalStrike(text: string): string {
+  const root = parseSval(expandSvalMacros(text))
+  const leech = findById(root, 'rog_mortal_strike_leech')
+  if (leech === undefined) throw new Error(`HW2's rog_mortal_strike has no rog_mortal_strike_leech talent`)
+  const levels = [get(leech, 'skill'), ...(get(leech, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
+  levels.forEach((l, k) => {
+    l.children = l.children.filter((c) => c.name !== 'binds' && c.name !== 'modifiers')
+    l.children.push(triggerLevel('spellhit', [dict([scalar('string', 'class', 'Heal'), int('heal', MORTAL_LEECH_HEAL[k] ?? MORTAL_LEECH_HEAL[MORTAL_LEECH_HEAL.length - 1])])]))
+  })
   return writeSvalNode(root)
 }
 

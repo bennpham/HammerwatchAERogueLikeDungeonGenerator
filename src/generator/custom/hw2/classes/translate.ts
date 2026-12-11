@@ -40,7 +40,7 @@ import type { Price } from './shop'
 import { isKeep } from './table'
 import type { ClassBalance, Num, SkillBalance } from './table'
 import type { Hw2SkillTweak, WeaponElements } from './variants'
-import { poisonBinds, poisonTree, poisonUnit } from './poison'
+import { POISON_BIND_SUFFIX, poisonBinds, poisonTree, poisonUnit } from './poison'
 import type { Poisons } from './poison'
 
 export type Hand = 'main' | 'off'
@@ -420,7 +420,8 @@ function effective(node: SvalNode, dead: ReadonlySet<string>): boolean {
     // HW2 pads a modifier list per level with nulls
     if (c.tag === 'null') continue
     if (c.name === 'binds') {
-      if (c.children.some((b) => b.name === undefined || !dead.has(b.name))) return true
+      // a talent's poison default (poison.ts) isn't the skill doing anything
+      if (c.children.some((b) => b.name === undefined || (!dead.has(b.name) && !b.name.endsWith(POISON_BIND_SUFFIX)))) return true
       continue
     }
     if (c.name === 'modifiers' || (c.name === undefined && c.tag === 'array')) {

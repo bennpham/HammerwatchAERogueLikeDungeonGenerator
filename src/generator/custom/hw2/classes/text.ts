@@ -112,7 +112,7 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     rog_smoke_cloud: 'A 10 second smoke cloud that stuns enemies inside.',
     rog_assassin: 'Critical hits deal 25% more, up to 100%.',
     rog_sneak_attack: 'Far more damage against unaware foes.',
-    rog_poisoner: 'More damage to poisoned enemies.',
+    rog_poisoner: 'A poisoner: Coated Blades makes your attacks poison.',
     rog_evasion: 'A chance to evade attacks.',
     rog_slice_and_dice: 'Each hit stacks faster attacks.',
     rog_arcane_trickster: 'Your hits add fire and lightning damage.'
@@ -155,7 +155,9 @@ export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
   ran_bow_overdraw: 'Bow Shot can be charged for a longer time, increasing projectile speed and damage.',
   war_dark_pact_health: 'Your Health is increased, but your Mana is reduced.',
   // AE's poison is a buff that ticks (poison.ts): HW2's raised poison damage, or scaled it by intelligence
-  rog_poisoner: 'Your attacks and skills deal more damage to poisoned enemies.',
+  rog_poisoner: 'Opens Coated Blades, which makes your attacks poison.',
+  // a trigger heals now, as AE's warlock does (redesign.ts)
+  rog_mortal_strike_leech: 'Each enemy your spells hit heals you.',
   rog_poisoner_attacks: 'Your attacks poison the enemies they hit.',
   // only the ranger takes the cut: the wolf's aura marks them (redesign.ts)
   ran_wolf_protective: 'You take less damage while close to your wolf.'
@@ -181,6 +183,7 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
   // health and mana a second: table.ts constants (HW2's 5/10/20 a second was far past AE's regen)
   rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
+  rog_mortal_strike_leech: { 'life-leech': ['2 health a hit', '4 health a hit'] },
   // the cutting dash's damage to each enemy, by rank (redesign.ts)
   rog_shadow_step: { 'ambush-dmg': ['40', '60', '80'], 'mana-cost': ['30'] },
   // AE's poison, a second (poison.ts)
