@@ -439,3 +439,12 @@ The user asked to document only; fixes wait for the next session.
     - AE has `Modifiers::PlayerTargetedRange` (`StatModifier.as:627`), so Sneak Attack makes enemies notice you at 90/80/70/60% of their range.
     - The bonus is HW2's `SurpriseDamage` (the copier ships the script; the log compiles it): ×1.5–3 while the enemy has no target (`GetTarget() is null`).
     - Unproven in play.
+- **Seventh play (2026-12-11, translation 21):**
+  - **Confirmed:** Shadow Recuperation regenerates, Life Leech heals, and Phantasmal Blades hit (fiddly: small radius, expensive). The Saboteur no longer crashes after the Poisoner. Blur and the Frost Barrier work.
+  - **Sneak Attack is useless:** AE has no stealth worth playing. The user chose a crit chance. `redesignSneakAttack` (translation 22) uses AE's `Modifiers::CriticalHit` `chance` + `spell-chance` 5/10/15/20%, each level's own. Lethal Openings stays. Opportunist (`rog_sneak_attack_debuff`, more damage to a target with a status) is in `HW2_DEAD_TALENTS`, because the same conditional damage check never applied for the Poisoner.
+  - **Temporal Shift:** "Slow Aura" is `wiz_haste_slow_aura`, which the shop sells as Temporal Shift (Storm, def3 2000). The user looked for the internal name I'd used.
+  - **The counterattack did nothing:**
+    - `rog_evasion_counter` is a TriggerEffect `evade` (AE fires it from `Player.Evade`, `IEffect.as:201`, with the attacker as the enemy). It dealt `Damage physical-bind counter-dmg`, a talent bind read inside an effect, like Life Leech's.
+    - `literalCounter` (build.ts, after translation) writes 15/20/25 into each level's own trigger.
+    - Evasion is 5–20%, so it shows on few hits.
+  - **Talent binds:** a scan found 46 talents whose modifiers read their own talent's binds. Several of them work in play: the dash grenade's `chance-bind`, Blur's `chance-bind`, Coated Blades' `buff-bind`. So a bind read by the modifier is fine. The suspect is a bind for a damage or heal amount inside an effect.
