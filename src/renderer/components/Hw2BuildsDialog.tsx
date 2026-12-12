@@ -40,7 +40,7 @@ export function Hw2BuildsDialog({ mod, onClose, onToggle, disabled }: Hw2BuildsD
       {mod !== null && (
         <div className="preset-guide-body">
           <div className="preset-guide-head">
-            <h2 id="hw2-builds-title">{mod.label}: builds</h2>
+            <h2 id="hw2-builds-title">{mod.label.replace(/^Hammerwatch 2: /, 'Hammerwatch 2 ')} builds</h2>
             <button type="button" onClick={() => dialog.current?.close()} aria-label="Close">
               ✕
             </button>

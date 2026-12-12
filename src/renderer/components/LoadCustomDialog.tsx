@@ -165,10 +165,10 @@ export function LoadCustomDialog({
                               disabled={disabled === true || working || !m.ok}
                               onChange={(e) => void run(() => onToggleClassMod(m.id, e.target.checked))()}
                             />
-                            <strong>{m.label}</strong>
+                            <strong>{m.label.replace(/^Hammerwatch 2: /, '')}</strong>
                             <span>
                               {on.length} of {m.classList.length} builds
-                              {on.length > 0 && `: ${on.map((c) => c.name.replace(/^HW2 /, '')).join(', ')}`}
+                              {on.length > 0 && `: ${on.map((c) => c.name.replace(/^(HW2 )?[^-]+ - /, '')).join(', ')}`}
                             </span>
                           </label>
                           <button type="button" disabled={disabled === true || !m.ok} onClick={() => setBuildsOf(m.id)}>
