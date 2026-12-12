@@ -28,6 +28,11 @@ export interface AppSettings {
   classModFolders: string[]
   /** Load custom: the class mods ticked, by id; nothing loads until ticked */
   enabledClassMods: string[]
+  /**
+   * Load custom: the ticked mods' classes left unticked, by scoped id
+   * (`hw2-wizard~hw2_wizard_fire`); a campaign leaves them out (`classModOmit`)
+   */
+  disabledClassModClasses: string[]
 }
 
 /** One workshop class mod the Load custom dialog lists (docs/discovery/class-mods.md). */
@@ -41,6 +46,8 @@ export interface ClassModStatus {
   location: string
   /** its classes' names */
   classes: string[]
+  /** its classes one by one, each with its own tick (a Hammerwatch 2 build with its guide) */
+  classList: ClassModClassStatus[]
   /** ticked in the dialog */
   enabled: boolean
   /** readable, with at least one class */
@@ -51,6 +58,17 @@ export interface ClassModStatus {
   replaces: string[]
   /** other copies of the same id it hides */
   shadows: string[]
+}
+
+/** One class of a class mod in Load custom: a Hammerwatch 2 build carries its line and six skills. */
+export interface ClassModClassStatus {
+  /** scoped, `hw2-wizard~hw2_wizard_fire` */
+  id: string
+  name: string
+  desc?: string
+  skills?: Array<{ name: string; blurb: string }>
+  /** not unticked on its own (the mod's own tick is separate) */
+  enabled: boolean
 }
 
 /** The class mods Load custom knows of, and the snapshots of the ticked, usable ones. */
@@ -145,6 +163,8 @@ export interface RendererApi {
   getClassMods(): Promise<ClassModsState>
   /** Load custom: tick or untick a class mod */
   setClassModEnabled(id: string, enabled: boolean): Promise<ClassModsState>
+  /** Load custom: tick or untick one class of a mod, by scoped id; its mod follows (the first ticks it, the last unticks it) */
+  setClassModClassEnabled(id: string, enabled: boolean): Promise<ClassModsState>
   /** Load custom: add a folder of unpacked class mods (a mod folder, or a folder of them); unchanged when cancelled */
   addClassModFolder(): Promise<ClassModsState>
   removeClassModFolder(path: string): Promise<ClassModsState>

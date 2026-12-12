@@ -55,7 +55,8 @@ export function App() {
     writeDescription: false,
     hw2Path: '',
     classModFolders: [],
-    enabledClassMods: []
+    enabledClassMods: [],
+    disabledClassModClasses: []
   })
   const [seedInput, setSeedInput] = useState('')
   const [busy, setBusy] = useState(false)

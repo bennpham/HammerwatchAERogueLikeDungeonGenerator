@@ -38,7 +38,7 @@ import { detectHw2 } from './custom/hw2/detect'
 import { customFiles } from './custom/hw2/files'
 import type { ContentSource } from '../generator/custom/sources'
 import type { ClassModsState, Hw2Status } from '../shared/ipc'
-import { classModsState } from './custom/classMods/state'
+import { classModsState, withClassTicked, withHw2Loaded } from './custom/classMods/state'
 import { classModFiles, withClassModFiles } from './custom/classMods/files'
 
 /** The last successful generation, kept in main so exports don't re-send MBs over IPC. */
@@ -316,9 +316,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
   // Load custom (experimental): the Hammerwatch 2 folder is kept even when
   // it isn't usable yet, so the dialog can show why
+  // loading a Hammerwatch 2 folder ticks all its classes' builds once; after
+  // that the ticks are the user's, so unticking them all sticks
   const setHw2 = (dir: string): Hw2Status | null => {
-    saveSettings({ ...loadSettings(), hw2Path: dir })
-    return dir === '' ? null : detectHw2(dir)
+    const status = dir === '' ? null : detectHw2(dir)
+    saveSettings(withHw2Loaded(loadSettings(), dir, status?.ok === true))
+    return status
   }
 
   ipcMain.handle('custom:pick-hw2-path', async (): Promise<Hw2Status | null> => {
@@ -344,6 +347,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       const others = settings.enabledClassMods.filter((m) => m !== id)
       saveSettings({ ...settings, enabledClassMods: enabled === true ? [...others, id] : others })
     }
+    return classModsNow()
+  })
+
+  // one class of a mod (a Hammerwatch 2 build): its mod follows, so the first
+  // class ticked ticks the mod and the last unticked unticks it
+  ipcMain.handle('custom:set-class-mod-class-enabled', (_event, id: unknown, enabled: unknown): ClassModsState => {
+    if (typeof id === 'string') saveSettings(withClassTicked(loadSettings(), classModsNow().mods, id, enabled === true))
     return classModsNow()
   })
 

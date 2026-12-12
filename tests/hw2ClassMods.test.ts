@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_STOCK, buildPlayerData, classModVersion, playerOverrides, playerPresetById, statKey } from '../src/generator/players'
 import { hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
-import { classModsState } from '../src/main/custom/classMods/state'
+import { classModsState, withClassTicked, withHw2Loaded } from '../src/main/custom/classMods/state'
 import { classModFiles } from '../src/main/custom/classMods/files'
 import { hw2ClassBaseOf, hw2ClassMod } from '../src/main/custom/hw2/classes'
 import { customFiles } from '../src/main/custom/hw2/files'
@@ -21,6 +21,7 @@ const settings = (over: Partial<AppSettings> = {}): AppSettings => ({
   hw2Path: HW2_ROOT,
   classModFolders: [],
   enabledClassMods: [],
+  disabledClassModClasses: [],
   ...over
 })
 
@@ -56,6 +57,50 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
     expect(hw2.map((m) => m.id)).toEqual(['hw2-wizard', 'hw2-paladin', 'hw2-ranger', 'hw2-rogue', 'hw2-warlock'])
     expect(hw2.every((m) => m.ok && m.classes.length === 4)).toBe(true)
     expect(on.loaded.map((m) => m.id)).toEqual(['hw2-rogue'])
+  })
+
+  it('list each build with its own tick, its line and its six skills', () => {
+    const fire = 'hw2-wizard~hw2_wizard_fire'
+    const state = classModsState(settings({ enabledClassMods: ['hw2-wizard'], disabledClassModClasses: [fire] }))
+    const wizard = state.mods.find((m) => m.id === 'hw2-wizard')!
+    expect(wizard.classList.map((c) => c.id)).toEqual(hw2VariantsOf('wizard').map((v) => `hw2-wizard~${hw2VariantClassId(v)}`))
+    expect(wizard.classList.map((c) => c.enabled)).toEqual([false, true, true, true])
+    for (const c of wizard.classList) {
+      expect(c.desc, c.id).toMatch(/^Hammerwatch 2 wizard\./)
+      expect(c.skills?.length, c.id).toBe(6)
+    }
+  })
+
+  it('tick the class with its first build, untick it with its last, and tick every build when HW2 loads', () => {
+    const mods = classModsState(settings()).mods
+    const ids = mods.find((m) => m.id === 'hw2-rogue')!.classList.map((c) => c.id)
+    // a build of an unticked class ticks it
+    let s = withClassTicked(settings({ disabledClassModClasses: ids.slice(1) }), mods, ids[0], true)
+    expect(s.enabledClassMods).toEqual(['hw2-rogue'])
+    // unticking builds leaves the class ticked until the last
+    s = withClassTicked(settings({ enabledClassMods: ['hw2-rogue'] }), mods, ids[0], false)
+    expect(s.enabledClassMods).toEqual(['hw2-rogue'])
+    expect(s.disabledClassModClasses).toEqual([ids[0]])
+    for (const id of ids.slice(1)) s = withClassTicked(s, mods, id, false)
+    expect(s.enabledClassMods).toEqual([])
+    expect(s.disabledClassModClasses).toEqual([])
+    // loading HW2 ticks all five classes, once
+    const loaded = withHw2Loaded(settings({ hw2Path: '', disabledClassModClasses: [ids[0], 'alpha~knight'] }), HW2_ROOT, true)
+    expect(loaded.enabledClassMods).toEqual(['hw2-wizard', 'hw2-paladin', 'hw2-ranger', 'hw2-rogue', 'hw2-warlock'])
+    expect(loaded.disabledClassModClasses).toEqual(['alpha~knight'])
+    const again = withHw2Loaded({ ...loaded, enabledClassMods: [] }, HW2_ROOT, true)
+    expect(again.enabledClassMods).toEqual([])
+  })
+
+  it('leave an unticked build out of the shipped class file', { timeout: 120_000 }, () => {
+    const snapshot = hw2ClassMod('wizard', HW2_ROOT, AE_ROOT).read.snapshot!
+    const carried = [{ id: 'hw2-wizard', version: classModVersion(snapshot) }]
+    const custom = customFiles([], HW2_ROOT, AE_ROOT, 'install', carried)
+    const data = buildPlayerData(PLAYER_STOCK, [snapshot])
+    const patched = assetOverrideFiles(AE_ROOT, playerOverrides({}, data, ['hw2-wizard~hw2_wizard_fire']), custom.read)
+    const file = patched.files.find((f) => f.path === 'players/classes_hw2_wizard.sval')!.content
+    expect(file).not.toContain('hw2_wizard_fire')
+    expect([...file.matchAll(/<string name="id">(hw2_wizard_\w+)<\/string>/g)].map((m) => m[1])).toEqual(['hw2_wizard_frost', 'hw2_wizard_storm', 'hw2_wizard_arcanist'])
   })
 
   it('ride the HW2 copy, not the class-mod copy, and take the Players tab’s patches', { timeout: 120_000 }, () => {

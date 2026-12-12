@@ -17,6 +17,7 @@ const api: RendererApi = {
   setHw2Path: (path: string) => ipcRenderer.invoke('custom:set-hw2-path', path),
   getClassMods: () => ipcRenderer.invoke('custom:class-mods'),
   setClassModEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke('custom:set-class-mod-enabled', id, enabled),
+  setClassModClassEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke('custom:set-class-mod-class-enabled', id, enabled),
   addClassModFolder: () => ipcRenderer.invoke('custom:add-class-mod-folder'),
   removeClassModFolder: (path: string) => ipcRenderer.invoke('custom:remove-class-mod-folder', path),
   importParametersTxt: () => ipcRenderer.invoke('params:import'),
