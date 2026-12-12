@@ -4,6 +4,7 @@ import { compileRawTif } from '../layeredTif'
 import { aeGameFiles, findClassMods } from './detect'
 import { isBundled } from './snapshot'
 import { readClassMod } from './state'
+import { hw2ClassBaseOf } from '../hw2/classes'
 
 /**
  * The workshop class mods a campaign carries (`result.classMods`), as scenario
@@ -30,11 +31,13 @@ export interface ClassModFiles {
 const NONE: ClassModFiles = { files: [], note: '', read: () => null }
 
 export function classModFiles(
-  carried: ReadonlyArray<{ id: string; version: string }>,
+  carriedAll: ReadonlyArray<{ id: string; version: string }>,
   aePath: string,
   userFolders: readonly string[],
   use: 'install' | 'export'
 ): ClassModFiles {
+  // Hammerwatch 2's classes ride the HW2 copy instead (hw2/classes.ts hw2ClassCopy)
+  const carried = carriedAll.filter((c) => hw2ClassBaseOf(c.id) === null)
   if (carried.length === 0) return NONE
   const found = findClassMods(aePath, userFolders)
   const missing = carried.filter((c) => !found.mods.some((m) => m.id === c.id)).map((c) => c.id)

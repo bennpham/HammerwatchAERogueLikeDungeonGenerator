@@ -3,10 +3,10 @@ import { ASSETS_MAGIC } from '../../h1c/read'
 import { folderSource, newestUnpacked, packSource } from '../binSource'
 import type { BinSource } from '../binSource'
 import { planCopy } from '../copyPlan'
-import type { CopyPlan } from '../copyPlan'
+import type { CopyPlan, CopySource } from '../copyPlan'
 import { AE_SCRIPT_CLASSES, AE_SOUND_EVENTS } from '../aeRuntime.generated'
-import { indexScripts, scriptBase } from '../scriptPlan'
-import type { ScriptBase, ScriptIndex, ScriptPatch } from '../scriptPlan'
+import { indexScripts, scriptBase, svoRegistrations } from '../scriptPlan'
+import type { ScriptBase, ScriptIndex, ScriptPatch, SvoSpec } from '../scriptPlan'
 import { HW2_SCRIPT_PATCHES } from './scriptPatches'
 import { HW2_FILE_PATCHES } from './filePatches'
 import { hw2Sources } from './detect'
@@ -23,6 +23,21 @@ export function aeBinSource(aePath: string): BinSource | null {
   const extract = newestUnpacked(aePath)
   return extract === null ? null : folderSource(extract)
 }
+
+/** `source`, with `overlay`'s text files in front of its own. */
+export function withOverlay(source: CopySource, overlay: ReadonlyMap<string, string>): CopySource {
+  const enc = new TextEncoder()
+  return {
+    has: (path) => overlay.has(path) || source.has(path),
+    read: (path) => {
+      const text = overlay.get(path)
+      return text === undefined ? source.read(path) : { flag: 1, data: enc.encode(text) }
+    }
+  }
+}
+
+/** A HW2 player class's own sprite sheet, which AE dyes in the player's colours. */
+const HW2_PLAYER_SHEET = /^players\/(?:paladin|ranger|rogue|wizard|warlock)\/[^/]+\.tif$/
 
 const scriptIndexes = new Map<string, ScriptIndex>()
 
@@ -43,10 +58,27 @@ export function scriptIndexOf(source: BinSource): ScriptIndex {
   return index
 }
 
+/** Every class a source's meta-scripts (`scripts/**.mas`) register as an SValue object. */
+function svoOf(source: BinSource): Map<string, SvoSpec> {
+  const dec = new TextDecoder('utf-8', { ignoreBOM: true })
+  const out = new Map<string, SvoSpec>()
+  for (const path of source.list()) {
+    if (!path.startsWith('scripts/') || !path.endsWith('.mas')) continue
+    const f = source.read(path)
+    if (f !== null) for (const [name, spec] of svoRegistrations(dec.decode(f.data))) out.set(name, spec)
+  }
+  return out
+}
+
 /** HW2's scripts and the user's own AE's, for carrying the classes HW2 units need; null without AE. */
-export function hw2Scripts(hw2: BinSource, ae: BinSource | null): { source: ScriptIndex; ae: ScriptBase; patches: readonly ScriptPatch[] } | null {
+export function hw2Scripts(
+  hw2: BinSource,
+  ae: BinSource | null
+): { source: ScriptIndex; ae: ScriptBase; patches: readonly ScriptPatch[]; svo: ReadonlyMap<string, SvoSpec> } | null {
   if (ae === null) return null
-  return { source: scriptIndexOf(hw2), ae: scriptBase(scriptIndexOf(ae)), patches: HW2_SCRIPT_PATCHES }
+  const aeSvo = svoOf(ae)
+  const svo = new Map([...svoOf(hw2)].filter(([name]) => !aeSvo.has(name)))
+  return { source: scriptIndexOf(hw2), ae: scriptBase(scriptIndexOf(ae)), patches: HW2_SCRIPT_PATCHES, svo }
 }
 
 /**
@@ -55,7 +87,13 @@ export function hw2Scripts(hw2: BinSource, ae: BinSource | null): { source: Scri
  * Null when there's nothing to copy; a plan with one error when HW2 isn't
  * usable.
  */
-export function hw2CopyPlan(hw2Path: string, aePath: string, roots: readonly string[]): CopyPlan | null {
+export function hw2CopyPlan(
+  hw2Path: string,
+  aePath: string,
+  roots: readonly string[],
+  /** text files read over HW2's own, by HW2 path: the HW2 classes' translated skills and units */
+  overlay: ReadonlyMap<string, string> = new Map()
+): CopyPlan | null {
   if (roots.length === 0) return null
   const hw2 = hw2Sources(hw2Path)
   if (hw2 === null) {
@@ -70,13 +108,14 @@ export function hw2CopyPlan(hw2Path: string, aePath: string, roots: readonly str
   return planCopy({
     roots,
     prefix: 'hw2/',
-    source: hw2.primary,
+    source: overlay.size === 0 ? hw2.primary : withOverlay(hw2.primary, overlay),
     plain: hw2.unpacked,
     ae,
     aeClasses: AE_CLASSES,
     aeEvents: AE_EVENTS,
     scripts: hw2Scripts(hw2.primary, ae),
     filePatches: HW2_FILE_PATCHES,
-    sounds: hw2SoundSource(hw2.sfxBank, hw2.stringsBank)
+    sounds: hw2SoundSource(hw2.sfxBank, hw2.stringsBank),
+    dyeable: (path) => HW2_PLAYER_SHEET.test(path)
   })
 }

@@ -201,6 +201,16 @@ export const HW2_CLASSES: readonly Hw2Class[] = [
   { cls: 'warlock', attributes: [12, 10, 18], baseHealth: 50, baseMana: 50, healthPerLevel: 3, manaPerLevel: 3, baseManaRegen: 1.0 }
 ]
 
+/**
+ * The HW2 class a Hammerwatch 2 class mod (`hw2-<class>`, custom/hw2/classes)
+ * builds; HW2's rogue is the `thief` entry here.
+ */
+export function hw2ClassOf(modId: string): Hw2Class | undefined {
+  const base = /^hw2-(\w+)$/.exec(modId)?.[1]
+  const cls = base === 'rogue' ? 'thief' : base
+  return HW2_CLASSES.find((c) => c.cls === cls)
+}
+
 // HW2's own constants (scripts/Data/Player.as, PlayerRecord.as)
 const HEALTH_PER_STR = 2
 const MANA_PER_INT = 2

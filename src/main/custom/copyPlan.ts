@@ -24,10 +24,10 @@
 import { dirOf, extractRefs, isTextAsset, maskComments, resolveRelative } from './refs'
 import { binarySvalToText } from '../h1c/read'
 import type { Ref } from './refs'
-import { bakeTintSheet, encodePng, parseColorize, readTintSheet } from './layeredTif'
+import { bakeTintSheet, compileRawTif, encodePng, parseColorize, readTintSheet } from './layeredTif'
 import type { TintSheet } from './layeredTif'
 import { planScripts } from './scriptPlan'
-import type { ScriptBase, ScriptIndex, ScriptPatch } from './scriptPlan'
+import type { ScriptBase, ScriptIndex, ScriptPatch, SvoSpec } from './scriptPlan'
 
 export interface CopySourceFile {
   flag: number
@@ -58,7 +58,7 @@ export interface CopyInput {
    * The other game's scripts and AE's, to carry the classes its units need and
    * AE lacks (scriptPlan.ts). Without them, such a unit is an error.
    */
-  scripts?: { source: ScriptIndex; ae: ScriptBase; patches?: readonly ScriptPatch[] } | null
+  scripts?: { source: ScriptIndex; ae: ScriptBase; patches?: readonly ScriptPatch[]; svo?: ReadonlyMap<string, SvoSpec> } | null
   /**
    * Edits to the other game's own text files as they're carried, by source path:
    * every `find` becomes `replace` (HW2's Blight made mortal in his immortal
@@ -72,6 +72,11 @@ export interface CopyInput {
    * `.ogg` files beside it; one it can't is blanked, as without it.
    */
   sounds?: SoundSource | null
+  /**
+   * `.tif` sheets that ship as sheets, compiled, never swapped for the `.png`
+   * beside them or baked: a player class's, which AE dyes in the player's colours.
+   */
+  dyeable?: (path: string) => boolean
 }
 
 /** What an event plays, and its samples as Ogg files. */
@@ -122,6 +127,15 @@ export const MAX_COPY_FILES = 20_000
 /** Unit parameters naming the other game's own tables. */
 const FOREIGN_PARAMS = /[ \t]*<string name="(?:team|loot|gore)">[^<]*<\/string>[ \t]*\r?\n?/g
 /**
+ * The same for a player class's own units (`players/`), but team `player`
+ * stays: AE has it, and a player's summon needs it (HW2's ranger wolf, stripped
+ * to no team, attacked its owner, 2026-11-30). AE's gargoyle and the Druid
+ * mod's fairies are `PlayerOwnedActor`s of team `player` too. Monsters keep
+ * the plain strip: HW2's Empire soldiers name `player` only in a state their
+ * HW2 boss fight sets, and they are confirmed in game as they are.
+ */
+const FOREIGN_PARAMS_BUT_PLAYER = /[ \t]*<string name="(?:team|loot|gore)">(?!player<)[^<]*<\/string>[ \t]*\r?\n?/g
+/**
  * A `SpawnLoot` action, whole. Its `loot` names one of the other game's loot
  * tables, which AE lacks; with that line stripped, AE's SpawnLoot dereferences
  * a missing table (Sinkage's death: "Null pointer access" in SpawnLoot.as).
@@ -138,7 +152,13 @@ const SPAWN_LOOT = /[ \t]*<dict>\s*<string name="class">SpawnLoot<\/string>[\s\S
  */
 const TAG_HAS = /(<s>tag<\/s>)(\s*)<s>has<\/s>/g
 const TAG_HASNT = /<s>tag<\/s>\s*<s>hasnt<\/s>/
-const CLASS_NAMES = /\bclass="(\w+)"|<string name="class">(\w+)<\/string>/g
+/** A script class a file names, bare (`NewProjectile`) or in its namespace (`Skills::Charge`). */
+const CLASS_NAMES = /\bclass="(\w+(?:::\w+)*)"|<string name="class">(\w+(?:::\w+)*)<\/string>/g
+
+/** `Skills::Charge` as `Charge`: AE's runtime list holds bare names. */
+function bareClass(cls: string): string {
+  return cls.slice(cls.lastIndexOf(':') + 1)
+}
 const SOUND_EVENT = /event:\/[\w/\-.]+/g
 
 /** Paths kept at AE's own copy, never shipped: the engine's materials and shaders. */
@@ -457,9 +477,11 @@ export function planCopy(input: CopyInput): CopyPlan {
         continue
       }
       if (isTif(target)) {
-        // the colour sheet beside it draws in AE; without one, the sheet stays (compiled)
+        // the colour sheet beside it draws in AE; without one, the sheet stays (compiled).
+        // A player's sheet always stays: AE dyes it in the player's colours.
         const png = pngOf(target)
-        if (source.has(png)) target = png
+        if (input.dyeable?.(target) === true) keptTif.add(`${path}\n${ref.start}`)
+        else if (source.has(png)) target = png
         else if (baked.has(png) || layeredOf(target) !== null) {
           if (!baked.has(png)) baked.set(png, { tif: target, root })
           continue
@@ -530,14 +552,25 @@ export function planCopy(input: CopyInput): CopyPlan {
         out = out.split(patch.find).join(patch.replace)
       }
       if (/\.(sval|pfb)$/.test(path)) out = out.replace(SOUND_EVENT, soundRef)
+      // a player class's skill files test tags the HW2 way too (the warlock's floating
+      // actions: "SValue::GetString can only be used on strings, not array", 2026-12-01)
+      if (path.startsWith('players/') && path.endsWith('.sval')) out = out.replace(TAG_HAS, '$1$2')
       if (path.endsWith('.unit') || path.endsWith('.inc')) {
-        out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
+        out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(path.startsWith('players/') ? FOREIGN_PARAMS_BUT_PLAYER : FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
         if (TAG_HASNT.test(out)) notes.push(`${prefix}${path}: a "tag hasnt" condition, which AE can't read`)
         out = out.replace(SOUND_EVENT, soundRef)
-        // a commented-out block is never loaded, so its classes aren't needed
+      }
+      // a unit's behaviours, and a skill file's skills, actions, effects and modifiers;
+      // a commented-out block is never loaded, so its classes aren't needed
+      if (/\.(unit|inc|sval|pfb)$/.test(path)) {
+        const unit = /\.(unit|inc)$/.test(path)
         for (const m of maskComments(out).matchAll(CLASS_NAMES)) {
           const cls = m[1] ?? m[2]
-          if (input.aeClasses.has(cls)) continue
+          // A unit's namespaced classes (`Projectile::TimeToLive`) stay uncarried, as
+          // the HW2 bosses were confirmed in game: AE skips a modifier it lacks, and
+          // HW2's projectile modifiers are cut from a NewProjectile.as far from AE's.
+          if (unit && cls.includes('::')) continue
+          if (input.aeClasses.has(bareClass(cls))) continue
           if (!neededClasses.has(cls)) neededClasses.set(cls, `${prefix}${path}`)
         }
       }
@@ -547,6 +580,13 @@ export function planCopy(input: CopyInput): CopyPlan {
       const plain = isTif(path) ? null : (input.plain?.read(path) ?? null)
       const f = plain ?? source.read(path)
       if (f === null) continue
+      if (isTif(path) && input.dyeable?.(path) === true) {
+        // a raw sheet draws as nothing in a scenario: it ships compiled, as AE's packer would
+        const data = f.flag === 3 ? f.data : compileRawTif(f.data)
+        if (data === null) errors.push(`${prefix}${path}: a player sheet AE's packer wouldn't take`)
+        else files.push({ path: prefix + path, data, flag: 3 })
+        continue
+      }
       if (isTif(path)) notes.push(`${prefix}${path}: not a sheet the copy can read, shipped as is; AE may not draw it`)
       files.push({ path: prefix + path, data: f.data, flag: f.flag })
     }
@@ -567,7 +607,7 @@ export function planCopy(input: CopyInput): CopyPlan {
   if (neededClasses.size > 0) {
     const missing = new Set(neededClasses.keys())
     if (input.scripts != null) {
-      const plan = planScripts(neededClasses.keys(), input.scripts.source, input.scripts.ae, input.scripts.patches)
+      const plan = planScripts(neededClasses.keys(), input.scripts.source, input.scripts.ae, input.scripts.patches, input.scripts.svo)
       if (plan.error !== undefined) errors.push(plan.error)
       missing.clear()
       for (const cls of plan.missing) missing.add(cls)

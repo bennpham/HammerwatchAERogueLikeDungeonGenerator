@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { parseClassNames, parseClasses, parseSkillFile } from '../../../generator/players/parse'
 import type { PlayerClass, PlayerSkillFile } from '../../../generator/players/model'
-import type { ClassModSnapshot } from '../../../generator/players/mods'
+import type { ClassModOrigin, ClassModSnapshot } from '../../../generator/players/mods'
 import type { BinSource } from '../binSource'
 
 /**
@@ -39,7 +39,7 @@ const text = (source: BinSource, path: string): string | null => {
 }
 
 export function snapshotClassMod(
-  mod: { id: string; label: string; origin: 'workshop' | 'folder'; source: BinSource },
+  mod: { id: string; label: string; origin: ClassModOrigin; source: BinSource },
   game: GameFiles
 ): ClassModRead {
   const problems: string[] = []
@@ -49,7 +49,7 @@ export function snapshotClassMod(
     const t = text(source, file)
     if (t === null) continue
     const names = parseClassNames(t)
-    for (const c of parseClasses(t)) {
+    for (const c of parseClasses(t, { blocks: true })) {
       if (classes.some((x) => x.id === c.id)) {
         problems.push(`it adds the class "${c.id}" twice`)
         continue
