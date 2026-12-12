@@ -74,9 +74,13 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
   it('tick the class with its first build, untick it with its last, and tick every build when HW2 loads', () => {
     const mods = classModsState(settings()).mods
     const ids = mods.find((m) => m.id === 'hw2-rogue')!.classList.map((c) => c.id)
-    // a build of an unticked class ticks it
+    // a build of an unticked class ticks it, with that build alone
     let s = withClassTicked(settings({ disabledClassModClasses: ids.slice(1) }), mods, ids[0], true)
     expect(s.enabledClassMods).toEqual(['hw2-rogue'])
+    expect(s.disabledClassModClasses).toEqual(ids.slice(1))
+    s = withClassTicked(settings({ disabledClassModClasses: ['alpha~knight'] }), mods, ids[2], true)
+    expect(s.enabledClassMods).toEqual(['hw2-rogue'])
+    expect(s.disabledClassModClasses).toEqual(['alpha~knight', ids[0], ids[1], ids[3]])
     // unticking builds leaves the class ticked until the last
     s = withClassTicked(settings({ enabledClassMods: ['hw2-rogue'] }), mods, ids[0], false)
     expect(s.enabledClassMods).toEqual(['hw2-rogue'])

@@ -34,6 +34,8 @@ interface PlayerFormProps {
   tweaks: PlayerTweaks
   issues: ValidationIssue[]
   onChange: (tweaks: PlayerTweaks) => void
+  /** the carried mods' classes left out (`<modId>~<classId>`) */
+  omit?: readonly string[]
 }
 
 // combo first: it's the one every class shares, ahead of the two move speeds
@@ -87,7 +89,7 @@ function keysOfFile(file: PlayerSkillFile, tweaks: PlayerTweaks, data: PlayerDat
  * classes of the class mods ticked in Load custom follow AE's, under "Custom
  * classes", and patch the mods' own files the same way.
  */
-export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
+export function PlayerForm({ tweaks, omit, issues, onChange }: PlayerFormProps) {
   const data = usePlayerData()
   const set = (field: PlayerFieldDef, value: number) => {
     const next = { ...tweaks }
@@ -254,7 +256,8 @@ export function PlayerForm({ tweaks, issues, onChange }: PlayerFormProps) {
       </Section>
     )
   }
-  const modClasses = data.classes.filter((c) => c.modId !== undefined)
+  // a build unticked in Load custom isn't carried; its settings stay for when it's ticked again
+  const modClasses = data.classes.filter((c) => c.modId !== undefined && !(omit ?? []).includes(c.id))
 
   return (
     <div className="parameter-form">

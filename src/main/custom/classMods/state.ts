@@ -123,8 +123,8 @@ export function classModsState(settings: AppSettings): ClassModsState {
 /**
  * The settings with one class of a mod (a Hammerwatch 2 build, by scoped id)
  * ticked or unticked. Its mod follows: ticking a class of an unticked mod ticks
- * the mod, and unticking its last class unticks the mod, its classes then all
- * ticked again for next time.
+ * the mod with that class alone, and unticking its last class unticks the mod,
+ * its classes then all ticked again for next time.
  */
 export function withClassTicked(settings: AppSettings, mods: readonly ClassModStatus[], id: string, enabled: boolean): AppSettings {
   const at = id.indexOf('~')
@@ -132,7 +132,12 @@ export function withClassTicked(settings: AppSettings, mods: readonly ClassModSt
   const modId = id.slice(0, at)
   const mod = mods.find((m) => m.id === modId)
   if (mod === undefined || !mod.classList.some((c) => c.id === id)) return settings
-  const disabled = settings.disabledClassModClasses.filter((c) => c !== id)
+  const carried = settings.enabledClassMods.includes(modId)
+  // an unticked mod shows none of its classes ticked: ticking one carries that one alone
+  const disabled =
+    enabled && !carried
+      ? [...settings.disabledClassModClasses.filter((c) => !c.startsWith(`${modId}~`)), ...mod.classList.map((c) => c.id).filter((c) => c !== id)]
+      : settings.disabledClassModClasses.filter((c) => c !== id)
   if (!enabled) disabled.push(id)
   const others = settings.enabledClassMods.filter((m) => m !== modId)
   const left = mod.classList.filter((c) => !disabled.includes(c.id))

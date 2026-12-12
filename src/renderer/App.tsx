@@ -37,7 +37,22 @@ import type { LlmConfig } from '../shared/llm/types'
  */
 function carryingTicked(p: DungeonParameters, ticked: ClassModsState): DungeonParameters {
   if (p.classMods !== undefined || ticked.loaded.length === 0) return p
-  return { ...p, classMods: ticked.loaded.map((m) => m.id) }
+  return carrying(p, ticked.loaded.map((m) => m.id), ticked)
+}
+
+/**
+ * The parameters carrying exactly the mods `ids`, and leaving out the classes
+ * of them that are unticked in Load custom (`classModOmit`, a Hammerwatch 2
+ * build); each key is dropped when empty.
+ */
+function carrying(p: DungeonParameters, ids: readonly string[], state: ClassModsState): DungeonParameters {
+  const out = { ...p }
+  if (ids.length > 0) out.classMods = [...ids]
+  else delete out.classMods
+  const omit = state.mods.filter((m) => ids.includes(m.id)).flatMap((m) => m.classList.filter((c) => !c.enabled).map((c) => c.id))
+  if (omit.length > 0) out.classModOmit = omit
+  else delete out.classModOmit
+  return out
 }
 
 interface Toast {
@@ -154,6 +169,13 @@ export function App() {
     if (status === null) return
     setHw2(status)
     setSettings((prev) => ({ ...prev, hw2Path: status.path }))
+    // a newly loaded HW2 ticks its classes (main), and the campaign carries them
+    const state = await window.api.getClassMods()
+    setClassMods(state)
+    setParams((current) => {
+      const hw2 = state.loaded.filter((m) => m.origin === 'hw2').map((m) => m.id)
+      return carrying(current, [...(current.classMods ?? []).filter((m) => !hw2.includes(m)), ...hw2], state)
+    })
     showToast(status.ok ? 'ok' : 'error', status.message)
   }
 
@@ -161,6 +183,7 @@ export function App() {
     await window.api.setHw2Path('')
     setHw2(null)
     setSettings((prev) => ({ ...prev, hw2Path: '' }))
+    setClassMods(await window.api.getClassMods())
     showToast('info', 'Hammerwatch 2 unloaded: its content is no longer offered.')
   }
 
@@ -175,11 +198,7 @@ export function App() {
     const usable = state.loaded.some((m) => m.id === id)
     setParams((current) => {
       const others = (current.classMods ?? []).filter((m) => m !== id)
-      const next = enabled && usable ? [...others, id] : others
-      const out = { ...current }
-      if (next.length > 0) out.classMods = next
-      else delete out.classMods
-      return out
+      return carrying(current, enabled && usable ? [...others, id] : others, state)
     })
     const mod = state.mods.find((m) => m.id === id)
     showToast(
@@ -188,6 +207,22 @@ export function App() {
         ? `${mod?.label ?? id}: its classes are under Custom classes in the Player tab, and this campaign carries the mod.`
         : `${mod?.label ?? id} unloaded: this campaign no longer carries it.`
     )
+  }
+
+  /**
+   * One class of a mod (a Hammerwatch 2 build) ticked or unticked: the
+   * campaign leaves the unticked ones out (`classModOmit`). Its mod follows
+   * (main): the first build ticked ticks it, the last unticked unticks it.
+   */
+  const toggleClassModClass = async (id: string, enabled: boolean) => {
+    const state = await window.api.setClassModClassEnabled(id, enabled)
+    setClassMods(state)
+    const modId = id.slice(0, id.indexOf('~'))
+    const usable = state.loaded.some((m) => m.id === modId)
+    setParams((current) => {
+      const others = (current.classMods ?? []).filter((m) => m !== modId)
+      return carrying(current, usable ? [...others, modId] : others, state)
+    })
   }
 
   const addClassModFolder = async () => setClassMods(await window.api.addClassModFolder())
@@ -261,6 +296,7 @@ export function App() {
         ...defaultParameters(),
         playerTweaks: params.playerTweaks,
         ...(params.classMods === undefined ? {} : { classMods: params.classMods }),
+        ...(params.classModOmit === undefined ? {} : { classModOmit: params.classModOmit }),
         lobbies: params.lobbies,
         boss: params.boss,
         world: params.world
@@ -312,7 +348,7 @@ export function App() {
     // the ticked class mods come along, and a preset that starts on a player
     // preset (the HW2 ones) gives their classes that preset's settings too
     if (classMods.loaded.length > 0) {
-      next.classMods = classMods.loaded.map((m) => m.id)
+      Object.assign(next, carrying(next, classMods.loaded.map((m) => m.id), classMods))
       const player = preset.playerPreset === undefined ? undefined : playerPresetById(preset.playerPreset)
       if (player !== undefined) next.playerTweaks = { ...next.playerTweaks, ...presetModTweaks(player, playerData) }
     }
@@ -541,6 +577,7 @@ export function App() {
           {leftTab === 'player' && (
             <PlayerForm
               tweaks={params.playerTweaks ?? {}}
+              omit={params.classModOmit}
               issues={validation.errors}
               onChange={setTweaks}
             />
@@ -588,6 +625,7 @@ export function App() {
               onUnload={unloadHw2}
               classMods={classMods}
               onToggleClassMod={toggleClassMod}
+              onToggleClassModClass={toggleClassModClass}
               onAddClassModFolder={addClassModFolder}
               onRemoveClassModFolder={removeClassModFolder}
               onRefreshClassMods={refreshClassMods}
