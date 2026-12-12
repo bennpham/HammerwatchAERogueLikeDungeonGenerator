@@ -834,6 +834,22 @@ function aeNumbers(root: SvalNode, hw2: ReturnType<typeof hw2Numbers>): Map<Sval
   return out
 }
 
+/**
+ * Drops every `modifiers` list a pass left empty (and empty inner lists).
+ * AE's LoadIModifiers reads each level's first entry once any level (a talent)
+ * has nested lists, so an empty one threw when the shop loaded the skill and
+ * the player was never built: invisible, the shop freezing (2026-12-11, the
+ * Poisoner; Haste's Storm build had one too).
+ */
+function pruneEmptyModifiers(node: SvalNode): void {
+  for (const c of node.children) pruneEmptyModifiers(c)
+  node.children = node.children.filter((c) => {
+    if (c.tag !== 'array' || c.name !== 'modifiers') return true
+    c.children = c.children.filter((k) => !(k.tag === 'array' && k.children.length === 0))
+    return c.children.length > 0
+  })
+}
+
 export function translateSkill(text: string, ctx: SkillContext): TranslatedSkill {
   const notes: string[] = []
   const root = parseSval(expandSvalMacros(text))
@@ -957,6 +973,7 @@ export function translateSkill(text: string, ctx: SkillContext): TranslatedSkill
   numbers.set(textOf(root, 'id') ?? '', sold([root, ...rankLevels]))
   for (const t of talents) numbers.set(textOf(t, 'id') ?? '', sold(levelsOf(t)))
 
+  pruneEmptyModifiers(root)
   return { text: writeSvalNode(root), notes, numbers, poisons }
 }
 

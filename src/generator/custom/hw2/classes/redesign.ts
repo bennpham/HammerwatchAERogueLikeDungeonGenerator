@@ -219,10 +219,14 @@ const RECUP_DESCRIPTION = 'Each spell you cast regenerates your health and mana 
  * A talent level's own trigger, as AE's warlock heals on kills
  * (`warlock_kill_heal.sval`: `Modifiers::TriggerEffect`). In play a talent's
  * binds and its own finish effects never reached the skill (2026-12-11), but
- * a talent's modifiers do (Coordinated Attack).
+ * a talent's modifiers do (Coordinated Attack). `target-self` as the warlock's:
+ * AE's TriggerEffect otherwise aims its effects at the enemy (TriggerEffect.as),
+ * which healed the enemy a spell hit (2026-12-11).
  */
 const triggerLevel = (trigger: string, effects: SvalNode[]): SvalNode =>
-  list('modifiers', [list(undefined, [dict([scalar('string', 'class', 'Modifiers::TriggerEffect'), scalar('string', 'trigger', trigger), list('effects', effects)])])])
+  list('modifiers', [
+    list(undefined, [dict([scalar('string', 'class', 'Modifiers::TriggerEffect'), scalar('string', 'trigger', trigger), scalar('bool', 'target-self', 'true'), list('effects', effects)])])
+  ])
 
 const dict = (children: SvalNode[]): SvalNode => ({ tag: 'dict', text: '', children })
 const list = (name: string | undefined, children: SvalNode[]): SvalNode => {

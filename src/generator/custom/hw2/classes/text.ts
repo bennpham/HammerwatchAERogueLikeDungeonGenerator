@@ -158,6 +158,7 @@ export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
   rog_poisoner: 'Opens Coated Blades, which makes your attacks poison.',
   // a trigger heals now, as AE's warlock does (redesign.ts)
   rog_mortal_strike_leech: 'Each enemy your spells hit heals you.',
+  rog_mortal_strike_phantasmal: 'Mortal Strike also sends 7 phantom blades into a cone behind its target. Buying it again adds more waves.',
   rog_poisoner_attacks: 'Your attacks poison the enemies they hit.',
   // only the ranger takes the cut: the wolf's aura marks them (redesign.ts)
   ran_wolf_protective: 'You take less damage while close to your wolf.'
@@ -180,7 +181,7 @@ export const HW2_TALENT_NUMBERS: Readonly<Record<string, Readonly<Record<string,
   rog_trap_toxic: { damage: ['6 poison a second', '11 poison a second', '17 poison a second'] },
   rog_flurry_of_blades_bolas: { damage: ['3', '6', '11'] },
   // its rays: table.ts constants
-  rog_mortal_strike_phantasmal: { 'pure-dmg': ['3'] },
+  rog_mortal_strike_phantasmal: { 'pure-dmg': ['15'] },
   // health and mana a second: table.ts constants (HW2's 5/10/20 a second was far past AE's regen)
   rog_shadow_step_heal: { 'regen-all': ['+1/s', '+2/s', '+4/s'] },
   rog_mortal_strike_leech: { 'life-leech': ['2 health a hit', '4 health a hit'] },

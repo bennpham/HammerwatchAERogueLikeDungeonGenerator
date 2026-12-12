@@ -1100,10 +1100,22 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(Object.entries(HW2_TALENT_NUMBERS).flatMap(([id, keys]) => Object.keys(keys).map((k) => `${id} ${k}`)).filter((x) => !used.has(x))).toEqual([])
   })
 
-  it('give Phantasmal Strike’s rays their pure damage (HW2’s per point of intelligence, not per level)', () => {
+  it('give Phantasmal Strike’s rays a flat 15 pure (HW2’s per point of intelligence, which AE has not)', () => {
     const assassin = hw2VariantsOf('rogue').find((v) => v.id === 'assassin')!
     const strike = builds.get('rogue')!.overlay.get(variantSkillPath(assassin, 'rog_mortal_strike'))!
-    expect(strike).toMatch(/<string name="repeat-bind">phantasmal-repeats<\/string>[\s\S]*?<int name="pure">3<\/int>/)
+    expect(strike).toMatch(/<string name="repeat-bind">phantasmal-repeats<\/string>[\s\S]*?<int name="pure">15<\/int>/)
+    const phantasmal = writeSvalNode(get(parseSval(strike), 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_mortal_strike_phantasmal')!)
+    expect(phantasmal).not.toMatch(/Intelligence/)
+  })
+
+  it('leave no skill’s modifiers list empty, which threw in AE’s shop and left the player unloaded', () => {
+    // a skill's levels load together (LoadIModifiers); a projectile's list loads alone
+    for (const b of builds.values())
+      for (const [p, t] of b.overlay) {
+        if (!p.includes('/skills/')) continue
+        expect(t, p).not.toMatch(/<array name="modifiers">\s*<\/array>/)
+        expect(t, p).not.toMatch(/<array name="modifiers">\s*<array>\s*<\/array>/)
+      }
   })
 
   // ---- the user's play of all 20 builds (2026-12-10) ----------------------
@@ -1205,13 +1217,13 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     // Shadow Recuperation: each spell cast gives 1, 2, 4 health and mana a second for 5 s (AE's warlock-style trigger), no cooldown
     const recup = get(root, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_shadow_step_heal')!
     expect(writeSvalNode(recup)).not.toContain('name="cooldown"')
-    expect([...writeSvalNode(recup).matchAll(/Modifiers::TriggerEffect<\/string>\s*<string name="trigger">castspell<\/string>[\s\S]*?shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
+    expect([...writeSvalNode(recup).matchAll(/Modifiers::TriggerEffect<\/string>\s*<string name="trigger">castspell<\/string>\s*<bool name="target-self">true<\/bool>[\s\S]*?shadow_step_recup_(\d)/g)].map((m) => m[1])).toEqual(['1', '2', '3'])
     expect(writeSvalNode(recup)).not.toContain('finish-effects')
     // Mortal Strike's Life Leech: each enemy a spell hits heals 2, then 4 (a trigger, not a talent bind)
     const leech = parseSval(skillOf('rogue', 'assassin', 'rog_mortal_strike'))
     const lt = writeSvalNode(get(leech, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_mortal_strike_leech')!)
     expect(lt).not.toMatch(/leech-amount|SkillDamageLeeching/)
-    expect([...lt.matchAll(/<string name="trigger">spellhit<\/string>[\s\S]*?<string name="class">Heal<\/string>\s*<int name="heal">(\d+)</g)].map((m) => m[1])).toEqual(['2', '4'])
+    expect([...lt.matchAll(/<string name="trigger">spellhit<\/string>\s*<bool name="target-self">true<\/bool>[\s\S]*?<string name="class">Heal<\/string>\s*<int name="heal">(\d+)</g)].map((m) => m[1])).toEqual(['2', '4'])
     expect([1, 2, 3].map((k) => new RegExp(`<dict name="shadow_step_recup_${k}">[\\s\\S]*?<float name="health-regen">([\\d.]+)<`).exec(buffs)?.[1])).toEqual(['1', '2', '4'])
   })
 
@@ -1283,6 +1295,8 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
   it('drop the Poisoner’s own bonus, which never applied in play, and keep Coated Blades', () => {
     const poisoner = skillOf('rogue', 'saboteur', 'rog_poisoner')
     expect(poisoner).not.toMatch(/DamageMulAdd|Modifiers::Damage|has tag/)
+    // no empty modifiers left on the passive itself
+    expect(get(get(parseSval(poisoner), 'skill')!, 'modifiers')).toBeUndefined()
     // Coated Blades poisons for 3, 4, 5 a second
     expect([...poisoner.matchAll(/int-poison-mul__poison_buff">[^<]*hw2_poison_(\d+)/g)].map((m) => m[1])).toEqual(['0', '3', '4', '5'])
   })
