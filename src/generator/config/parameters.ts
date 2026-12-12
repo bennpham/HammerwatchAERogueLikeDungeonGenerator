@@ -905,6 +905,14 @@ export interface DungeonParameters {
    */
   classMods?: string[]
   /**
+   * The carried class mods' classes this campaign leaves out, by scoped id
+   * (`hw2-wizard~hw2_wizard_fire`): each is dropped from its mod's
+   * `classes_<x>.sval`, so the game doesn't offer it (a host carrying the
+   * Storm wizard but not the Fire one). Never every class of a mod: untick the
+   * mod instead. Absent or empty: every class.
+   */
+  classModOmit?: string[]
+  /**
    * The campaign's shop rooms — hand-authored levels, not generated geometry.
    * An arbitrary number, each independently ordered by `levelOrder` and each
    * built from one of `LOBBY_PRESETS`. A lobby exists iff it is in this list;

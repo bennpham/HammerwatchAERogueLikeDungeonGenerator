@@ -79,7 +79,7 @@ import { DEFAULT_LOBBY_PRESET_ID, LOBBY_PRESETS, RETIRED_LOBBY_IDS } from '../lo
 import { campaignOrder, isDefaultOrder, normalizeOrder, parseSlotLabel, slotLabeller } from '../campaign'
 import type { CampaignSlot } from '../campaign'
 import { formatPlayerLine, parsePlayerValue, playerField, prunePlayerTweaks } from '../players/fields'
-import { isClassModId } from '../players/mods'
+import { isClassModId, modOfId, realId } from '../players/mods'
 import { isBrightness, isTorchDensity } from '../lighting'
 import { MUSIC_DEFAULT, isKnownMusicId } from '../music/tracks'
 
@@ -135,6 +135,7 @@ export const PARAMETER_ORDER = [
   'mystery', // placeholder: mysteryButtons=, mysteryButton<i>…, then mysteryFloorN
   'monsterMax', // placeholder: expanded per MONSTER_TYPES order
   'classMods',
+  'classModOmit',
   'playerTweaks', // placeholder: sorted by key
 ] as const
 
@@ -1613,6 +1614,19 @@ export function parseParametersTxt(content: string, base?: DungeonParameters): P
       else delete params.classMods
       continue
     }
+    // `classModOmit=hw2-wizard~hw2_wizard_fire` — the carried mods' classes left out
+    if (keyLower === 'classmodomit') {
+      const omit: string[] = []
+      for (const token of value.split(/[\s,]+/).filter((t) => t !== '')) {
+        const mod = modOfId(token)
+        if (mod !== undefined && isClassModId(mod) && realId(token) !== '') {
+          if (!omit.includes(token)) omit.push(token)
+        } else result.unknownKeys.push(`${key} class "${token}"`)
+      }
+      if (omit.length > 0) params.classModOmit = omit
+      else delete params.classModOmit
+      continue
+    }
     // `shopKinds=combo offense item` — the vendors a shop room rolls between
     if (keyLower === 'shopkinds') {
       const kinds: string[] = []
@@ -2352,6 +2366,8 @@ export function serializeParametersTxt(params: DungeonParameters, path?: string,
       lines.push(`shopChance=${params.shopChance.toFixed(6)}`)
     } else if (key === 'classMods') {
       if ((params.classMods ?? []).length > 0) lines.push(`classMods=${params.classMods!.join(',')}`)
+    } else if (key === 'classModOmit') {
+      if ((params.classModOmit ?? []).length > 0) lines.push(`classModOmit=${params.classModOmit!.join(',')}`)
     } else if (key === 'shopKinds') {
       lines.push(`shopKinds=${(params.shopKinds ?? DEFAULT_SHOP_KIND_IDS).join(' ')}`)
     } else if (key === 'itemVendorOdds') {

@@ -49,7 +49,7 @@ export function snapshotClassMod(
     const t = text(source, file)
     if (t === null) continue
     const names = parseClassNames(t)
-    for (const c of parseClasses(t)) {
+    for (const c of parseClasses(t, { blocks: true })) {
       if (classes.some((x) => x.id === c.id)) {
         problems.push(`it adds the class "${c.id}" twice`)
         continue

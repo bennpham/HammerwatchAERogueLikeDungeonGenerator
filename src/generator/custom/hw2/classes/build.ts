@@ -520,3 +520,32 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
   const roots = [`${HW2_PREFIX}players/${base}/${base}.unit`, ...aimRoots, ...[...overlay.keys()].filter((p) => p.endsWith('.sval')).map((p) => HW2_PREFIX + p)].sort()
   return { modId: hw2ClassModId(base), overlay, roots, files, notes, numbers }
 }
+
+/** One build as Load custom describes it: its selection-screen line and its first six skills' hover text. */
+export interface Hw2BuildGuide {
+  /** the class id (`hw2_wizard_storm`) */
+  id: string
+  name: string
+  desc: string
+  skills: Array<{ name: string; blurb: string }>
+}
+
+/** The builds of a built class mod, in its class file's order, as Load custom's builds dialog shows them. */
+export function hw2BuildGuides(build: Hw2ClassModBuild): Hw2BuildGuide[] {
+  const file = build.files.find((f) => /^players\/classes_hw2_[a-z]+\.sval$/.test(f.path))
+  if (file === undefined) return []
+  const field = (n: SvalNode | undefined, key: string): string => n?.children.find((c) => c.name === key)?.text.trim() ?? ''
+  return loaderList(file.text)
+    .children.filter((d) => d.tag === 'dict')
+    .map((d) => {
+      const paths = (d.children.find((c) => c.name === 'skills')?.children ?? []).map((s) => s.text.trim()).slice(0, 6)
+      const skills = paths.flatMap((p) => {
+        const text = build.overlay.get(p.startsWith(HW2_PREFIX) ? p.slice(HW2_PREFIX.length) : p)
+        if (text === undefined) return []
+        const root = parseSval(text)
+        const name = field(root, 'alt-name') || field(root, 'name')
+        return name === '' ? [] : [{ name, blurb: field(root, 'alt-description') }]
+      })
+      return { id: field(d, 'id'), name: field(d, 'name'), desc: field(d, 'desc'), skills }
+    })
+}

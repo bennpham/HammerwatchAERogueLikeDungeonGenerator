@@ -7,7 +7,7 @@ import { expandSvalMacros } from '../src/generator/custom/hw2/classes/macros'
 import { bakeSummons } from '../src/generator/custom/hw2/classes/summons'
 import { fixActorTags, plainText, translateSkill, translateUnit } from '../src/generator/custom/hw2/classes/translate'
 import type { SkillContext } from '../src/generator/custom/hw2/classes/translate'
-import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
+import { AE_TARGET_EFFECTS, SPENT_AFTER_CAST, buildHw2ClassMod, holdPastCast, hw2BuildGuides, parseLang, variantSkillPath } from '../src/generator/custom/hw2/classes/build'
 import { hw2SkillSites } from '../src/generator/custom/hw2/classes/balance'
 import { HW2_BALANCE, isKeep, skillBalance } from '../src/generator/custom/hw2/classes/table'
 import { skillShop } from '../src/generator/custom/hw2/classes/shop'
@@ -1127,6 +1127,22 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       const counter = writeSvalNode(get(evasion, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_evasion_counter')!)
       expect(counter).not.toContain('counter-dmg')
       expect([...counter.matchAll(/<string name="trigger">evade<\/string>[\s\S]*?<int name="physical">(\d+)</g)].map((m) => m[1])).toEqual(['15', '20', '25'])
+    }
+  })
+
+  it('describe each build for Load custom: its line and its first six skills’ hover text', () => {
+    for (const [base, b] of builds) {
+      const guides = hw2BuildGuides(b)
+      expect(guides.map((g) => g.id), base).toEqual(hw2VariantsOf(base).map((v) => hw2VariantClassId(v)))
+      for (const g of guides) {
+        expect(g.desc, g.id).toMatch(/^Hammerwatch 2 /)
+        expect(g.name, g.id).toMatch(/^HW2 /)
+        expect(g.skills.length, g.id).toBe(6)
+        for (const s of g.skills) {
+          expect(s.name, g.id).not.toBe('')
+          expect(s.blurb, `${g.id} ${s.name}`).not.toBe('')
+        }
+      }
     }
   })
 
