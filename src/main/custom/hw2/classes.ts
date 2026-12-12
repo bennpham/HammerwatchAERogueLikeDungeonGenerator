@@ -24,7 +24,7 @@ import { hw2Sources } from './detect'
  */
 
 /** Bumped when the translation changes, so cached builds and carried versions renew. */
-export const HW2_CLASS_TRANSLATION = '22'
+export const HW2_CLASS_TRANSLATION = '23'
 
 export const HW2_CLASS_BASE_IDS = Object.keys(HW2_CLASS_BASES) as Hw2ClassId[]
 

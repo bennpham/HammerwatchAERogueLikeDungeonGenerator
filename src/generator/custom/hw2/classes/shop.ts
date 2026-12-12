@@ -85,7 +85,7 @@ export const HW2_SHOP: Readonly<Record<Hw2ClassId, Readonly<Record<string, Skill
     // one level (table.ts): its ranks only lengthened the cloud
     rog_smoke_cloud: { buy: 'def3 1200' },
     rog_assassin: { buy: 'off4 3000' },
-    rog_sneak_attack: { buy: 'off3 2000' },
+    rog_sneak_attack: { buy: 'off2 1200', levels: 'off3 2500, off4 4000, off5 5500' },
     rog_poisoner: { buy: 'off3 2000' },
     rog_evasion: { buy: 'def2 1200' },
     rog_slice_and_dice: { buy: 'off2 1200' },

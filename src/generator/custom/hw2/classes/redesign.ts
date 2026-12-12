@@ -497,11 +497,15 @@ export function redesignPoisoner(text: string): string {
 /**
  * HW2's `rog_sneak_attack.sval`: enemies notice you later and an unaware one
  * takes 1.5–3× (`PlayerTargetedRange`, `SurpriseDamage`). In play (2026-12-11)
- * AE has no stealth worth playing, so the passive becomes a chance for any hit
- * or spell to crit, AE's own `Modifiers::CriticalHit` (as its Marksman), ranked
- * 5/10/15/20%. Each level names its chance outright.
+ * AE has no stealth worth playing, so the passive becomes AE's Marksman
+ * (`players/ranger/skills/ran_marksman.sval`), the user's call: a crit chance of
+ * 10/15/20/25% for attacks and spells, and crits dealing 2× (AE's 1.5×, spells
+ * ×1.33 as the Marksman's `spell-crit-dmg`, attacks +0.5 to match). Each level
+ * names its numbers outright.
  */
-export const SNEAK_CRIT = ['0.05', '0.1', '0.15', '0.2']
+export const SNEAK_CRIT = ['0.1', '0.15', '0.2', '0.25']
+/** the Marksman's spell crit multiplier, and the attack crit bonus that makes AE's 1.5× a 2× too */
+export const SNEAK_CRIT_DMG = { spell: '1.33', attack: '0.5' }
 export function redesignSneakAttack(text: string): string {
   const root = parseSval(expandSvalMacros(text))
   const skill = get(root, 'skill')
@@ -513,7 +517,10 @@ export function redesignSneakAttack(text: string): string {
     l.children = l.children.filter((c) => c.name !== 'binds' && c.name !== 'modifiers')
     l.children.push(
       list('modifiers', [
-        list(undefined, [dict([scalar('string', 'class', 'Modifiers::CriticalHit'), scalar('float', 'chance', chance), scalar('float', 'spell-chance', chance)])])
+        list(undefined, [
+          dict([scalar('string', 'class', 'Modifiers::CriticalHit'), scalar('float', 'chance', chance), scalar('float', 'spell-chance', chance)]),
+          dict([scalar('string', 'class', 'Modifiers::CritDamage'), scalar('float', 'attack-crit-dmg', SNEAK_CRIT_DMG.attack), scalar('float', 'spell-crit-dmg', SNEAK_CRIT_DMG.spell)])
+        ])
       ])
     )
   })

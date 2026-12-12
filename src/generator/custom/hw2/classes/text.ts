@@ -111,7 +111,7 @@ export const HW2_SKILL_BLURBS: Readonly<Record<Hw2ClassId, Readonly<Record<strin
     rog_whirling_death: 'Spin with blades out: 10 damage a tick, up to 16.',
     rog_smoke_cloud: 'A 10 second smoke cloud that stuns enemies inside.',
     rog_assassin: 'Critical hits deal 25% more, up to 100%.',
-    rog_sneak_attack: 'A chance for any hit or spell to crit.',
+    rog_sneak_attack: 'A chance for any hit or spell to crit for double damage.',
     rog_poisoner: 'A poisoner: Coated Blades makes your attacks poison.',
     rog_evasion: 'A chance to evade attacks.',
     rog_slice_and_dice: 'Each hit stacks faster attacks.',
@@ -158,7 +158,7 @@ export const HW2_AE_DESCS: Readonly<Record<string, string>> = {
   rog_poisoner: 'Opens Coated Blades, which makes your attacks poison.',
   // a trigger heals now, as AE's warlock does (redesign.ts)
   rog_mortal_strike_leech: 'Each enemy your spells hit heals you.',
-  rog_sneak_attack: 'Your attacks and spells have a chance to deal critical damage.',
+  rog_sneak_attack: 'Your attacks and spells have a chance to crit for double damage.',
   rog_evasion_counter: 'When you evade an attack, you strike the attacker back.',
   rog_mortal_strike_phantasmal: 'Mortal Strike also sends 7 phantom blades into a cone behind its target. Buying it again adds more waves.',
   rog_poisoner_attacks: 'Your attacks poison the enemies they hit.',

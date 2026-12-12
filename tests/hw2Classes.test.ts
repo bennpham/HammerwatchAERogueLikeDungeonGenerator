@@ -1108,11 +1108,15 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(phantasmal).not.toMatch(/Intelligence/)
   })
 
-  it('make Sneak Attack a crit chance (AE has no stealth worth playing) and drop Opportunist', () => {
+  it('make Sneak Attack AE’s Marksman (AE has no stealth worth playing) and drop Opportunist', () => {
     for (const v of ['assassin', 'shade']) {
       const sneak = skillOf('rogue', v, 'rog_sneak_attack')
       expect(sneak).not.toMatch(/SurpriseDamage|PlayerTargetedRange|rog_sneak_attack_debuff/)
-      expect([...sneak.matchAll(/Modifiers::CriticalHit<\/string>\s*<float name="chance">([\d.]+)<\/float>\s*<float name="spell-chance">([\d.]+)</g)].map((m) => m[1] === m[2] && m[1])).toEqual(['0.05', '0.1', '0.15', '0.2'])
+      expect([...sneak.matchAll(/Modifiers::CriticalHit<\/string>\s*<float name="chance">([\d.]+)<\/float>\s*<float name="spell-chance">([\d.]+)</g)].map((m) => m[1] === m[2] && m[1])).toEqual(['0.1', '0.15', '0.2', '0.25'])
+      // crits deal 2×: AE's 1.5× with the Marksman's spell ×1.33, attacks +0.5
+      expect(sneak.match(/Modifiers::CritDamage<\/string>\s*<float name="attack-crit-dmg">0\.5<\/float>\s*<float name="spell-crit-dmg">1\.33</g)?.length).toBe(4)
+      // the Marksman's prices
+      expect([...sneak.matchAll(/<string name="category">(\w+)<\/string>\s*<int name="cost">(\d+)</g)].slice(0, 4).map((m) => `${m[1]} ${m[2]}`)).toEqual(['off2 1200', 'off3 2500', 'off4 4000', 'off5 5500'])
       expect(sneak).toContain('rog_sneak_attack_armorpen')
     }
   })
