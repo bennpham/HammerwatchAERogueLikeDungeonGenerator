@@ -448,3 +448,22 @@ The user asked to document only; fixes wait for the next session.
     - `literalCounter` (build.ts, after translation) writes 15/20/25 into each level's own trigger.
     - Evasion is 5–20%, so it shows on few hits.
   - **Talent binds:** a scan found 46 talents whose modifiers read their own talent's binds. Several of them work in play: the dash grenade's `chance-bind`, Blur's `chance-bind`, Coated Blades' `buff-bind`. So a bind read by the modifier is fine. The suspect is a bind for a damage or heal amount inside an effect.
+- **Eighth play (2026-12-11, translation 22):** Temporal Shift CONFIRMED ("perfect"). Sneak Attack's crit chance and the counterattack both "do absolutely nothing".
+  - AE's side, read: `PlayerBase.DamageActor` rolls a crit only when the damage carries a skill (`GetSkill(di.Weapon)`). It uses MainHand/OffHand `CritChance` for those skill types and `SpellCritChance` for spells; a class skill with no `type` is a spell (`PlayerClass.as`). `Modifiers::Evade` is AE's (thief, ranger dodge). `Player.Evade` fires the `evade` trigger with the attacker.
+  - **PROBE installed in 104 only** (the code is restored): Sneak Attack 100% crit (`chance` and `spell-chance` 1), Evasion 100% at every level, counterattack 200 physical.
+  - Reading the result:
+    - Crits at 100%: AE crits work, and 5% was too rare to see.
+    - No crits: our hits carry no skill, or the passive doesn't load.
+    - You take no damage and no counter fires: the trigger is the break.
+    - You still take damage: our `Modifiers::Evade` doesn't load.
+  - **Probe result:**
+    - At 100% every hit crit, so AE crits work for our skills. A crit is 1.5× (`Tweak::BaseWeaponCritDamage`/`BaseSpellCritDamage`, `Misc.as`): the user's 5 knife hit became 7.
+    - At 100% Evasion the user still took damage, and no counter fired. Unexplained:
+      - The Evasion root is built like Sneak Attack's (whose crit stat works).
+      - `Modifiers::Evade` is AE's, and no shipped HW2 script replaces it (scenario 104 carries only ChainAction, PerformFloatingAction, PowerShopMenuContent and Hw2Compat).
+      - Enemy projectiles and melee hit through `ApplyEffects`, which calls `Player.Evade`.
+    - Waiting on the user: one more test against melee enemies or archers (listen for AE's dodge sound), or stop selling Evasion and the counter.
+  - **Sneak Attack = AE's Marksman (translation 23, the user's call: "it exists in another class, it's more balanced to go by its metrics"):**
+    - Crit chance 10/15/20/25% (attacks and spells).
+    - `Modifiers::CritDamage` `spell-crit-dmg 1.33` (the Marksman's) and `attack-crit-dmg 0.5`, so both crit for 2×.
+    - The Marksman's prices: off2 1200, off3 2500, off4 4000, off5 5500.
