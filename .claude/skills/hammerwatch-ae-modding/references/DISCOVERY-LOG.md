@@ -1865,3 +1865,12 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   `Modifiers::Aura` and `CompositeActorAuraSkill` skip the caster. `Skills::Charge` with `stop-on-hit` false hits
   each unit once and runs `finish-effects` at the end. Record: `docs/discovery/hw2-classes.md` (second play);
   BOOT-CHECKLIST #194.
+- `[VERIFIED]` play + log (2026-12-11): a skill whose root has an empty `<array name="modifiers"></array>` while a
+  talent level has nested `modifiers` lists throws `Index out of bounds` in `LoadIModifiers` (`Modifiers.as:533`)
+  when the shop loads it; `LoadSkills` aborts and the player is never built (invisible, `RefreshScene` null
+  pointers, the shop freezing). Never emit an empty `modifiers` list in a skill.
+- `[VERIFIED]` source (2026-12-11): `Modifiers::TriggerEffect` applies its effects to the enemy unless
+  `target-self` is true (`TriggerEffect.as:54`, default false); a self heal or self buff needs it, as
+  `warlock_kill_heal.sval` sets it. Enemies aggro at `aggro-range` × the player's `TargetedRangeMul`
+  (`CompositeActorBehavior.as:870`; `Modifiers::PlayerTargetedRange` lowers it). Record:
+  `docs/discovery/hw2-classes.md` (sixth play); BOOT-CHECKLIST #195.

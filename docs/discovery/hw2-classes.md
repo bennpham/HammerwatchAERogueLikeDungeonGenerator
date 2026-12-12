@@ -422,3 +422,20 @@ The user asked to document only; fixes wait for the next session.
   - Mortal Strike's Life Leech: TriggerEffect `spellhit` → `Heal 2`, then 4 (`redesignMortalStrike`).
   - The Poisoner: its damage bonus and its number line are dropped. It's owned free (a talent's poison default bind no longer counts as "does something", translate.ts `effective`), and Coated Blades stays for sale.
   - Pattern: in AE a talent's `binds` and its own skill keys don't reach the skill; a talent's `modifiers` do.
+- **Sixth play (2026-12-11, translation 20):**
+  - **The invisible Saboteur and shop freezes were a crash, our regression from translation 20.**
+    - `HW1A.exe.log`: `Index out of bounds` at `Modifiers.as:533`, called from `PassiveSkill::Initialize` ← `PlayerBase::LoadSkills` ← the shop's buy.
+    - Then `PlayerBase::RefreshScene` null pointers at the next level start.
+    - The cause: dropping the Poisoner's bonus left `<array name="modifiers"></array>` on the passive. `LoadIModifiers` reads every level's first entry once any level (Coated Blades) has nested lists, so the empty one threw and the player was never built.
+    - Storm's Haste had the same latent empty list (translate emptied it), next to the nested lists of Blur and Slow Aura.
+    - Fix (translation 21): `translateSkill` drops every empty `modifiers` list (`pruneEmptyModifiers`), and a test keeps every skill file free of them.
+  - **Recuperation and Life Leech healed the enemy.**
+    - `Modifiers::TriggerEffect` aims its effects at the enemy unless `target-self` is set (`TriggerEffect.as:54`, default false). AE's warlock kill-heal sets it; ours didn't.
+    - So the leech's `Heal` went to the enemy hit (the "green text" the user saw), and Recuperation's `castspell` buff went to no one.
+    - Fix: `triggerLevel` sets `target-self true`.
+  - **Phantasmal Blades:** HW2's `StatBasedDamage pure` on intelligence had become a flat 3 a blade. The user chose 15 a blade (`table.ts`), with text that doesn't mention intelligence.
+  - **Sneak Attack (the user asked how it detects):**
+    - AE enemies aggro at their flat `aggro-range` times the player's `TargetedRangeMul` (`CompositeActorBehavior.as:870`).
+    - AE has `Modifiers::PlayerTargetedRange` (`StatModifier.as:627`), so Sneak Attack makes enemies notice you at 90/80/70/60% of their range.
+    - The bonus is HW2's `SurpriseDamage` (the copier ships the script; the log compiles it): ×1.5–3 while the enemy has no target (`GetTarget() is null`).
+    - Unproven in play.
