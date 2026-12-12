@@ -31,6 +31,8 @@ import {
   redesignBarrier,
   redesignCrusader,
   redesignPoisoner,
+  redesignSneakAttack,
+  literalCounter,
   redesignMortalStrike,
   redesignWolf,
   RANGER_BUFFS,
@@ -279,6 +281,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
       const text = read(`players/${base}/skills/${stem}.sval`)
       if (stem === 'rog_smoke_cloud') return redesignSmokeCloud(text)
       if (stem === 'rog_poisoner') return redesignPoisoner(text)
+      if (stem === 'rog_sneak_attack') return redesignSneakAttack(text)
       if (stem === 'rog_mortal_strike') return redesignMortalStrike(text)
       if (stem === 'ran_summon_wolf') return redesignWolf(text)
       if (stem === 'wiz_barrier') {
@@ -407,7 +410,7 @@ export function buildHw2ClassMod(base: Hw2ClassId, src: Hw2ClassSources, variant
         ...(stem === 'rog_smoke_cloud' ? { areas: true } : {}),
         others: otherBinds(results.filter((_, k) => k !== i).map((x) => x.text))
       })
-      overlay.set(path, summons.text)
+      overlay.set(path, stem === 'rog_evasion' ? literalCounter(summons.text) : summons.text)
       for (const [p, t] of summons.files) overlay.set(p, t)
       for (const [id, lines] of r.numbers) numbers.set(`${hw2VariantClassId(v)} ${id}`, lines)
       for (const n of [...r.notes, ...summons.notes]) notes.push(`${hw2VariantClassId(v)} ${stem}: ${n}`)

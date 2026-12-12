@@ -495,6 +495,78 @@ export function redesignPoisoner(text: string): string {
 }
 
 /**
+ * HW2's `rog_sneak_attack.sval`: enemies notice you later and an unaware one
+ * takes 1.5–3× (`PlayerTargetedRange`, `SurpriseDamage`). In play (2026-12-11)
+ * AE has no stealth worth playing, so the passive becomes a chance for any hit
+ * or spell to crit, AE's own `Modifiers::CriticalHit` (as its Marksman), ranked
+ * 5/10/15/20%. Each level names its chance outright.
+ */
+export const SNEAK_CRIT = ['0.05', '0.1', '0.15', '0.2']
+export function redesignSneakAttack(text: string): string {
+  const root = parseSval(expandSvalMacros(text))
+  const skill = get(root, 'skill')
+  if (skill === undefined) throw new Error(`HW2's rog_sneak_attack has no skill`)
+  const levels = [skill, ...(get(root, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')]
+  if (levels.length !== SNEAK_CRIT.length) throw new Error(`HW2's rog_sneak_attack has ${levels.length} levels, not ${SNEAK_CRIT.length}`)
+  levels.forEach((l, k) => {
+    const chance = SNEAK_CRIT[k]
+    l.children = l.children.filter((c) => c.name !== 'binds' && c.name !== 'modifiers')
+    l.children.push(
+      list('modifiers', [
+        list(undefined, [dict([scalar('string', 'class', 'Modifiers::CriticalHit'), scalar('float', 'chance', chance), scalar('float', 'spell-chance', chance)])])
+      ])
+    )
+  })
+  const params = parseSval(
+    `<array name="description-params"><array><s>crit</s><s>.skills.desc.params.crit.chance</s>${SNEAK_CRIT.map((c) => `<s>${Math.round(Number(c) * 100)}%</s>`).join('')}</array></array>`
+  )
+  const at = root.children.findIndex((c) => c.name === 'description-params')
+  if (at < 0) throw new Error(`HW2's rog_sneak_attack has no description-params`)
+  root.children[at] = params
+  return writeSvalNode(root)
+}
+
+/**
+ * Evasion's counterattack (`rog_evasion_counter`), after translation: its hit
+ * read its damage through the talent's `counter-dmg` bind and did nothing in
+ * play (2026-12-11), as Life Leech's bind did. Each level gets its own trigger
+ * with the damage written in (15/20/25, the table's).
+ */
+export function literalCounter(text: string): string {
+  const root = parseSval(text)
+  const counter = findById(root, 'rog_evasion_counter')
+  if (counter === undefined) return text
+  const levels = [get(counter, 'skill'), ...(get(counter, 'upgrades')?.children ?? []).filter((u) => u.tag === 'dict')].filter((l): l is SvalNode => l !== undefined)
+  const first = get(levels[0], 'modifiers')
+  if (first === undefined) throw new Error('rog_evasion_counter has no modifiers')
+  let dmg: string | undefined
+  levels.forEach((l) => {
+    const binds = get(l, 'binds')
+    dmg = binds?.children.find((c) => c.name === 'counter-dmg')?.text ?? dmg
+    if (dmg === undefined) throw new Error('rog_evasion_counter sets no counter-dmg')
+    if (binds !== undefined) binds.children = binds.children.filter((c) => c.name !== 'counter-dmg')
+    if (binds !== undefined && binds.children.length === 0) l.children = l.children.filter((c) => c !== binds)
+    const mods = JSON.parse(JSON.stringify(first)) as SvalNode
+    let n = 0
+    const visit = (node: SvalNode): void => {
+      node.children = node.children.map((c) => {
+        if (c.name === 'physical-bind' && c.text === 'counter-dmg') {
+          n++
+          return scalar('int', 'physical', String(Math.round(Number(dmg))))
+        }
+        return c
+      })
+      node.children.forEach(visit)
+    }
+    visit(mods)
+    if (n === 0) throw new Error('rog_evasion_counter reads no counter-dmg')
+    l.children = l.children.filter((c) => c.name !== 'modifiers')
+    l.children.push(mods)
+  })
+  return writeSvalNode(root)
+}
+
+/**
  * HW2's `rog_mortal_strike.sval`: Life Leech read its share through a talent
  * bind (`Modifiers::SkillDamageLeeching life-bind`), which never healed in
  * play. AE's warlock heals by a trigger instead, so each enemy a spell hits

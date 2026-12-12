@@ -1108,6 +1108,24 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
     expect(phantasmal).not.toMatch(/Intelligence/)
   })
 
+  it('make Sneak Attack a crit chance (AE has no stealth worth playing) and drop Opportunist', () => {
+    for (const v of ['assassin', 'shade']) {
+      const sneak = skillOf('rogue', v, 'rog_sneak_attack')
+      expect(sneak).not.toMatch(/SurpriseDamage|PlayerTargetedRange|rog_sneak_attack_debuff/)
+      expect([...sneak.matchAll(/Modifiers::CriticalHit<\/string>\s*<float name="chance">([\d.]+)<\/float>\s*<float name="spell-chance">([\d.]+)</g)].map((m) => m[1] === m[2] && m[1])).toEqual(['0.05', '0.1', '0.15', '0.2'])
+      expect(sneak).toContain('rog_sneak_attack_armorpen')
+    }
+  })
+
+  it('write the counterattack’s damage into each level (its talent bind did nothing in play)', () => {
+    for (const v of ['saboteur', 'shade']) {
+      const evasion = parseSval(skillOf('rogue', v, 'rog_evasion'))
+      const counter = writeSvalNode(get(evasion, 'modifier-skills')!.children.find((t) => text(t, 'id') === 'rog_evasion_counter')!)
+      expect(counter).not.toContain('counter-dmg')
+      expect([...counter.matchAll(/<string name="trigger">evade<\/string>[\s\S]*?<int name="physical">(\d+)</g)].map((m) => m[1])).toEqual(['15', '20', '25'])
+    }
+  })
+
   it('leave no skill’s modifiers list empty, which threw in AE’s shop and left the player unloaded', () => {
     // a skill's levels load together (LoadIModifiers); a projectile's list loads alone
     for (const b of builds.values())

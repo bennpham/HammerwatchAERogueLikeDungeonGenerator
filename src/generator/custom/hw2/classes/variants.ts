@@ -230,7 +230,8 @@ export const HW2_DEAD_TALENTS: Readonly<Record<string, string>> = {
   ran_hunter_big_game: 'more damage to bosses and elites: no AE monster is tagged either',
   pal_crusader_dauntless: 'triggers on bosses and elites: no AE monster is tagged either',
   pal_lay_on_hands_undead: 'damages undead: two AE monsters are',
-  rog_assassin_execution: 'its boss guard holds on every AE monster, so it would execute bosses'
+  rog_assassin_execution: 'its boss guard holds on every AE monster, so it would execute bosses',
+  rog_sneak_attack_debuff: 'more damage to enemies with a status: that check never applied in play (the Poisoner, 5 = 5)'
 }
 
 /** A change to one HW2 skill beyond the general translation, the user's call. */
