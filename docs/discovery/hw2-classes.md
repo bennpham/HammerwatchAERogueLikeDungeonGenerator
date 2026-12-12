@@ -467,3 +467,4 @@ The user asked to document only; fixes wait for the next session.
     - Crit chance 10/15/20/25% (attacks and spells).
     - `Modifiers::CritDamage` `spell-crit-dmg 1.33` (the Marksman's) and `attack-crit-dmg 0.5`, so both crit for 2×.
     - The Marksman's prices: off2 1200, off3 2500, off4 4000, off5 5500.
+  - **Evasion and the counterattack CONFIRMED (ninth play, translation 23):** when the purple flash shows on the rogue, the attack is dodged and the counterattack strikes the attacker. Surrounded, most hits land: the chance is 5–20%, and some attacks can't be evaded at all (AE's `IsEvadable`: explosions, novas and hitscans are false), which is probably why the 100% probe still took damage.
