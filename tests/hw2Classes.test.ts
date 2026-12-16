@@ -609,7 +609,10 @@ describe('the HW2 builds', () => {
   })
 })
 
-describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the installs', () => {
+const HAS_BOTH = HAS_HW2 && HAS_AE
+
+describe.skipIf(!HAS_BOTH)('the HW2 class mods, built from the installs', () => {
+  // vitest runs a skipped suite's body to collect its tests: without both installs, read and build nothing
   const hw2 = hw2Sources(HW2_ROOT)!
   const stock = stockSource(AE_ROOT)!
   const dec = new TextDecoder()
@@ -618,13 +621,13 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('the HW2 class mods, built from the install
       const f = hw2.primary.read(p)
       return f === null ? null : dec.decode(f.data)
     },
-    lang: parseLang(readFileSync(join(HW2_ROOT, 'res', 'language', 'english', 'skills.lang'), 'utf8')),
-    aeClasses: stock.read('players/classes.sval') ?? '',
-    aeColors: stock.read('players/colors.sval') ?? '',
-  aeRead: (p: string) => stock.read(p)
+    lang: HAS_BOTH ? parseLang(readFileSync(join(HW2_ROOT, 'res', 'language', 'english', 'skills.lang'), 'utf8')) : new Map(),
+    aeClasses: HAS_BOTH ? stock.read('players/classes.sval') ?? '' : '',
+    aeColors: HAS_BOTH ? stock.read('players/colors.sval') ?? '' : '',
+    aeRead: (p: string) => stock.read(p),
   }
   const bases = Object.keys(HW2_CLASS_BASES) as Hw2ClassId[]
-  const builds = new Map(bases.map((b) => [b, buildHw2ClassMod(b, sources)]))
+  const builds = new Map(HAS_BOTH ? bases.map((b) => [b, buildHw2ClassMod(b, sources)]) : [])
 
   it('translate every skill: no stamina, no weapon damage, a price on everything sold', () => {
     for (const [base, b] of builds) {
