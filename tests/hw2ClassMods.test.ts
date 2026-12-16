@@ -3,7 +3,7 @@
 // edits, and carried by the one HW2 copy, with the Players tab's patches landing
 // on the shipped skill files. Needs both installs.
 import { describe, expect, it } from 'vitest'
-import { PLAYER_STOCK, buildPlayerData, classModVersion, playerOverrides, playerPresetById, statKey } from '../src/generator/players'
+import { PLAYER_STOCK, buildPlayerData, classModVersion, playerOverrides, playerPresetById, skillKey, statKey } from '../src/generator/players'
 import { hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import { classModsState, withClassTicked, withHw2Loaded } from '../src/main/custom/classMods/state'
 import { classModFiles } from '../src/main/custom/classMods/files'
@@ -151,6 +151,13 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
     const aeLadder = Object.keys(plain).filter((k) => k.includes('wiz_misc_health') && !k.includes('~'))
     expect(aeLadder.length).toBeGreaterThan(0)
     for (const k of aeLadder) expect(t[k], k).toBe(plain[k])
+    // ...and it starts above the build's level-50 body, not back at AE's stock tiers
+    for (const [kind, shift, stat] of [['health', 'player-max-health-set', 'base-health'], ['mana', 'player-max-mana-set', 'base-mana']] as const) {
+      const file = data.skills.find((f) => f.path.endsWith(`/fire/wiz_misc_${kind}_fire.sval`))!
+      expect(file, kind).toBeDefined()
+      const tier1 = t[skillKey(file.chains[0].key, 1, shift)]
+      expect(tier1, kind).toBeGreaterThan(t[statKey(fire, stat)])
+    }
   })
 
   it('stop an install when HW2 is gone', () => {

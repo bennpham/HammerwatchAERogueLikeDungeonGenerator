@@ -262,11 +262,23 @@ export function hw2Body(cls: Hw2Class, level: number): Hw2Body {
 const stockStat = (cls: string, stat: string, data: PlayerData = STOCK_DATA): number =>
   data.fieldMap.get(statKey(cls, stat))?.stock ?? 0
 
-/** The class's own misc health / mana file, if it has one (every AE class does). */
+/** The bind a misc health / mana ladder sets, and the one {@link bodyOverrides} shifts. */
+const MISC_SHIFT = { health: 'player-max-health-set', mana: 'player-max-mana-set' } as const
+
+/**
+ * The class's own misc health / mana file, if it has one. Every AE class does
+ * (`<x>_misc_health.sval`); each HW2 build ships its own copy, named
+ * `<x>_misc_health_<build>.sval` (custom/hw2/classes/build.ts). A file only
+ * counts when its ladder sets the max health / mana, and the plain name wins.
+ */
 function miscFile(cls: string, kind: 'health' | 'mana', data: PlayerData): string | undefined {
   const c = data.classes.find((x) => x.id === cls)
-  const path = c?.skills.map((s) => s.path).find((p) => p.endsWith(`_misc_${kind}.sval`))
-  return path === undefined ? undefined : data.skillByPath.get(path)?.stem
+  const named = new RegExp(`_misc_${kind}(_[^/]+)?\\.sval$`)
+  const candidates = (c?.skills ?? [])
+    .map((s) => data.skillByPath.get(s.path))
+    .filter((f) => f !== undefined && named.test(f.path) && f.chains[0]?.tiers.some((t) => t.binds[MISC_SHIFT[kind]] !== undefined))
+  const file = candidates.find((f) => f!.path.endsWith(`_misc_${kind}.sval`)) ?? candidates[0]
+  return file?.stem
 }
 
 /**
@@ -289,7 +301,8 @@ function bodyOverrides(
   }
   const healthDelta = body.maxHealth - stockStat(cls, 'base-health', data)
   const manaDelta = body.maxMana - stockStat(cls, 'base-mana', data)
-  for (const [kind, shift] of [['health', 'player-max-health-set'], ['mana', 'player-max-mana-set']] as const) {
+  for (const kind of ['health', 'mana'] as const) {
+    const shift = MISC_SHIFT[kind]
     const chain = miscChain(cls, kind, data)
     chain?.tiers.forEach((t, i) => {
       const b = t.binds[shift]
