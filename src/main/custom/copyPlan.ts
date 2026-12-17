@@ -77,6 +77,44 @@ export interface CopyInput {
    * beside them or baked: a player class's, which AE dyes in the player's colours.
    */
   dyeable?: (path: string) => boolean
+  /**
+   * What a monster's own armor and resistances (`actors/` units) are divided by,
+   * to fit them to AE's player damage (scaleDefences). Unset leaves them as written.
+   */
+  defenceDivisor?: number
+}
+
+/** An actor's armor or elemental resistance, written as a plain number. */
+const DEFENCE = /(<int name="(?:armor|res-(?:fire|ice|lightning|poison))">)(-?\d+)(<\/int>)/g
+/** The effect whose `armor` is the attacker's armor penetration, not the actor's armor. */
+const PENETRATION_CLASS = 'DamagePenetration'
+
+/**
+ * A unit's own armor and resistances divided by `divisor`, rounded, sign kept (a
+ * weakness stays one). Both games cut a hit to 1/(1 + armor/100) of itself and
+ * never below 1 (Armor.as), but HW2's late monsters are armored for HW2's damage:
+ * against AE's players a Rotten Templar's 200 left a third of every hit, and a
+ * hit of 4 or less came out as 1 (2026-12-16; ÷5, the user's choice). An
+ * `armor` inside a `DamagePenetration` effect is the attacker's penetration
+ * and stays; a macro argument (`%%def%%`) isn't a number and stays.
+ */
+export function scaleDefences(text: string, divisor: number): string {
+  const TOKENS = /<dict\b[^>]*?(\/?)>|<\/dict>|<string name="class">([\w:]+)<\/string>/g
+  // the class of each open dict, innermost last
+  const open: Array<string | undefined> = []
+  let at = 0
+  return text.replace(DEFENCE, (whole, head: string, value: string, tail: string, offset: number) => {
+    TOKENS.lastIndex = at
+    for (let m = TOKENS.exec(text); m !== null && m.index < offset; m = TOKENS.exec(text)) {
+      if (m[0] === '</dict>') open.pop()
+      else if (m[2] !== undefined) {
+        if (open.length > 0 && open[open.length - 1] === undefined) open[open.length - 1] = m[2]
+      } else if (m[1] !== '/') open.push(undefined)
+      at = TOKENS.lastIndex
+    }
+    if (open[open.length - 1] === PENETRATION_CLASS) return whole
+    return `${head}${Math.round(Number(value) / divisor)}${tail}`
+  })
 }
 
 /** What an event plays, and its samples as Ogg files. */
@@ -557,6 +595,7 @@ export function planCopy(input: CopyInput): CopyPlan {
       if (path.startsWith('players/') && path.endsWith('.sval')) out = out.replace(TAG_HAS, '$1$2')
       if (path.endsWith('.unit') || path.endsWith('.inc')) {
         out = singleSpeeds(out.replace(SPAWN_LOOT, '').replace(path.startsWith('players/') ? FOREIGN_PARAMS_BUT_PLAYER : FOREIGN_PARAMS, '')).replace(TAG_HAS, '$1$2')
+        if (input.defenceDivisor !== undefined && path.startsWith('actors/')) out = scaleDefences(out, input.defenceDivisor)
         if (TAG_HASNT.test(out)) notes.push(`${prefix}${path}: a "tag hasnt" condition, which AE can't read`)
         out = out.replace(SOUND_EVENT, soundRef)
       }

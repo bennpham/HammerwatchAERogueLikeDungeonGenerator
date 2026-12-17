@@ -85,6 +85,14 @@ describe.skipIf(!HAS_HW2)('copying Hammerwatch 2 monsters', () => {
     }
     const named = new Set(plan.files.flatMap((f) => [...dec.decode(f.data).matchAll(/hw2\/sounds\/sounds\.sbnk:(\w+)/g)].map((m) => m[1])))
     for (const n of named) expect(entries.has(n), n).toBe(true)
+    // armor and resistances fit AE's damage (÷5): the Rotten Templar's 200 armor and poison
+    // resistance ship as 40, its attacks' armor penetration as HW2 wrote it
+    const templar = dec.decode(plan.files.find((f) => f.path === 'hw2/actors/undead/rotten/rotten_templar.unit')!.data)
+    expect(templar).toContain('<int name="armor">40</int>')
+    expect(templar).toContain('<int name="res-poison">40</int>')
+    expect(templar).toContain('<int name="res-fire">16</int>')
+    const defender = dec.decode(plan.files.find((f) => f.path === 'hw2/actors/undead/rotten/_rotten_skills_defender.inc')!.data)
+    expect(defender).toMatch(/DamagePenetration<\/string>\s*<int name="armor">10<\/int>/)
     for (const m of bank.matchAll(/<source res="\.\/([^"]+)"/g)) expect(shipped.has(`hw2/sounds/${m[1]}`), m[1]).toBe(true)
     // no HW2 event is left behind: AE's own, a bank entry, or blanked
     const aeEvents = new Set((await import('../src/main/custom/aeRuntime.generated')).AE_SOUND_EVENTS)

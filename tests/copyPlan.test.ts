@@ -482,6 +482,44 @@ describe('planning a copy', () => {
     expect(stale.errors).toEqual(['hw2/a/boss.unit: a file patch no longer matches ("gone")'])
   })
 
+  it("divides a monster's armor and resistances, not an attack's armor penetration", () => {
+    const unit = `%defblock ActorBehavior
+	<int name="hp">3000</int>
+	<int name="armor">200</int>
+	<int name="res-fire">80</int>
+	<int name="res-ice">-10</int>
+	<int name="res-poison">%%def%%</int>
+%endblock
+<array name="effects">
+	<dict>
+		<string name="class">Damage</string>
+		<int name="physical">50</int>
+	</dict>
+	<dict>
+		<string name="class">DamagePenetration</string>
+		<dict name="nested"><string name="class">Other</string></dict>
+		<int name="armor">10</int>
+	</dict>
+</array>
+<array name="states"><dict><string name="name">state_guard</string><int name="armor">120</int></dict></array>`
+    const files = { 'actors/rotten/templar.unit': unit, 'players/wolf.unit': '<int name="armor">50</int>' }
+    const p = plan(files, ['hw2/actors/rotten/templar.unit', 'hw2/players/wolf.unit'], { defenceDivisor: 5 })
+    const out = textOf(p, 'hw2/actors/rotten/templar.unit')
+    expect([...out.matchAll(/name="(armor|res-\w+)">([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`)).toEqual([
+      'armor 40',
+      'res-fire 16',
+      'res-ice -2',
+      'res-poison %%def%%',
+      'armor 10',
+      'armor 24'
+    ])
+    expect(out).toContain('<int name="hp">3000</int>')
+    expect(out).toContain('<int name="physical">50</int>')
+    // a player class's own units, and any copy without a divisor, keep theirs
+    expect(textOf(p, 'hw2/players/wolf.unit')).toBe('<int name="armor">50</int>')
+    expect(textOf(plan(files, ['hw2/actors/rotten/templar.unit']), 'hw2/actors/rotten/templar.unit')).toContain('<int name="armor">200</int>')
+  })
+
   it('ships the textures a model names, beside it', () => {
     const fbx = [...enc.encode('\u0000\u0016crystal.png\u0000D:\\Projects\\HW2\\fx\\crystal.png\u0000')]
     const p = plan({ 'fx/a.effect': '<mesh src="fx/m/crystal.fbx"/>', 'fx/m/crystal.fbx': fbx, 'fx/m/crystal.png': [7] }, ['hw2/fx/a.effect'])

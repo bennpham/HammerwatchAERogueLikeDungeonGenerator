@@ -15,6 +15,16 @@ import { hw2SoundSource } from './sounds'
 const AE_CLASSES: ReadonlySet<string> = new Set(AE_SCRIPT_CLASSES)
 const AE_EVENTS: ReadonlySet<string> = new Set(AE_SOUND_EVENTS)
 
+/**
+ * What HW2's monsters' armor and resistances are divided by (copyPlan.ts
+ * scaleDefences). HW2 armors its late monsters for HW2's damage (Templars 200,
+ * Defenders and Footmen 120, the Rotten's poison and ice 200), and AE's players
+ * hit for 8–40 a hit (the HW2 builds too): ÷5 leaves a Templar taking 71% of a
+ * hit, not 33%, and still tougher than AE's monsters, which have none. The
+ * user's choice, 2026-12-16.
+ */
+export const HW2_DEFENCE_DIVISOR = 5
+
 /** AE's own files: its pack, else its extract; null when neither is readable. */
 export function aeBinSource(aePath: string): BinSource | null {
   if (aePath === '') return null
@@ -116,6 +126,7 @@ export function hw2CopyPlan(
     scripts: hw2Scripts(hw2.primary, ae),
     filePatches: HW2_FILE_PATCHES,
     sounds: hw2SoundSource(hw2.sfxBank, hw2.stringsBank),
-    dyeable: (path) => HW2_PLAYER_SHEET.test(path)
+    dyeable: (path) => HW2_PLAYER_SHEET.test(path),
+    defenceDivisor: HW2_DEFENCE_DIVISOR
   })
 }
