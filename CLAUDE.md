@@ -56,6 +56,7 @@ The full record is `.claude/skills/hammerwatch-ae-modding/references/DISCOVERY-L
 - **`PACKAGER.exe` needs Steam.** It stops on "Steam must be running" when it can't reach a Steam client: under wine or Proton, on Windows with Steam closed, and from a sandboxed shell. So the install packs `.h1c` files itself. Its compiled levels match PACKAGER's byte for byte, except for dict key order and its three hashes, which aren't known hashes of anything. PACKAGER is only a reference in tests now, and it exits 127 even on success.
 - **Lobbies** are hand-made AE editor levels: `docs/LOBBY-AUTHORING.md`. The user's `house` is the default.
 - **Hidden units:** a unit placed with `hidden: t` is shown by `HideUnit` State 2 (`NodeHideUnit`, action `show`), as Castle `level_12` reveals its portal. Hidden, it doesn't react to F.
+- **No timer with Malgar or Doombringer.** Malgar opens invisible and untargetable, and Doombringer is a long, high-health grind, so a floor or island clock runs out before either dies. Never time a floor, island or preset that may hold them (`docs/plans/hammerwatch-2-presets.md`).
 - **Collision comes from units alone.** Tiles block nothing, so a room cut out of a stock level must be closed by its own colliders; `tests/closure.ts` flood-fills it.
 
 ## Working here

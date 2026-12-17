@@ -1,11 +1,17 @@
 /**
- * Hammerwatch 2's Claude Generated presets: four dungeon runs and three
+ * Hammerwatch 2's Claude Generated presets: five dungeon runs and four
  * open-world ones, each built round one idea and starting on its tier's HW2
  * player preset (common.ts).
  *
  * The islands keep to the open-world family's safe limits
- * (config/worldCampaignPresets.ts): 256 tiles or smaller, at most one boss, a
- * camp hub, the default safe radius and no plateaus.
+ * (config/worldCampaignPresets.ts): 256 tiles or smaller, a camp hub, the
+ * default safe radius and no plateaus. They carry at most one boss, except
+ * Bounty Isles: its bosses are the point, and each takes its own site
+ * (world/objectives.ts `bossSiteIndexes`), as the World tab's Monster island.
+ *
+ * No timer here goes with Malgar or Doombringer: Malgar opens invisible and
+ * untargetable, Doombringer is a long grind, and a clock runs out on either
+ * (the user, 2026-12-16).
  */
 
 import { withGatewayLocks } from '../../../config/parameters'
@@ -41,22 +47,31 @@ function plates(levels: number, threats: MysteryPicks): Pick<DungeonParameters, 
   }
 }
 
+/** An arena: one boss drawn from `bosses`, or every boss of `lineup` at once. */
+interface ArenaDef {
+  theme: string
+  bosses: string[]
+  music: string
+  lineup?: Readonly<Record<string, number>>
+}
+
+/** `arena`'s fight on `tier`'s waves. */
+function arenaFight(tier: Hw2Tier, arena: ArenaDef): ReturnType<typeof bossFight> {
+  const base = { theme: arena.theme, waves: tierArenaWaves(tier), music: arena.music }
+  if (arena.lineup === undefined) return bossFight({ ...base, bossPool: [...arena.bosses] })
+  // bossCount kept at the lineup's total, as parameters.txt writes it back (stock Boss Rush)
+  const total = Object.values(arena.lineup).reduce((a, b) => a + b, 0)
+  return bossFight({ ...base, bossSelection: 'lineup', bossLineup: { ...arena.lineup }, bossCount: total })
+}
+
 /** A dungeon run on `tier`: one lobby, the floors, the boss-prep lobby, the arena. */
-function dungeonRun(
-  tier: Hw2Tier,
-  levels: number,
-  overrides: Partial<DungeonParameters>,
-  arena: { theme: string; bosses: string[]; music: string }
-): DungeonParameters {
+function dungeonRun(tier: Hw2Tier, levels: number, overrides: Partial<DungeonParameters>, arena: ArenaDef): DungeonParameters {
   return withGatewayLocks(
     campaign(levels, {
       levelOrder: actOrder(levels),
       lobbies: tierLobbies(tier),
       playerTweaks: tierPlayerTweaks(tier),
-      boss: {
-        enabled: true,
-        fights: [bossFight({ theme: arena.theme, bossPool: [...arena.bosses], waves: tierArenaWaves(tier), music: arena.music })]
-      },
+      boss: { enabled: true, fights: [arenaFight(tier, arena)] },
       ...overrides
     })
   )
@@ -107,6 +122,61 @@ function bossHunt(): DungeonParameters {
       levelLock: buttonLocks(Array.from({ length: levels }, () => 1))
     },
     { theme: 'hw2_obsidian', bosses: ['hw2_doombringer'], music: 'hw2_boss' }
+  )
+}
+
+// --- Pandemonium ----------------------------------------------------------------
+
+/**
+ * A tier's lobbies with 50% more gold: a run of boss packs costs more
+ * potions and upgrades than a run of single bosses. Gold stays a multiple of 500.
+ */
+function richLobbies(tier: Hw2Tier): ReturnType<typeof tierLobbies> {
+  return tierLobbies(tier).map((l) => ({ ...l, startingGold: Math.round((l.startingGold * 1.5) / 500) * 500 }))
+}
+
+/**
+ * Stock Pandemonium on an Endgame party: every floor a pack of bosses at once,
+ * AE's and HW2's together (Dace Arden with three of AE's Knights), then six in
+ * the arena with Judge Supreme at their head. No clock anywhere, so Malgar
+ * may come (the user: fine without a timer). Doombringer can't share an arena.
+ */
+function pandemonium(): DungeonParameters {
+  const packs: FloorBossDef[] = [
+    { floor: 0, boss: { hw2_sinkage: 1, boss_lich: 2 }, start: [['hw2_corsair_raider', 4]], death: [['hw2_corsair_captain', 2]] },
+    { floor: 1, boss: { hw2_dace_arden: 1, boss_knight: 3 }, start: [['hw2_thief_hunter', 3]], death: [['hw2_thief_chieftain', 1]] },
+    { floor: 2, boss: { hw2_shock_widow: 1, boss_seeress: 1, boss_eye: 1 }, start: [['hw2_spider_rotten', 4]], death: [['hw2_spider_black', 3]] },
+    { floor: 3, boss: { hw2_barrington: 1, hw2_malgar: 1, boss_warden: 1, boss_golem: 1 }, start: [['hw2_empire_templar', 1]], death: [['hw2_empire_sentry', 2]] },
+    { floor: 4, boss: { hw2_blight: 1, boss_vampire: 1, boss_wraith: 1 }, start: [['hw2_rotten_footman', 4]], death: [['hw2_rotten_templar', 1]] },
+    { floor: 5, boss: { hw2_judge_supreme: 1, boss_anubis: 1, boss_krilith: 1 }, start: [['hw2_archon_occultist', 2]], death: [['hw2_archon_advocate', 1]] }
+  ]
+  const levels = packs.length
+  return dungeonRun(
+    4,
+    levels,
+    {
+      foodMultiplier: 1.6,
+      themes: ['hw2_sewer', 'armory', 'hw2_cave_dark', 'hw2_thieves_tower', 'hw2_crypt', 'hw2_throne_room'],
+      levelMonsters: [
+        ['hw2_corsair_raider', 'hw2_corsair_captain', 'hw2_rotten_crawler', 'skeleton_lich'],
+        ['hw2_thief_chieftain', 'hw2_thief_hunter', 'mb_skeleton_guard#0', 'hw2_empire_templar'],
+        ['hw2_spider_rotten', 'hw2_worg_rotten', 'mb_bat', 'hw2_troll_shaman_rotten'],
+        ['hw2_empire_templar', 'hw2_empire_defender#1', 'mb_templar', 'hw2_archon_punisher#1'],
+        ['hw2_rotten_footman', 'hw2_rotten_warlock', 'hw2_shambler_rotten', 'mb_doomspawner'],
+        ['hw2_rotten_templar', 'hw2_archon_advocate', 'hw2_troll_ruler_rotten', 'mb_wizard']
+      ],
+      floorMusic: ['hw2_sewers', 'hw2_castle_city_night', 'hw2_spider_cave', 'hw2_thieves_tower', 'hw2_crypt', 'hw2_superbia_dungeon'],
+      levelBoss: levelBosses(packs),
+      lobbies: richLobbies(4),
+      ...plates(levels, [['Rot bloom', 3], ['Archon court', 2], ['Troll hunt', 2], ['Lich council', 2], ['Death orbs', 2]])
+    },
+    // the finale: Judge Supreme and the crew the floors brought, two Knights at their side
+    {
+      theme: 'hw2_obsidian',
+      bosses: [],
+      music: 'hw2_boss',
+      lineup: { hw2_judge_supreme: 1, hw2_dace_arden: 1, hw2_barrington: 1, hw2_sinkage: 1, boss_knight: 2 }
+    }
   )
 }
 
@@ -215,19 +285,56 @@ function siteBoss(boss: string): Partial<WorldDef> {
  * Islands, then the boss-prep lobby and the arena. A campaign with no floors
  * keeps one placeholder theme and pool, as parameters.txt reads it back.
  */
-function islands(tier: Hw2Tier, worlds: WorldDef[], arena: { theme: string; bosses: string[]; music: string }): DungeonParameters {
+function islands(tier: Hw2Tier, worlds: WorldDef[], arena: ArenaDef, overrides: Partial<DungeonParameters> = {}): DungeonParameters {
   const params = campaign(0, {
     themes: ['hw2_prison'],
     levelMonsters: [[...worlds[0].monsters]],
     levelOrder: [L(0), ...worlds.map((_, i) => W(i)), L(1), B(0)],
     lobbies: tierLobbies(tier),
     playerTweaks: tierPlayerTweaks(tier),
-    boss: {
-      enabled: true,
-      fights: [bossFight({ theme: arena.theme, bossPool: [...arena.bosses], waves: tierArenaWaves(tier), music: arena.music })]
-    }
+    boss: { enabled: true, fights: [arenaFight(tier, arena)] },
+    ...overrides
   })
   return withGatewayLocks({ ...params, world: { enabled: true, worlds } })
+}
+
+/** An island's bosses, every one at once: each takes its own site, spread round the island. */
+function bounty(lineup: Readonly<Record<string, number>>): Partial<WorldDef> {
+  const total = Object.values(lineup).reduce((a, b) => a + b, 0)
+  return { buttons: 0, bossCount: total, bossSelection: 'lineup', bossLineup: { ...lineup } }
+}
+
+/**
+ * Boss Hunt in the open, Pandemonium's way: three islands with no buttons,
+ * only a pack of bosses each, AE's and HW2's together, to track down. Then
+ * Doombringer, as Boss Hunt ends. No island has a timer, so Malgar may come.
+ */
+function bountyIsles(): DungeonParameters {
+  return islands(
+    4,
+    [
+      isle(192, {
+        biome: 'hw2_coast',
+        ...bounty({ hw2_sinkage: 1, boss_knight: 2, boss_lich: 1 }),
+        monsters: ['hw2_corsair_raider', 'hw2_corsair_captain', 'hw2_rotten_footman', 'hw2_boar_rotten', 'mb_maggot'],
+        music: 'hw2_paradise'
+      }),
+      isle(208, {
+        biome: 'hw2_highlands',
+        ...bounty({ hw2_dace_arden: 1, hw2_malgar: 1, boss_golem: 1, boss_warden: 1 }),
+        monsters: ['hw2_thief_chieftain', 'hw2_troll_ruler', 'hw2_troll_brute_rotten', 'hw2_worg_rotten', 'mb_ice_troll'],
+        music: 'hw2_highlands_day'
+      }),
+      isle(224, {
+        biome: 'hw2_night_woods',
+        ...bounty({ hw2_shock_widow: 1, hw2_blight: 1, boss_vampire: 1, boss_seeress: 1 }),
+        monsters: ['hw2_spider_rotten', 'hw2_worg_rotten', 'hw2_shambler_rotten', 'hw2_rotten_templar', 'mb_bat'],
+        music: 'hw2_outside_night'
+      })
+    ],
+    { theme: 'hw2_obsidian', bosses: ['hw2_doombringer'], music: 'hw2_boss' },
+    { lobbies: richLobbies(4) }
+  )
 }
 
 /** Pirates and crabs on two palm islands; Sinkage holds the second, Barrington the arena. */
@@ -339,6 +446,15 @@ export const HW2_CLAUDE_PRESETS: readonly ClaudePresetDef[] = [
     build: empireSiege
   },
   {
+    id: 'hw2-claude-pandemonium',
+    label: 'Pandemonium',
+    tier: 4,
+    world: false,
+    description:
+      'Six floors, each held by a pack of bosses at once, AE’s and HW2’s together: Sinkage and two Liches, Dace Arden and three Knights, Shock Widow with the Seeress and the Eye, Barrington and Malgar with the Warden and the Golem, Blight with the Vampire and the Wraith, then Judge Supreme with Anubis and Krilith. Six more in the arena, Judge Supreme at their head. 50% more gold in both lobbies.',
+    build: pandemonium
+  },
+  {
     id: 'hw2-claude-pirate-cove',
     label: 'Pirate Cove',
     tier: 2,
@@ -355,6 +471,15 @@ export const HW2_CLAUDE_PRESETS: readonly ClaudePresetDef[] = [
     description:
       'The rot from the crypt up to the throne room: every rotten thing HW2 has, corrupt vines and AE liches. Blight holds the last floor, and Judge Supreme the arena.',
     build: theRot
+  },
+  {
+    id: 'hw2-world-bounty-isles',
+    label: 'Bounty Isles',
+    tier: 4,
+    world: true,
+    description:
+      'Boss Hunt in the open: three islands with no buttons, only bosses to track down, four each, AE’s and HW2’s together. Sinkage, two Knights and the Lich on the coast; Dace Arden, Malgar, the Golem and the Warden in the highlands; Shock Widow, Blight, the Vampire and the Seeress in the night woods. Doombringer waits in the arena. 50% more gold in both lobbies.',
+    build: bountyIsles
   },
   {
     id: 'hw2-world-coastal-raid',

@@ -96,6 +96,34 @@ function newText(raw: string, found: Found): string | undefined {
   return write(raw, show(now), Math.abs(Number(raw) - show(old)) < 1e-6, field.type)
 }
 
+/**
+ * A number split across elements, as Hammerwatch 2's classes write it
+ * (`dagger-dmg` and `dagger-dmg__poison`, custom/hw2/classes): one field for
+ * its parts' total, which is what their text shows ("Damage: 38" for 19 and
+ * 19). Only where the parts are all there, one tier down too, or not at all.
+ */
+function elementTotals(fields: readonly DescribedField[]): DescribedField[] {
+  const out: DescribedField[] = []
+  for (const base of fields) {
+    if (base.name.includes('__')) continue
+    const parts = [base, ...fields.filter((f) => f.name.startsWith(`${base.name}__`))]
+    if (parts.length < 2) continue
+    const sum = (pick: (f: DescribedField) => number | undefined): number | undefined => {
+      const vs = parts.map(pick)
+      return vs.every((v) => v !== undefined) ? (vs as number[]).reduce((a, b) => a + b, 0) : undefined
+    }
+    out.push({
+      name: `${base.name}__total`,
+      type: parts.every((f) => f.type === 'int') ? 'int' : 'float',
+      stock: sum((f) => f.stock)!,
+      value: sum((f) => f.value)!,
+      stockBefore: sum((f) => f.stockBefore),
+      before: sum((f) => f.before)
+    })
+  }
+  return out
+}
+
 export function revalueDescription(text: string, fields: readonly DescribedField[]): string {
   if (fields.length === 0) return text
   const q = text.indexOf('?')
@@ -120,10 +148,11 @@ export function revalueDescription(text: string, fields: readonly DescribedField
     })
   }
   // literal text: only the fields that changed are looked for
-  const changed = fields.filter((f) => f.value !== f.stock || (f.before !== undefined && f.before !== f.stockBefore))
+  const all = [...fields, ...elementTotals(fields)]
+  const changed = all.filter((f) => f.value !== f.stock || (f.before !== undefined && f.before !== f.stockBefore))
   if (changed.length === 0) return text
   return text.replace(/(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)/g, (raw) => {
-    const found = find(raw, fields, {})
+    const found = find(raw, all, {})
     if (found === undefined || !changed.includes(found.field)) return raw
     return newText(raw, found) ?? raw
   })
