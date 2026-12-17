@@ -223,6 +223,33 @@ describe('planning a copy', () => {
     expect(p.errors).toEqual(["hw2/actors/troll.unit: needs the script class DashStrike, which AE doesn't have"])
   })
 
+  it("reads a player class's skill-file tag tests the AE way", () => {
+    const p = plan(
+      {
+        'players/warlock/skills/actions.sval':
+          '<loader>FloatingAction::LoadMultiple</loader>\n<array><dict><array name="conditional"><s>tag</s><s>has</s><a><s>enemy</s></a></array></dict></array>'
+      },
+      ['hw2/players/warlock/skills/actions.sval']
+    )
+    expect(textOf(p, 'hw2/players/warlock/skills/actions.sval')).toContain('<s>tag</s><a><s>enemy</s></a>')
+  })
+
+  it("keeps a player's summon on the player's team, which AE has", () => {
+    const p = plan(
+      {
+        'players/ranger/units/wolf.unit':
+          '<behavior class="PlayerOwnedStateActor">\n\t<string name="team">player</string>\n\t<string name="gore">wolf</string>\n</behavior>'
+      },
+      ['hw2/players/ranger/units/wolf.unit']
+    )
+    const t = textOf(p, 'hw2/players/ranger/units/wolf.unit')
+    expect(t).toContain('<string name="team">player</string>')
+    expect(t).not.toContain('gore')
+    // a monster's stays stripped (HW2's Empire soldiers turn `player` only in their boss's yield state)
+    const m = plan({ 'actors/footman.unit': '<behavior class="StateActorBehavior">\n\t<string name="team">player</string>\n</behavior>' }, ['hw2/actors/footman.unit'])
+    expect(textOf(m, 'hw2/actors/footman.unit')).not.toContain('team')
+  })
+
   it("ships the other game's sound effects as an .sbnk of .ogg files, keeping AE's and blanking the rest", () => {
     const sounds = {
       resolve: (event: string) =>
@@ -453,6 +480,44 @@ describe('planning a copy', () => {
     expect(textOf(p, 'hw2/a/boss.unit')).toBe('<state><bool name="immortal">false</bool></state><state><bool name="immortal">false</bool></state>')
     const stale = plan(files, ['hw2/a/boss.unit'], { filePatches: [{ ...patch, find: 'gone' }] })
     expect(stale.errors).toEqual(['hw2/a/boss.unit: a file patch no longer matches ("gone")'])
+  })
+
+  it("divides a monster's armor and resistances, not an attack's armor penetration", () => {
+    const unit = `%defblock ActorBehavior
+	<int name="hp">3000</int>
+	<int name="armor">200</int>
+	<int name="res-fire">80</int>
+	<int name="res-ice">-10</int>
+	<int name="res-poison">%%def%%</int>
+%endblock
+<array name="effects">
+	<dict>
+		<string name="class">Damage</string>
+		<int name="physical">50</int>
+	</dict>
+	<dict>
+		<string name="class">DamagePenetration</string>
+		<dict name="nested"><string name="class">Other</string></dict>
+		<int name="armor">10</int>
+	</dict>
+</array>
+<array name="states"><dict><string name="name">state_guard</string><int name="armor">120</int></dict></array>`
+    const files = { 'actors/rotten/templar.unit': unit, 'players/wolf.unit': '<int name="armor">50</int>' }
+    const p = plan(files, ['hw2/actors/rotten/templar.unit', 'hw2/players/wolf.unit'], { defenceDivisor: 5 })
+    const out = textOf(p, 'hw2/actors/rotten/templar.unit')
+    expect([...out.matchAll(/name="(armor|res-\w+)">([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`)).toEqual([
+      'armor 40',
+      'res-fire 16',
+      'res-ice -2',
+      'res-poison %%def%%',
+      'armor 10',
+      'armor 24'
+    ])
+    expect(out).toContain('<int name="hp">3000</int>')
+    expect(out).toContain('<int name="physical">50</int>')
+    // a player class's own units, and any copy without a divisor, keep theirs
+    expect(textOf(p, 'hw2/players/wolf.unit')).toBe('<int name="armor">50</int>')
+    expect(textOf(plan(files, ['hw2/actors/rotten/templar.unit']), 'hw2/actors/rotten/templar.unit')).toContain('<int name="armor">200</int>')
   })
 
   it('ships the textures a model names, beside it', () => {

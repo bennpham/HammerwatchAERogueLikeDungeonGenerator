@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { BIOME_DEFS, MONSTER_TYPES, MUSIC_TRACKS, THEME_DEFS } from '../../generator'
-import type { ClassModsState, Hw2Status } from '../../shared/ipc'
+import type { ClassModStatus, ClassModsState, Hw2Status } from '../../shared/ipc'
+import { Hw2BuildsDialog } from './Hw2BuildsDialog'
 
 interface LoadCustomDialogProps {
   hw2: Hw2Status | null
@@ -10,6 +11,8 @@ interface LoadCustomDialogProps {
   /** the workshop class mods found, and the ticked ones */
   classMods: ClassModsState
   onToggleClassMod: (id: string, enabled: boolean) => Promise<void>
+  /** tick or untick one class of a mod (a Hammerwatch 2 build), by scoped id */
+  onToggleClassModClass: (id: string, enabled: boolean) => Promise<void>
   onAddClassModFolder: () => Promise<void>
   onRemoveClassModFolder: (path: string) => Promise<void>
   onRefreshClassMods: () => Promise<void>
@@ -17,6 +20,19 @@ interface LoadCustomDialogProps {
 }
 
 const countHw2 = (defs: ReadonlyArray<{ id: string }>): number => defs.filter((d) => d.id.startsWith('hw2_')).length
+
+/** A checkbox that shows "some" (indeterminate) when only part of what it stands for is ticked. */
+function TriCheckbox(props: React.InputHTMLAttributes<HTMLInputElement> & { some: boolean }) {
+  const { some, ...rest } = props
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (box.current !== null) box.current.indeterminate = some
+  }, [some])
+  return <input ref={box} type="checkbox" {...rest} />
+}
+
+/** The builds of an HW2 class this campaign carries (none while the class is unticked). */
+const tickedBuilds = (m: ClassModStatus) => (m.enabled && m.ok ? m.classList.filter((c) => c.enabled) : [])
 
 /**
  * The header's blue "Load custom" button and its dialog (experimental). For
@@ -34,6 +50,7 @@ export function LoadCustomDialog({
   onUnload,
   classMods,
   onToggleClassMod,
+  onToggleClassModClass,
   onAddClassModFolder,
   onRemoveClassModFolder,
   onRefreshClassMods,
@@ -41,6 +58,10 @@ export function LoadCustomDialog({
 }: LoadCustomDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [working, setWorking] = useState(false)
+  // the HW2 class whose Builds… dialog is open, by mod id (its status stays current)
+  const [buildsOf, setBuildsOf] = useState<string | null>(null)
+  const hw2Mods = classMods.mods.filter((m) => m.origin === 'hw2')
+  const otherMods = classMods.mods.filter((m) => m.origin !== 'hw2')
   const close = () => dialog.current?.close()
   const run = (fn: () => Promise<void>) => async () => {
     setWorking(true)
@@ -51,7 +72,7 @@ export function LoadCustomDialog({
     }
   }
   const loaded = hw2?.ok === true
-  const classCount = classMods.loaded.reduce((n, m) => n + m.classes.length, 0)
+  const classCount = classMods.mods.reduce((n, m) => n + (classMods.loaded.some((l) => l.id === m.id) ? tickedBuilds(m).length : 0), 0)
   const label = [
     'Load custom',
     ...(loaded ? ['HW2'] : []),
@@ -123,6 +144,48 @@ export function LoadCustomDialog({
                 <code>docs/discovery/hammerwatch-2-spikes.md</code>.
               </p>
             )}
+            {loaded && hw2Mods.length > 0 && (
+              <details className="load-custom-hw2" open>
+                <summary>Hammerwatch 2 classes</summary>
+                <p className="preset-guide-note">
+                  HW2&apos;s five classes, four builds each, on AE&apos;s numbers. A ticked build is offered at character
+                  select and shows in the Player tab under <strong>Custom classes</strong>; the campaign carries its files.
+                  Open <strong>Builds…</strong> to read what each build plays like and pick which ones to offer.
+                </p>
+                <ul className="load-custom-mods">
+                  {hw2Mods.map((m) => {
+                    const on = tickedBuilds(m)
+                    return (
+                      <li key={m.id}>
+                        <div className="load-custom-hw2-row">
+                          <label>
+                            <TriCheckbox
+                              some={on.length > 0 && on.length < m.classList.length}
+                              checked={on.length > 0}
+                              disabled={disabled === true || working || !m.ok}
+                              onChange={(e) => void run(() => onToggleClassMod(m.id, e.target.checked))()}
+                            />
+                            <strong>{m.label.replace(/^Hammerwatch 2: /, '')}</strong>
+                            <span>
+                              {on.length} of {m.classList.length} builds
+                              {on.length > 0 && `: ${on.map((c) => c.name.replace(/^(HW2 )?[^-]+ - /, '')).join(', ')}`}
+                            </span>
+                          </label>
+                          <button type="button" disabled={disabled === true || !m.ok} onClick={() => setBuildsOf(m.id)}>
+                            Builds…
+                          </button>
+                        </div>
+                        {m.problems.map((p) => (
+                          <p key={p} className={m.ok ? 'load-custom-status' : 'load-custom-status bad'}>
+                            {m.ok ? 'Note' : "Can't load it"}: {p}.
+                          </p>
+                        ))}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </details>
+            )}
           </section>
 
           <section className="load-custom-source">
@@ -138,11 +201,11 @@ export function LoadCustomDialog({
               <code>players\classes_&lt;name&gt;.sval</code>, or a folder of such mods. Keep unpacked copies out of{' '}
               <code>&lt;AE&gt;\mods</code> when you also subscribe to them, or the game lists every class twice.
             </p>
-            {classMods.mods.length === 0 ? (
+            {otherMods.length === 0 ? (
               <p className="load-custom-status">No class mods found.</p>
             ) : (
               <ul className="load-custom-mods">
-                {classMods.mods.map((m) => (
+                {otherMods.map((m) => (
                   <li key={m.id}>
                     <label>
                       <input
@@ -200,6 +263,12 @@ export function LoadCustomDialog({
           </section>
         </div>
       </dialog>
+      <Hw2BuildsDialog
+        mod={hw2Mods.find((m) => m.id === buildsOf) ?? null}
+        onClose={() => setBuildsOf(null)}
+        onToggle={(id, enabled) => run(() => onToggleClassModClass(id, enabled))()}
+        disabled={disabled === true || working}
+      />
     </>
   )
 }

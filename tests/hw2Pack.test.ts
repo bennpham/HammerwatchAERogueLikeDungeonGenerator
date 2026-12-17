@@ -23,7 +23,7 @@ describe('packing files that arrive compiled', () => {
 
 describe('copying Hammerwatch 2 files for a campaign', () => {
   it('copies nothing for a stock campaign, and refuses HW2 content without HW2', () => {
-    expect(customFiles([], '', AE_ROOT, 'install')).toEqual({ files: [], note: '' })
+    expect(customFiles([], '', AE_ROOT, 'install')).toMatchObject({ files: [], note: '' })
     const none = customFiles(['hw2/tilesets/crypt_default.tileset'], '', AE_ROOT, 'install')
     expect(none.files).toEqual([])
     expect(none.error).toMatch(/load your Hammerwatch 2 folder with Load custom/)

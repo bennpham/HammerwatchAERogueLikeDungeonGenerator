@@ -1136,6 +1136,70 @@ button.custom:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* Load custom: the Hammerwatch 2 classes, one row per class, and its Builds… dialog */
+.load-custom-hw2 {
+  margin-top: 10px;
+}
+
+.load-custom-hw2 summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.load-custom-hw2-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.load-custom-hw2-row label {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.hw2-build-cards {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.hw2-build-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.hw2-build-card.off {
+  opacity: 0.6;
+}
+
+.hw2-build-name {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 15px;
+}
+
+.hw2-build-desc {
+  margin: 4px 0 0 22px;
+  font-size: 13px;
+}
+
+.hw2-build-skills {
+  margin: 6px 0 0 22px;
+  padding-left: 16px;
+  font-size: 13px;
+}
+
+.hw2-build-skills li {
+  margin: 2px 0;
+}
+
 /* Player tab: the heading above the class mods' classes, after AE's seven */
 .player-group-heading {
   margin: 18px 12px 0;

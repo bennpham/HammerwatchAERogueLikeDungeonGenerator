@@ -138,7 +138,7 @@ import { scaledMax } from '../boss/waves'
 import { validatePlayerTweaks as checkPlayerTweaks } from '../players/validate'
 import { STOCK_DATA, chainLevels, levelsKey, prunePlayerTweaks } from '../players/fields'
 import { playerDataFor } from '../players/content'
-import { isClassModId, modIdOfKey, realId } from '../players/mods'
+import { isClassModId, modIdOfKey, modOfId, modScoped, realId } from '../players/mods'
 import { addedCategory } from '../players/ladder'
 import { BRIGHTNESS_LEVELS, TORCH_DENSITIES, isBrightness, isTorchDensity } from '../lighting'
 import { MAX_ITEM_VENDOR_ODDS, SHOP_KIND_IDS, isShopKindId } from '../objects/vendorRoll'
@@ -2136,6 +2136,31 @@ function validateClassMods(
           `The class mod "${mod.id}" replaces ${mod.replaces.length === 1 ? 'one of the game’s own files' : `${mod.replaces.length} of the game’s own files`} ` +
           `(${mod.replaces.slice(0, 2).join(', ')}${mod.replaces.length > 2 ? ', …' : ''}) for every class, as it does with the mod enabled.` +
           (mod.replaces.some((r) => r.startsWith('scripts/')) ? ' One script that fails to compile stops every script in the scenario.' : '')
+      })
+    }
+  }
+  // the carried mods' classes left out: each one of theirs, droppable alone, never all of a mod
+  const omit = p.classModOmit ?? []
+  for (const entry of omit) {
+    const mod = carried.find((m) => m.id === modOfId(entry))
+    const c = mod?.classes.find((k) => k.id === realId(entry))
+    if (mod === undefined || c === undefined) {
+      errors.push({ field: 'classModOmit', message: `"${entry}" isn't a class of a class mod this campaign carries.` })
+      continue
+    }
+    const shares = c.block === undefined || mod.classes.some((o) => o !== c && o.file === c.file && o.block !== undefined && o.block.start <= c.block!.end && o.block.end >= c.block!.start)
+    if (shares) {
+      errors.push({
+        field: 'classModOmit',
+        message: `The class "${realId(entry)}" of "${mod.id}" can't be left out alone: its class file doesn't keep it on lines of its own.`
+      })
+    }
+  }
+  for (const mod of carried) {
+    if (mod.classes.length > 0 && mod.classes.every((c) => omit.includes(modScoped(mod.id, c.id)))) {
+      errors.push({
+        field: 'classModOmit',
+        message: `This campaign leaves out every class of "${mod.id}". Untick the mod instead, or keep one of its classes.`
       })
     }
   }

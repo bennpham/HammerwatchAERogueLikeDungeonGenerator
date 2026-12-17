@@ -86,3 +86,10 @@ Dragonslayer for S2.
 
 If S1 or S1b fails, the fallback is "the mod must be enabled": the scenario ships only the
 patched mod files, and the app warns that every player needs the mod ticked.
+
+## Leaving single classes out (2026-12-11) [EMITTED]
+
+- A campaign can carry a mod but not all its classes: `classModOmit` names the classes left out, as `<modId>~<classId>` (`hw2-wizard~hw2_wizard_fire`). Load custom writes it from the per-build ticks of the Hammerwatch 2 classes.
+- The install still ships the mod's whole `players/classes_<x>.sval`. The Players patch drops each omitted class's dict from it (a `drop` line edit over the dict's lines), so the game never sees that class. Its skill files still ship, unused.
+- Validation: each entry must be a class of a carried mod, and a mod can't have every class left out (untick the mod instead).
+- To check in game: BOOT-CHECKLIST #197.

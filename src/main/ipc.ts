@@ -38,7 +38,7 @@ import { detectHw2 } from './custom/hw2/detect'
 import { customFiles } from './custom/hw2/files'
 import type { ContentSource } from '../generator/custom/sources'
 import type { ClassModsState, Hw2Status } from '../shared/ipc'
-import { classModsState } from './custom/classMods/state'
+import { classModsState, withClassTicked, withHw2Loaded } from './custom/classMods/state'
 import { classModFiles, withClassModFiles } from './custom/classMods/files'
 
 /** The last successful generation, kept in main so exports don't re-send MBs over IPC. */
@@ -169,7 +169,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (!('files' in result)) return result
     const settings = loadSettings()
     // the Hammerwatch 2 files the campaign uses (Load custom), copied from the user's HW2
-    const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install')
+    const custom = customFiles(result.customAssets, settings.hw2Path, settings.hammerwatchPath, 'install', result.classMods)
     if (custom.error !== undefined) return { ok: false, message: custom.error }
     // the class mods it carries, whole, from the user's own copies
     const mods = classModFiles(result.classMods, settings.hammerwatchPath, settings.classModFolders, 'install')
@@ -183,7 +183,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       result.assetOverrides,
       descriptionFor(result),
       undefined,
-      mods.read
+      (path) => mods.read(path) ?? custom.read(path)
     )
     const note = `${custom.note}${mods.note}${files.note}`
     return installed.ok && note !== '' ? { ...installed, message: `${installed.message}${note}` } : installed
@@ -197,7 +197,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   const exportFiles = (result: Pick<DungeonResult, 'files' | 'assetOverrides' | 'customAssets' | 'classMods'>) => {
     const settings = loadSettings()
     const aePath = settings.hammerwatchPath
-    const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export')
+    const custom = customFiles(result.customAssets, settings.hw2Path, aePath, 'export', result.classMods)
     if (custom.error !== undefined) return { error: custom.error, files: [], note: '' }
     const mods = classModFiles(result.classMods, aePath, settings.classModFolders, 'export')
     if (mods.error !== undefined) return { error: mods.error, files: [], note: '' }
@@ -209,7 +209,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         note: ` Set the AE folder to include the power-shop fix${lost}; they are patched from the game's own files.${custom.note}${mods.note}${own.note}`
       }
     }
-    const patched = assetOverrideFiles(aePath, result.assetOverrides, mods.read)
+    const patched = assetOverrideFiles(aePath, result.assetOverrides, (path) => mods.read(path) ?? custom.read(path))
     return {
       files: [...own.files, ...patched.files],
       note: (patched.notes.length > 0 ? ` Note: ${patched.notes.join('; ')}.` : '') + custom.note + mods.note + own.note
@@ -316,9 +316,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
   // Load custom (experimental): the Hammerwatch 2 folder is kept even when
   // it isn't usable yet, so the dialog can show why
+  // loading a Hammerwatch 2 folder ticks all its classes' builds once; after
+  // that the ticks are the user's, so unticking them all sticks
   const setHw2 = (dir: string): Hw2Status | null => {
-    saveSettings({ ...loadSettings(), hw2Path: dir })
-    return dir === '' ? null : detectHw2(dir)
+    const status = dir === '' ? null : detectHw2(dir)
+    saveSettings(withHw2Loaded(loadSettings(), dir, status?.ok === true))
+    return status
   }
 
   ipcMain.handle('custom:pick-hw2-path', async (): Promise<Hw2Status | null> => {
@@ -344,6 +347,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       const others = settings.enabledClassMods.filter((m) => m !== id)
       saveSettings({ ...settings, enabledClassMods: enabled === true ? [...others, id] : others })
     }
+    return classModsNow()
+  })
+
+  // one class of a mod (a Hammerwatch 2 build): its mod follows, so the first
+  // class ticked ticks the mod and the last unticked unticks it
+  ipcMain.handle('custom:set-class-mod-class-enabled', (_event, id: unknown, enabled: unknown): ClassModsState => {
+    if (typeof id === 'string') saveSettings(withClassTicked(loadSettings(), classModsNow().mods, id, enabled === true))
     return classModsNow()
   })
 

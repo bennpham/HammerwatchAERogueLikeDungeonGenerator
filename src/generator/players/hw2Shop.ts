@@ -1,5 +1,6 @@
 import { STOCK_DATA, holdKey, levelsKey, unlockKey } from './fields'
 import type { PlayerData, PlayerTweaks } from './fields'
+import type { PlayerChain } from './model'
 import { addedFieldSpecs, canAddTiers } from './ladder'
 
 /**
@@ -66,6 +67,69 @@ export const GROWING_NUMBERS: ReadonlySet<string> = new Set([
   'combo-heal-buff',
   'combo-mana-buff'
 ])
+
+/**
+ * HW2 build ranks and talents (custom/hw2/classes) whose flat damage or healing
+ * grows past their ranks like AE's, by chain id. Their numbers aren't AE's
+ * names, and a name can mean a multiplier elsewhere (`dmg-mul` is Dark Pact's
+ * too), so only these chains' grow. The user's choice, 2026-12-16: the grenade
+ * and twin daggers first, then every skill read at runtime.
+ *
+ * Left out: multipliers, chances and costs; Shining Knight's armor and Blade
+ * Parry's block (too strong grown, the user); and skills whose ranks spawn a
+ * copy of their summon with the numbers written in (custom/hw2/classes/summons.ts:
+ * the wolf, the fiends, the Pressure Trap, Shadow Tendrils' stack), where an
+ * added rank would spawn the last rank's copy. Tests hold every entry to a
+ * real chain that names no baked copy.
+ */
+export const HW2_BUILD_GROWING: Readonly<Record<string, readonly string[]>> = {
+  // paladin
+  pal_mace_rank: ['dmg-mul'],
+  pal_judgement_rank: ['dmg-mul'],
+  pal_judgement_fire: ['fire-dmg'],
+  pal_hammer_wrath: ['proj-wrath-dmg'],
+  pal_pillars_rank: ['pillar-dmg'],
+  pal_zealous_onslaught_rank: ['physical-dmg'],
+  pal_zealous_onslaught_lance: ['lance-damage'],
+  pal_lawbringer_guilt: ['guilt-dmg'],
+  pal_shield_charge_armor: ['armor-dmg'],
+  pal_mace_flames: ['int-dmg'],
+  pal_lay_on_hands_rank: ['heal-amount'],
+  // ranger
+  ran_sword_rank: ['dmg-mul'],
+  ran_entangle_rank: ['area-dmg'],
+  ran_magic_arrows_ice: ['ice-dmg'],
+  ran_rain_of_arrows_lightning: ['lightning-dmg'],
+  ran_wind_weaver_rank: ['cyclone-dmg'],
+  // rogue
+  rog_grenade_rank: ['grenade-dmg', 'cluster-dmg'],
+  rog_twin_daggers_rank: ['dmg-mul', 'dmg-blackjack-mul'],
+  rog_lunge_rank: ['dash-damage'],
+  rog_shadow_step_rank: ['ambush-dmg'],
+  rog_smoke_cloud_poison: ['area-poison-dmg'],
+  rog_whirling_death_rank: ['whirl-dmg'],
+  rog_throwing_strong_arm: ['proj-str-dmg'],
+  // warlock
+  war_claws_rank: ['physical-dmg'],
+  war_claws_poison: ['poison-dmg'],
+  war_demons_tail_rank: ['physical-damage'],
+  war_demons_tail_lightning: ['lightning-dmg'],
+  war_ritual_rank: ['area-dmg'],
+  war_soul_vortex_rank: ['vortex-dmg', 'vortex-dmg__poison'],
+  war_soul_vortex_lightning: ['lightning-dmg'],
+  war_dagger_cleave: ['dagger-cleave-dmg', 'dagger-cleave-dmg__poison'],
+  war_dagger_rank: ['dagger-dmg__poison'],
+  // wizard
+  wiz_meteor_rank: ['meteor-dmg'],
+  wiz_frost_nova_rank: ['nova-damage'],
+  wiz_arc_lightning_rank: ['arc-damage'],
+  wiz_wall_rank: ['wall-dmg', 'wall-volatile-dmg']
+}
+
+/** Whether an added tier of `chain` raises its number `name`. */
+function grows(chain: PlayerChain, name: string): boolean {
+  return GROWING_NUMBERS.has(name) || HW2_BUILD_GROWING[chain.id]?.includes(name) === true
+}
 
 /**
  * The numbers an added tier keeps at the stock top: a chance (100% dodge is
@@ -137,9 +201,9 @@ export function hw2Shop(data: PlayerData = STOCK_DATA): PlayerTweaks {
     for (const chain of file.chains) {
       if (!canAddTiers(chain)) continue
       const numbers = addedFieldSpecs(chain).filter((s) => s.kind !== 'cost')
-      if (!numbers.some((s) => GROWING_NUMBERS.has(s.name))) continue
+      if (!numbers.some((s) => grows(chain, s.name))) continue
       out[levelsKey(chain.key)] = HW2_SHOP_TIERS
-      for (const s of numbers) if (!GROWING_NUMBERS.has(s.name)) out[holdKey(chain.key, s.name)] = 1
+      for (const s of numbers) if (!grows(chain, s.name)) out[holdKey(chain.key, s.name)] = 1
     }
   }
   return out

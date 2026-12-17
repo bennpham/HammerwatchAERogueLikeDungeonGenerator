@@ -74,6 +74,39 @@ export function addedTiers(chainKey: string, tweaks: PlayerTweaks, classId?: str
   return extendLadder(found.chain, chainLevels(chainKey, tweaks, data), effectiveBase(found.file, found.chain, tweaks, data, classId))
 }
 
+const NUMERALS: ReadonlyArray<[number, string]> = [
+  [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+  [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+]
+
+/** `n` in Roman numerals (1 → I, 14 → XIV). */
+export function toNumeral(n: number): string {
+  let out = ''
+  for (const [v, s] of NUMERALS) for (; n >= v; n -= v) out += s
+  return out
+}
+
+/** A Roman numeral's value, or undefined when it isn't one written the usual way. */
+function fromNumeral(s: string): number | undefined {
+  let n = 0
+  let rest = s
+  for (const [v, sym] of NUMERALS) while (rest.startsWith(sym)) {
+    n += v
+    rest = rest.slice(sym.length)
+  }
+  return rest === '' && n > 0 && toNumeral(n) === s ? n : undefined
+}
+
+/**
+ * A literal name that ends in a numeral, counted `by` on ("Grenade IV", 2 →
+ * "Grenade VI"); undefined when it ends in none.
+ */
+export function numeralName(name: string, by: number): string | undefined {
+  const m = /^(.*\s)([IVXLCDM]+)$/.exec(name)
+  const n = m === null ? undefined : fromNumeral(m[2])
+  return n === undefined ? undefined : `${m![1]}${toNumeral(n + by)}`
+}
+
 /** The buff an added tier applies: the template's buff, numbered on from it. */
 function buffName(buff: PlayerBuffLevel, stockLevels: number, tier: number): string {
   return `${buff.name}${buff.level + tier - stockLevels}`
@@ -126,6 +159,10 @@ export function chainLevelEdits(
     const edits: LineEdit[] = [...params]
     if (last.name !== undefined && /\?lvl=\d+/.test(last.name.text)) {
       edits.push({ line: last.name.line, kind: 'value', name: 'name', value: last.name.text.replace(/\?lvl=\d+/, `?lvl=${a.tier}`) })
+    } else if (last.name !== undefined) {
+      // a literal name counted in numerals ("Grenade IV", HW2's ranks) counts on
+      const named = numeralName(last.name.text, a.tier - stock)
+      if (named !== undefined) edits.push({ line: last.name.line, kind: 'value', name: 'name', value: named })
     }
     if (last.lvlLine !== undefined) edits.push({ line: last.lvlLine, kind: 'value', name: 'lvl', value: String(a.tier) })
     if (category !== undefined && last.categoryLine !== undefined) {

@@ -10,7 +10,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   writeDescription: false,
   hw2Path: '',
   classModFolders: [],
-  enabledClassMods: []
+  enabledClassMods: [],
+  disabledClassModClasses: []
 }
 
 function settingsPath(): string {

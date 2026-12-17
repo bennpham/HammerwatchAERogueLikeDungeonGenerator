@@ -125,6 +125,10 @@ export interface PlayerClass {
   modId?: string
   /** the name the class file gives (a class mod's), unless it is a localisation key */
   name?: string
+  /** the description the class file gives (a class mod's), unless it is a localisation key */
+  desc?: string
+  /** the lines of its dict in `file` (a class mod's), so a campaign can leave it out (`classModOmit`) */
+  block?: { start: number; end: number }
   /** the class's skill files, in classes.sval order, with the line naming each */
   skills: Array<{ path: string; line: number }>
   /** base-* numbers (health, mana, regen …) by name */

@@ -1814,3 +1814,63 @@ The whole report: `docs/discovery/hammerwatch-2-assets.md`. The in-game spikes:
   `installScenario` needs no longer timeout. `AE_SOUND_EVENTS` is scanned from the unpacked assets alone and
   misses six NPC voices the stock Shaftlocke `town.lvl` plays (`npc_male_6_positive`…); the stock-only check
   also accepts the events a stock lobby template plays.
+
+## 2026-12-08 — Hammerwatch 2 classes, the retry: AE's numbers (branch `hw2-classes-ae`)
+
+Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes-balance.md`.
+
+- `[VERIFIED]` source: the character selection (`scripts/GUI/CreateCharacterWindow.as`) shows a class's `desc`
+  through `Resources::GetString`, so a literal string works as a `.lang` key does; stock classes name
+  `.tut.h.<class>.desc`. Hovering one of a class's first six skills shows that skill file's root `alt-name` and
+  `alt-description` (`PlayerClass.as`; stock `wiz_fire_nova.sval` writes them right after `name`). HW2 skill
+  files have neither, which is why PR #25's builds showed a blank screen.
+- `[VERIFIED]` source: AE's `StatBasedDamage` reads only `str`/`dex`/`int` amounts, and AE classes have no
+  attributes, so HW2's attribute damage becomes a flat AE `Damage`. AE's `FetchData` falls back to custom stats,
+  and `AttribAdd` reads its regen with `GetParamVec2`.
+- `[EMITTED]` The HW2 builds sell AE-shaped: Skills 2 and 3 at their twin's price, each skill's HW2 ranks as one
+  `<id>_rank` talent at the twin's damage-upgrade prices, and talents at 500/1,200/2,000/3,000/4,000 by column
+  level, only in `off1`–`off5`/`def1`–`def5`. Reinstalled `dungeon_11300101`–`106` (BOOT-CHECKLIST #184–#187).
+- `[VERIFIED]` play + source (2026-12-08): AE's `PlayerTargetingHelper.as` draws a spot-aimed skill's target
+  (`TargetingMode::TargetAOE`, `Skills::PlayerSkillPosition`) from `temp/myran/target_aoe.effect`, and a
+  charged one's from `temp/myran/target_dir.effect`. Neither game ships those paths, so line 177 throws a null
+  pointer every frame and the player is frozen aiming. No stock AE skill aims that way. A scenario can ship the
+  effects at those paths (each HW2 class mod ships HW2's `effects/player/` pair there). Retest: BOOT-CHECKLIST #188.
+- `[VERIFIED]` play + source (2026-12-08): a player skill's `blocking` window (`ivec2`, ms into the cast) is all
+  that keeps the player's other skills from firing mid-cast. When another skill fires, `CancelOther`
+  (`PlayerTargetingHelper.as`) deactivates every non-toggle skill still casting, so a cast whose block starts after 0
+  dies to the next left click before its cast point. AE's own skills block from 0 (Meteor Strike `0 1000`).
+- `[VERIFIED]` source (2026-12-08): AE fires a spell's `castspell` modifier trigger on activation, but takes its mana at
+  the cast point (`UsePoints` in the skill's `Update`). Anything the trigger removes is gone before the cost is
+  paid. Elements: `DamageInfo` keeps each element apart, and `PlayerBase.as` multiplies each by the player's
+  `<Element>DamageMul`. Monsters subtract `res-<element>` (`CompositeActorProperties.as`), which no stock AE monster
+  sets. The player's own `Resistance*` stats are never read when the player takes damage.
+- `[VERIFIED]` source (2026-12-08): `tag has X` / `tag hasnt X` in a conditional is `CondActorTags`
+  (`Utils/Conditional.as`), which tests the target unit's own `tags`/`tag` param (`TagList.as`). Of AE's 333
+  monster units 100 carry any tag; none carries `beast`, `boss`, `superior` or `enemy`, and only two Shaftlocke
+  crawlers carry `undead`. So a ported skill gated on `tag has enemy` never fires against AE monsters, and one guarded
+  by `tag hasnt boss` fires on AE's bosses. `buff has tag X` (`CondCheckBuffTag`) reads buff tags and works. A
+  class-less dict in an `effects` list is a gate (`EffectListMod`): `only-actors`, then its conditionals, stop the
+  rest of the list. Buffs' `receive-crit-chance` is read (`ActorBuffDef.as`). Record: `docs/discovery/hw2-classes.md`
+  (the upgrade audit); BOOT-CHECKLIST #189.
+- `[VERIFIED]` source (2026-12-09): an `ActorBuffStackDef` (`Behaviors/Actors/ActorBuff.as`) reads its `timer` dict only
+  when present, so a stack with no `timer` never runs out on its own; `lose-effects` run when it's lost. A player's
+  health regen is `HealthRegen` (class `base-health-regen`, 0 for every stock class), raised by `Modifiers::AttribAdd`
+  `health-regen` (a `vec2`, lerped by a stack's intensity) or set by `AttribSet` (the priest's passive, 0.2–1.0).
+  Record: `docs/discovery/hw2-classes.md` (the Fire build); BOOT-CHECKLIST #190.
+- `[VERIFIED]` source (2026-12-10): AE never takes poison damage off health. `CompositeActorBehavior.Damage` and
+  `Player.as` subtract physical, fire, ice, lightning and pure only. AE's poisons are buffs (`tweak/buffs/buffs.sval`
+  `Warlock_poison`: 2.5 s, `Damage physical` every 500 ms, tag `poison`); re-applying the same buff def refreshes it
+  (`ActorBuffList.Add`), and a buff `category` keeps the highest `category-level`. A skill's `modifiers` array of
+  arrays is slots, each taken from the first layered level that sets it (`Modifiers.as` `LoadIModifiers`).
+  `Modifiers::Aura` and `CompositeActorAuraSkill` skip the caster. `Skills::Charge` with `stop-on-hit` false hits
+  each unit once and runs `finish-effects` at the end. Record: `docs/discovery/hw2-classes.md` (second play);
+  BOOT-CHECKLIST #194.
+- `[VERIFIED]` play + log (2026-12-11): a skill whose root has an empty `<array name="modifiers"></array>` while a
+  talent level has nested `modifiers` lists throws `Index out of bounds` in `LoadIModifiers` (`Modifiers.as:533`)
+  when the shop loads it; `LoadSkills` aborts and the player is never built (invisible, `RefreshScene` null
+  pointers, the shop freezing). Never emit an empty `modifiers` list in a skill.
+- `[VERIFIED]` source (2026-12-11): `Modifiers::TriggerEffect` applies its effects to the enemy unless
+  `target-self` is true (`TriggerEffect.as:54`, default false); a self heal or self buff needs it, as
+  `warlock_kill_heal.sval` sets it. Enemies aggro at `aggro-range` × the player's `TargetedRangeMul`
+  (`CompositeActorBehavior.as:870`; `Modifiers::PlayerTargetedRange` lowers it). Record:
+  `docs/discovery/hw2-classes.md` (sixth play); BOOT-CHECKLIST #195.

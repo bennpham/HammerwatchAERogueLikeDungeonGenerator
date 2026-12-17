@@ -610,7 +610,7 @@ export function generateDungeon(
     campaignName: scenarioId,
     files,
     assetOverrides: [
-      ...playerOverrides(params.playerTweaks ?? {}, playerDataFor(content, params.classMods ?? [])),
+      ...playerOverrides(params.playerTweaks ?? {}, playerDataFor(content, params.classMods ?? []), params.classModOmit ?? []),
       ...environmentOverrides(environments, params.brightness ?? 'brighter')
     ],
     customAssets: customAssetPaths(files),

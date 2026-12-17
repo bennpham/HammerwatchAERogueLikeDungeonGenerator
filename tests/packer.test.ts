@@ -21,6 +21,7 @@ import { lz4Compress, writeH1c } from '../src/main/h1c/write'
 import type { PackFile } from '../src/main/h1c/write'
 import { BIOME_IDS, defaultLobby, defaultWorld, generateDungeon } from '../src/generator'
 import { renderInfoXml } from '../src/generator/ae/scenario'
+import { sourceOfId } from '../src/generator/custom/sources'
 import { parseSval } from '../src/generator/ae/sval'
 import { applyEverythingFree, applyGroupFactor, playerOverrides, shopKey, skillKey, statKey } from '../src/generator/players'
 import type { DungeonResult, GeneratedFile } from '../src/generator'
@@ -341,13 +342,15 @@ describe.skipIf(!HAS_AE || process.env.HWAE_PACK !== '1')('packer — real insta
     }
   }, 180_000)
 
-  it('packs a world of every biome, and the stock rooms as lobbies', async () => {
+  it('packs a world of every AE biome, and the stock rooms as lobbies', async () => {
     const params = plainParameters()
     params.levels = 3
     params.themes = ['prison', 'prison', 'prison']
     params.levelMonsters = [['bat'], ['bat'], ['bat']]
     params.boss = { ...params.boss, enabled: false }
-    params.world = { enabled: true, worlds: BIOME_IDS.map((biome) => ({ ...defaultWorld(), biome })) }
+    // AE's own biomes: the Hammerwatch 2 ones need HW2 loaded (Load custom)
+    const biomes = BIOME_IDS.filter((b) => sourceOfId(b) === null)
+    params.world = { enabled: true, worlds: biomes.map((biome) => ({ ...defaultWorld(), biome })) }
     params.lobbies = [defaultLobby('sun_bazaar'), defaultLobby('shaftlocke_town'), defaultLobby('castle_bridge')]
     const result = generateDungeon(params, 99003) as DungeonResult
     expect(result.ok).toBe(true)

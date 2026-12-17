@@ -200,9 +200,15 @@ function descriptionEdits(
   return text === desc.text ? [] : [{ line: desc.line, kind: 'value', name: 'description', value: text }]
 }
 
-export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA): PlayerFileOverride[] {
+/**
+ * The files a campaign ships for its player edits, and for the class mods'
+ * classes it leaves out (`omit`, `classModOmit`): each dropped from its
+ * `classes_<x>.sval` by its dict's lines, so AE doesn't offer it.
+ */
+export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA, omit: readonly string[] = []): PlayerFileOverride[] {
   const tweaks = prunePlayerTweaks(raw, data)
-  if (Object.keys(tweaks).length === 0) return []
+  const left = new Set(omit)
+  if (Object.keys(tweaks).length === 0 && !data.classes.some((c) => left.has(c.id))) return []
   const out: PlayerFileOverride[] = []
 
   // which shared files a class forks: any class-scoped override of it
@@ -228,6 +234,11 @@ export function playerOverrides(raw: PlayerTweaks, data: PlayerData = STOCK_DATA
   for (const c of data.classes) {
     const file = c.file ?? CLASSES_PATH
     const edits = classEdits.get(file) ?? []
+    if (left.has(c.id) && c.block !== undefined) {
+      edits.push({ line: c.block.start, kind: 'drop', to: c.block.end })
+      classEdits.set(file, edits)
+      continue
+    }
     for (const [stat, v] of Object.entries(c.stats)) {
       const value = tweaks[statKey(c.id, stat)]
       if (value !== undefined) edits.push({ line: v.line, kind: 'value', name: stat, value: fmt(v.type, value) })

@@ -7,9 +7,9 @@ import type { DungeonResult } from '../src/generator'
 import { parseParametersTxt, serializeParametersTxt } from '../src/generator/config/configFile'
 import { parsePlayerSettingsTxt, serializePlayerSettingsTxt } from '../src/generator/config/playerSettingsFile'
 import type { ContentContext } from '../src/generator/custom/sources'
-import { skillKey, statKey } from '../src/generator/players'
+import { applyLineEdits, parseClasses, skillKey, statKey } from '../src/generator/players'
 import type { ClassModSnapshot } from '../src/generator/players'
-import { ALPHA, BETA } from './classModFixtures'
+import { ALPHA, BETA, classesFile } from './classModFixtures'
 import { plainParameters } from './params'
 
 const HEALTH = statKey('alpha~knight', 'base-health')
@@ -121,6 +121,65 @@ describe('class mods: generation', () => {
     const p = campaign(['alpha', 'beta'], { [HEALTH]: 150 })
     const a = generateDungeon(p, 4242, LOADED) as DungeonResult
     const b = generateDungeon(p, 4242, { sources: [], classMods: [ALPHA, BETA] }) as DungeonResult
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a))
+  })
+})
+
+// a mod of two classes, so one can be left out (`classModOmit`)
+const PAIR_FILE = 'players/classes_pair.sval'
+const PAIR_TEXT = (() => {
+  const one = classesFile('knight', 'Knight', ALPHA.classes[0].skills.map((s) => s.path)).split('\n')
+  const dict = one.slice(3, -1)
+  const squire = dict.map((l) => (/name="(id|unit|name)"/.test(l) ? l.replace(/knight/g, 'squire').replace('Knight', 'Squire') : l))
+  return [...one.slice(0, 3), ...dict, ...squire, '</array>'].join('\n')
+})()
+const PAIR: ClassModSnapshot = { ...ALPHA, id: 'pair', classes: parseClasses(PAIR_TEXT, { blocks: true }).map((c) => ({ ...c, file: PAIR_FILE })) }
+const WITH_PAIR: ContentContext = { sources: [], classMods: [PAIR] }
+
+function leaving(omit: string[], playerTweaks: Record<string, number> = {}) {
+  const p = campaign(['pair'], playerTweaks)
+  p.classModOmit = omit
+  return p
+}
+
+describe('class mods: leaving classes out (classModOmit)', () => {
+  it('round-trips the classes left out through parameters.txt, and refuses what isn’t a mod’s class', () => {
+    const text = serializeParametersTxt(leaving(['pair~squire']))
+    expect(text).toContain('classModOmit=pair~squire')
+    expect(parseParametersTxt(text).params.classModOmit).toEqual(['pair~squire'])
+    expect(serializeParametersTxt(campaign(['pair']))).not.toContain('classModOmit')
+    const parsed = parseParametersTxt('classModOmit=pair~squire,squire')
+    expect(parsed.params.classModOmit).toEqual(['pair~squire'])
+    expect(parsed.unknownKeys.join(' ')).toContain('squire')
+  })
+
+  it('takes a class of a carried mod, never one it doesn’t carry, nor every class of a mod', () => {
+    expect(validateParameters(leaving(['pair~squire']), WITH_PAIR).valid).toBe(true)
+    expect(messages(validateParameters(leaving(['pair~page']), WITH_PAIR).errors, 'classModOmit')).toEqual([
+      expect.stringContaining('"pair~page" isn\'t a class of a class mod this campaign carries')
+    ])
+    expect(messages(validateParameters(leaving(['pair~squire', 'pair~knight']), WITH_PAIR).errors, 'classModOmit')).toEqual([
+      expect.stringContaining('leaves out every class of "pair"')
+    ])
+  })
+
+  it('drops the class from its mod’s class file, beside the other class’s patches', () => {
+    const health = statKey('pair~knight', 'base-health')
+    const r = generateDungeon(leaving(['pair~squire'], { [health]: 150 }), 4242, WITH_PAIR) as DungeonResult
+    expect(r.ok).toBe(true)
+    const file = r.assetOverrides.find((o) => o.path === PAIR_FILE)!
+    const out = applyLineEdits(PAIR_TEXT, file.edits)
+    expect(out.missed).toEqual([])
+    expect(out.text).not.toContain('squire')
+    expect(out.text).toContain('<string name="id">knight</string>')
+    expect(out.text).toContain('<int name="base-health">150</int>')
+    expect(parseClasses(out.text).map((c) => c.id)).toEqual(['knight'])
+  })
+
+  it('patches the file for a class left out even with no player settings, the same every time', () => {
+    const a = generateDungeon(leaving(['pair~knight']), 4242, WITH_PAIR) as DungeonResult
+    expect(parseClasses(applyLineEdits(PAIR_TEXT, a.assetOverrides.find((o) => o.path === PAIR_FILE)!.edits).text).map((c) => c.id)).toEqual(['squire'])
+    const b = generateDungeon(leaving(['pair~knight']), 4242, WITH_PAIR) as DungeonResult
     expect(JSON.stringify(b)).toBe(JSON.stringify(a))
   })
 })

@@ -271,7 +271,8 @@ export function parseClassNames(text: string): Map<string, string> {
   return out
 }
 
-export function parseClasses(text: string): PlayerClass[] {
+/** A classes file's classes; with `blocks` (a class mod's), each dict's lines too, so a campaign can leave one out. */
+export function parseClasses(text: string, opts: { blocks?: boolean } = {}): PlayerClass[] {
   // the file is `<loader>…</loader><array>…</array>`: two top-level elements
   const doc = parseSval(`<doc>${text}</doc>`)
   const list = doc.children.find((c) => c.tag === 'array')
@@ -288,7 +289,14 @@ export function parseClasses(text: string): PlayerClass[] {
       const v = numberOf(svalGet(d, name))
       if (v !== undefined) stats[name] = v
     }
-    out.push({ id, skills, stats })
+    const desc = svalString(svalGet(d, 'desc'))?.trim()
+    out.push({
+      id,
+      skills,
+      stats,
+      ...(desc === undefined || desc === '' || desc.startsWith('.') ? {} : { desc }),
+      ...(opts.blocks !== true || d.line === undefined || d.endLine === undefined ? {} : { block: { start: d.line, end: d.endLine } })
+    })
   }
   return out
 }

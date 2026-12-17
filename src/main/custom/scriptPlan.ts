@@ -122,6 +122,104 @@ function patched(text: string, path: string, patches: readonly ScriptPatch[]): {
   return { text, unmatched }
 }
 
+/**
+ * How a meta-script registers a class as an SValue object (`scripts/SValueObjects.mas`:
+ * `AddWithId("FloatingAction", true)`). The engine then generates, at load, its
+ * `<Class>::LoadMultiple` loader and, with an id, `<Class>::Get`. AE's own list
+ * lacks HW2's FloatingAction, so a carried PerformFloatingAction.as calling
+ * `FloatingAction::Get` failed to compile and stopped every script (spike
+ * dungeon_11300101, 2026-11-30).
+ */
+export interface SvoSpec {
+  hasId: boolean
+  idWithFile: boolean
+  unpack: boolean
+}
+
+/** The classes a `.mas` file registers: `AddWithId(name, idWithFile?, unpack?)`, `Add(name, hasId?, idWithFile?, unpack?)`. */
+export function svoRegistrations(mas: string): Map<string, SvoSpec> {
+  const out = new Map<string, SvoSpec>()
+  const masked = maskScript(mas)
+  for (const m of masked.matchAll(/\b(AddWithId|Add)\s*\(/g)) {
+    // the literal is blanked in the masked text: read the call's arguments from the original
+    const close = mas.indexOf(')', m.index)
+    const args = mas.slice(m.index + m[0].length, close).split(',').map((a) => a.trim())
+    const name = /^"([\w:]+)"$/.exec(args[0] ?? '')?.[1]
+    if (name === undefined) continue
+    const flag = (i: number): boolean => args[i] === 'true'
+    out.set(name, m[1] === 'AddWithId' ? { hasId: true, idWithFile: flag(1), unpack: flag(2) } : { hasId: flag(1), idWithFile: flag(2), unpack: flag(3) })
+  }
+  return out
+}
+
+/** What AE's `scripts/SValueObjects.inc` `Add` generates for a class, as script text. */
+export function svoCode(fullName: string, spec: SvoSpec): string {
+  const parts = fullName.split('::')
+  const className = parts[parts.length - 1]
+  const outer = parts.slice(0, -1)
+  const l: string[] = [`// the SValue-object API ${fullName} has in Hammerwatch 2 (its SValueObjects.mas)`]
+  for (const n of outer) l.push(`namespace ${n} {`)
+  l.push(
+    `namespace ${className} {`,
+    `  array<${fullName}@> Instances;`,
+    `  void LoadSingle(SValue@ sv, const string &in filename) {`,
+    `    ${fullName}@ obj = null;`,
+    `    if (sv.GetType() == SValueType::Dictionary) {`,
+    `      auto svClassName = sv.GetDictionaryEntry("class");`,
+    `      string className = "${fullName}";`,
+    `      if (svClassName !is null && svClassName.GetType() == SValueType::String) {`,
+    `        className = svClassName.GetString();`,
+    `      }`,
+    `      if (className == "") {`,
+    `        PrintError("You forgot to specify the name of a class that inherits from ${fullName}!");`,
+    `        return;`,
+    `      }`,
+    `      @obj = cast<${fullName}>(InstantiateClass(className, sv));`,
+    `      if (obj is null) {`,
+    `        PrintError("Unable to instantiate class '" + className + "'. Did you forget to inherit from ${fullName}?");`,
+    `        return;`,
+    `      }`,
+    `    }`,
+    `    if (obj is null) {`,
+    `      @obj = ${fullName}(sv);`,
+    `    }`
+  )
+  if (spec.hasId) l.push(`    obj.SVO_Init(sv, filename, ${spec.idWithFile ? 'true' : 'false'});`, `    obj.SVO_Init_Post(sv);`)
+  if (spec.unpack) l.push(`    Reflect::UnpackObject(@obj, sv, true);`)
+  l.push(
+    `    Instances.insertLast(obj);`,
+    `  }`,
+    `  void LoadMultiple(SValue@ sv, const string &in filename) {`,
+    `    if (sv.GetType() != SValueType::Array) {`,
+    `      PrintError("SValue must be an array!");`,
+    `      return;`,
+    `    }`,
+    `    auto arr = sv.GetArray();`,
+    `    for (uint i = 0; i < arr.length(); i++) {`,
+    `      LoadSingle(arr[i], filename);`,
+    `    }`,
+    `  }`
+  )
+  if (spec.hasId) {
+    l.push(
+      `  ${fullName}@ Get(const string &in id) {`,
+      `    return Get(HashString(id));`,
+      `  }`,
+      `  ${fullName}@ Get(uint idHash) {`,
+      `    for (uint i = 0; i < Instances.length(); i++) {`,
+      `      if (Instances[i].m_idHash == idHash) {`,
+      `        return Instances[i];`,
+      `      }`,
+      `    }`,
+      `    return null;`,
+      `  }`
+    )
+  }
+  l.push('}')
+  for (let i = 0; i < outer.length; i++) l.push('}')
+  return l.join('\n') + '\n'
+}
+
 /** Bounds the walk; the nine HW2 bosses need about a dozen pieces. */
 export const MAX_SCRIPT_PIECES = 400
 
@@ -129,7 +227,9 @@ export function planScripts(
   classes: Iterable<string>,
   source: ScriptIndex,
   ae: ScriptBase,
-  patches: readonly ScriptPatch[] = []
+  patches: readonly ScriptPatch[] = [],
+  /** classes the other game registers as SValue objects and AE doesn't ({@link svoRegistrations}) */
+  svo: ReadonlyMap<string, SvoSpec> = new Map()
 ): ScriptPlan & { error?: string } {
   const theirsOnly = (name: string): boolean => !ae.names.has(name) && source.byName.has(name)
   const wholeOk = new Map<string, boolean>()
@@ -177,10 +277,20 @@ export function planScripts(
     })
 
   const missing: string[] = []
-  for (const cls of [...new Set(classes)].sort()) {
+  for (const named of [...new Set(classes)].sort()) {
+    // `Skills::Charge`: the namespace picks among same-named declarations
+    const parts = named.split('::')
+    const cls = parts[parts.length - 1]
+    const ns = parts.length > 1 ? parts[parts.length - 2] : null
     if (ae.names.has(cls)) continue
-    const defs = meant(cls, null, new Set()).length > 0 ? meant(cls, null, new Set()) : (source.byName.get(cls) ?? [])
-    if (defs.length === 0) missing.push(cls)
+    const qualified = ns === null ? [] : meant(cls, ns, new Set())
+    const defs =
+      qualified.length > 0
+        ? qualified
+        : meant(cls, null, new Set()).length > 0
+          ? meant(cls, null, new Set())
+          : (source.byName.get(cls) ?? [])
+    if (defs.length === 0) missing.push(named)
     for (const d of defs) ship(d.path, d.decl)
   }
   while (queue.length > 0) {
@@ -223,6 +333,21 @@ export function planScripts(
       }
     }
     compat = { path: COMPAT_PATH, text: parts.join('\n') }
+  }
+  // the SValue-object API of each carried class the other game's meta-scripts generate it for
+  const carried = [
+    ...[...wholeFiles].flatMap((p) => source.files.get(p)!.decls),
+    ...[...cut.entries()].filter(([p]) => !wholeFiles.has(p)).flatMap(([, ds]) => ds)
+  ]
+    .filter((d) => d.kind === 'class')
+    .map((d) => [...d.namespace, d.name].join('::'))
+  const generated = [...new Set(carried)]
+    .sort()
+    .filter((name) => svo.has(name))
+    .map((name) => svoCode(name, svo.get(name)!))
+  if (generated.length > 0) {
+    const head = compat === null ? '// Hammerwatch 2 declarations its scripts need and AE lacks.\n' : compat.text
+    compat = { path: COMPAT_PATH, text: [head, ...generated].join('\n') }
   }
   if (stale.length > 0) return { files, compat, missing, error: `script patches that no longer match: ${stale.join('; ')}` }
   return { files, compat, missing }
