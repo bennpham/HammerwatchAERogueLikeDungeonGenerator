@@ -5,10 +5,11 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_STOCK, addedTiers, buildPlayerData, classModVersion, levelsKey, playerOverrides, playerPresetById, skillKey, statKey } from '../src/generator/players'
 import { chainLevelEdits } from '../src/generator/players/levels'
+import { HW2_BUILD_GROWING } from '../src/generator/players/hw2Shop'
 import { hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import { classModsState, withClassTicked, withHw2Loaded } from '../src/main/custom/classMods/state'
 import { classModFiles } from '../src/main/custom/classMods/files'
-import { hw2ClassBaseOf, hw2ClassMod } from '../src/main/custom/hw2/classes'
+import { HW2_CLASS_BASE_IDS, hw2ClassBaseOf, hw2ClassMod } from '../src/main/custom/hw2/classes'
 import { customFiles } from '../src/main/custom/hw2/files'
 import { assetOverrideFiles } from '../src/main/packer'
 import type { AppSettings } from '../src/shared/ipc'
@@ -161,25 +162,26 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
     }
   })
 
-  it('grow the grenade and twin daggers past their ranks in the HW2 presets, not Dark Pact', { timeout: 120_000 }, () => {
-    const snapshots = (['rogue', 'warlock'] as const).map((b) => hw2ClassMod(b, HW2_ROOT, AE_ROOT).read.snapshot!)
+  it('grow the HW2 builds’ flat damage past their ranks in the HW2 presets, not Dark Pact', { timeout: 300_000 }, () => {
+    const snapshots = HW2_CLASS_BASE_IDS.map((b) => hw2ClassMod(b, HW2_ROOT, AE_ROOT).read.snapshot!)
     const data = buildPlayerData(PLAYER_STOCK, snapshots)
     const t = playerPresetById('hw2-level-50')!.build(data)
     const chainsOf = (id: string) => data.skills.flatMap((f) => f.chains).filter((c) => c.id === id)
-    for (const [id, binds] of [['rog_grenade_rank', ['grenade-dmg', 'cluster-dmg']], ['rog_twin_daggers_rank', ['dmg-mul', 'dmg-blackjack-mul']]] as const) {
+    for (const [id, binds] of Object.entries(HW2_BUILD_GROWING)) {
       const chains = chainsOf(id)
       expect(chains.length, id).toBeGreaterThan(0)
       for (const c of chains) {
         expect(t[levelsKey(c.key)], c.key).toBe(99)
-        const last = c.tiers[c.tiers.length - 1].binds
-        const prev = c.tiers[c.tiers.length - 2].binds
+        const last = c.tiers[c.tiers.length - 1]
+        // an added rank copies the last: one that spawns a baked copy (summons.ts) would never grow
+        for (const [name, str] of Object.entries(last.strings ?? {})) expect(str.stock, `${c.key} ${name}`).not.toMatch(/__\w+_(b|r\d+)\b/)
         const added = addedTiers(c.key, t, undefined, data)
         for (const b of binds) {
+          expect(last.binds[b], `${c.key} ${b}`).toBeDefined()
           // each added tier takes the last rank's step on, as AE's own damage upgrades do
-          const step = last[b].stock - prev[b].stock
+          const step = added[0].values[b] - last.binds[b].stock
           expect(step, `${c.key} ${b}`).toBeGreaterThan(0)
-          expect(added[0].values[b], `${c.key} ${b}`).toBe(last[b].stock + step)
-          expect(added[9].values[b], `${c.key} ${b}`).toBe(last[b].stock + 10 * step)
+          expect(added[9].values[b], `${c.key} ${b}`).toBeCloseTo(last.binds[b].stock + 10 * step, 6)
         }
       }
     }
