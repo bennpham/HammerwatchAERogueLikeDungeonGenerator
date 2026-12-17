@@ -55,5 +55,14 @@ Doombringer stays in arenas, and Archibald is offered nowhere: both rules come f
   - the Hammerwatch 2 Campaign: five acts of four floors, Sinkage to Blight or Doombringer;
   - the Castle, Shaftlocke and Desert throwbacks: four floors an act, with HW2 enemies by depth and an
     HW2 boss in each act's pool from act 2 on.
-- **Claude Generated:** Boss Hunt, Pirate Cove, The Rot, Empire Siege.
-- **Claude Generated Open World:** Coastal Raid, Highlands Expedition, Night Woods.
+- **Claude Generated:** Boss Hunt, Pirate Cove, The Rot, Empire Siege, Pandemonium (2026-12-16: a pack of AE and
+  HW2 bosses at once on every floor, a six-boss arena, half as much gold again).
+- **Claude Generated Open World:** Coastal Raid, Highlands Expedition, Night Woods, Bounty Isles (2026-12-16:
+  Boss Hunt in the open, four bosses an island and no buttons, Doombringer in the arena).
+
+Play notes (2026-12-16): Boss Hunt played well. Malgar is annoying but fine in a fight with no clock, so
+Pandemonium and Bounty Isles have him. Doombringer is a long grind but doable with a good party, so he stays.
+
+**Timers:** never put a floor or island timer where Malgar or Doombringer may stand. Malgar opens
+invisible and untargetable, and Doombringer has to be ground down, so the clock runs out first (the user,
+2026-12-16; `tests/hw2CampaignPresets.test.ts` checks every HW2 preset).

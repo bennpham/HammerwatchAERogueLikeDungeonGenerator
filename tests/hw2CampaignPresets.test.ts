@@ -13,7 +13,7 @@ import {
   worldList
 } from '../src/generator'
 import type { DungeonParameters, DungeonResult } from '../src/generator'
-import { floorBoss } from '../src/generator/config/parameters'
+import { floorBoss, worldBossCount } from '../src/generator/config/parameters'
 import { isKnownFloorPoolKey, isKnownMonsterKey, monsterCap, parseMonsterKey } from '../src/generator/objects/monsterTypes'
 import { TIER_PLAYER_PRESET, tierPlayerTweaks } from '../src/generator/custom/hw2/presets/common'
 import type { Hw2Tier } from '../src/generator/custom/hw2/presets/common'
@@ -254,6 +254,54 @@ describe('the Hammerwatch 2 campaign presets', () => {
       expect(tierOf(params)).toBe(4)
     })
 
+    it('Pandemonium: a pack of AE and HW2 bosses together on every floor, six in the arena, more gold', () => {
+      const params = campaignPresetById('hw2-claude-pandemonium')!.build()
+      for (let i = 0; i < params.levels; i++) {
+        const lineup = floorBoss(params, i)!.bossLineup ?? {}
+        const ids = Object.keys(lineup)
+        expect(Object.values(lineup).reduce((a, b) => a + (b ?? 0), 0), `floor ${i + 1}`).toBeGreaterThanOrEqual(3)
+        expect(ids.some((b) => b.startsWith('hw2_')) && ids.some((b) => b.startsWith('boss_')), `floor ${i + 1}`).toBe(true)
+      }
+      // Dace Arden and three Knights, the user's example
+      expect(floorBoss(params, 1)!.bossLineup).toEqual({ hw2_dace_arden: 1, boss_knight: 3 })
+      const [fight] = bossFights(params.boss)
+      expect(fight.arena.bossSelection).toBe('lineup')
+      expect(Object.values(fight.arena.bossLineup ?? {}).reduce((a, b) => a + (b ?? 0), 0)).toBe(6)
+      expect(fight.arena.bossLineup?.hw2_judge_supreme).toBe(1)
+      expect(params.lobbies.map((l) => l.startingGold)).toEqual([450000, 750000])
+      expect(tierOf(params)).toBe(4)
+    })
+
+    it('Bounty Isles: no buttons, four bosses an island, AE’s and HW2’s together, Doombringer in the arena', () => {
+      const params = campaignPresetById('hw2-world-bounty-isles')!.build()
+      for (const w of worldList(params.world)) {
+        expect(w.buttons).toBe(0)
+        expect(w.bossSelection).toBe('lineup')
+        const ids = Object.keys(w.bossLineup ?? {})
+        expect(Object.values(w.bossLineup ?? {}).reduce((a, b) => a + (b ?? 0), 0)).toBe(4)
+        expect(ids.some((b) => b.startsWith('hw2_')) && ids.some((b) => b.startsWith('boss_'))).toBe(true)
+      }
+      expect(bossFights(params.boss)[0].arena.bossPool).toEqual(['hw2_doombringer'])
+      expect(params.lobbies.map((l) => l.startingGold)).toEqual([450000, 750000])
+      expect(tierOf(params)).toBe(4)
+    })
+
+    it('never times a floor or island that Malgar or Doombringer may hold (a clock runs out on either)', () => {
+      const slow = ['hw2_malgar', 'hw2_doombringer']
+      for (const preset of HW2_CAMPAIGN_PRESETS) {
+        const params = preset.build()
+        for (let i = 0; i < params.levels; i++) {
+          const boss = floorBoss(params, i)
+          const ids = boss === undefined ? [] : [...boss.bossPool, ...Object.keys(boss.bossLineup ?? {})]
+          if (ids.some((b) => slow.includes(b))) expect(params.levelTimers?.[i]?.enabled ?? false, `${preset.id} floor ${i + 1}`).toBe(false)
+        }
+        for (const w of worldList(params.world)) {
+          const ids = [...w.bossPool, ...Object.keys(w.bossLineup ?? {})]
+          if ((w.bossCount ?? 1) > 0 && ids.some((b) => slow.includes(b))) expect(w.timer?.enabled ?? false, preset.id).toBe(false)
+        }
+      }
+    })
+
     it('keeps the open-world islands to the family’s safe limits, on HW2 biomes', () => {
       for (const preset of HW2_CAMPAIGN_PRESETS.filter((p) => p.section === 'claudeWorld')) {
         const worlds = worldList(preset.build().world)
@@ -261,7 +309,8 @@ describe('the Hammerwatch 2 campaign presets', () => {
         for (const w of worlds) {
           expect(w.biome.startsWith('hw2_'), preset.id).toBe(true)
           expect(Math.max(w.maxWidth, w.maxHeight), preset.id).toBeLessThanOrEqual(256)
-          expect(w.bossCount ?? 1, preset.id).toBeLessThanOrEqual(1)
+          // one boss an island, but Bounty Isles' bosses are the point: each takes its own site
+          expect(worldBossCount(w), preset.id).toBeLessThanOrEqual(preset.id === 'hw2-world-bounty-isles' ? 4 : 1)
           expect(w.hub, preset.id).toBe('camp')
           expect(w.plateaus ?? 0, preset.id).toBe(0)
         }
