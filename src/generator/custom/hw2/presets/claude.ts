@@ -128,7 +128,7 @@ function bossHunt(): DungeonParameters {
 // --- Pandemonium ----------------------------------------------------------------
 
 /**
- * A tier's lobbies at half as much gold again: a run of boss packs costs more
+ * A tier's lobbies with 50% more gold: a run of boss packs costs more
  * potions and upgrades than a run of single bosses. Gold stays a multiple of 500.
  */
 function richLobbies(tier: Hw2Tier): ReturnType<typeof tierLobbies> {
@@ -451,7 +451,7 @@ export const HW2_CLAUDE_PRESETS: readonly ClaudePresetDef[] = [
     tier: 4,
     world: false,
     description:
-      'Six floors, each held by a pack of bosses at once, AE’s and HW2’s together: Sinkage and two Liches, Dace Arden and three Knights, Shock Widow with the Seeress and the Eye, Barrington and Malgar with the Warden and the Golem, Blight with the Vampire and the Wraith, then Judge Supreme with Anubis and Krilith. Six more in the arena, Judge Supreme at their head. Half as much gold again in both lobbies.',
+      'Six floors, each held by a pack of bosses at once, AE’s and HW2’s together: Sinkage and two Liches, Dace Arden and three Knights, Shock Widow with the Seeress and the Eye, Barrington and Malgar with the Warden and the Golem, Blight with the Vampire and the Wraith, then Judge Supreme with Anubis and Krilith. Six more in the arena, Judge Supreme at their head. 50% more gold in both lobbies.',
     build: pandemonium
   },
   {
@@ -478,7 +478,7 @@ export const HW2_CLAUDE_PRESETS: readonly ClaudePresetDef[] = [
     tier: 4,
     world: true,
     description:
-      'Boss Hunt in the open: three islands with no buttons, only bosses to track down, four each, AE’s and HW2’s together. Sinkage, two Knights and the Lich on the coast; Dace Arden, Malgar, the Golem and the Warden in the highlands; Shock Widow, Blight, the Vampire and the Seeress in the night woods. Doombringer waits in the arena. Half as much gold again in both lobbies.',
+      'Boss Hunt in the open: three islands with no buttons, only bosses to track down, four each, AE’s and HW2’s together. Sinkage, two Knights and the Lich on the coast; Dace Arden, Malgar, the Golem and the Warden in the highlands; Shock Widow, Blight, the Vampire and the Seeress in the night woods. Doombringer waits in the arena. 50% more gold in both lobbies.',
     build: bountyIsles
   },
   {

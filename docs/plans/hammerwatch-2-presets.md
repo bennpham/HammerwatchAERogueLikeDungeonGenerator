@@ -56,7 +56,7 @@ Doombringer stays in arenas, and Archibald is offered nowhere: both rules come f
   - the Castle, Shaftlocke and Desert throwbacks: four floors an act, with HW2 enemies by depth and an
     HW2 boss in each act's pool from act 2 on.
 - **Claude Generated:** Boss Hunt, Pirate Cove, The Rot, Empire Siege, Pandemonium (2026-12-16: a pack of AE and
-  HW2 bosses at once on every floor, a six-boss arena, half as much gold again).
+  HW2 bosses at once on every floor, a six-boss arena, 50% more gold).
 - **Claude Generated Open World:** Coastal Raid, Highlands Expedition, Night Woods, Bounty Isles (2026-12-16:
   Boss Hunt in the open, four bosses an island and no buttons, Doombringer in the arena).
 
