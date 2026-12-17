@@ -23,6 +23,7 @@ import {
   unlockKey,
   validatePlayerTweaks
 } from '../src/generator/players'
+import { numeralName, toNumeral } from '../src/generator/players/levels'
 import { aeAssetsDir } from './aeInstall'
 
 const HW2_PRESETS = ['hw2-level-1', 'hw2-level-10', 'hw2-level-25', 'hw2-level-50']
@@ -142,5 +143,18 @@ describe.skipIf(aeAssetsDir() === null)('the Endgame preset, patched into the ga
       bytes += patched.text.length
     }
     expect(bytes).toBeLessThan(12 * 1024 * 1024)
+  })
+})
+
+describe('literal tier names past stock', () => {
+  it('count on in numerals, and leave other names alone', () => {
+    expect(numeralName('Grenade IV', 1)).toBe('Grenade V')
+    expect(numeralName('Grenade IV', 6)).toBe('Grenade X')
+    expect(numeralName('Twin Daggers VI', 93)).toBe('Twin Daggers XCIX')
+    expect(toNumeral(14)).toBe('XIV')
+    // no numeral, or letters that aren't one written the usual way
+    expect(numeralName('Elemental Flux', 1)).toBeUndefined()
+    expect(numeralName('Grenade IIII', 1)).toBeUndefined()
+    expect(numeralName('IV', 1)).toBeUndefined()
   })
 })

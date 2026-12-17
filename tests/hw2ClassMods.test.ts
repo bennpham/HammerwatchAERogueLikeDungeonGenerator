@@ -3,7 +3,8 @@
 // edits, and carried by the one HW2 copy, with the Players tab's patches landing
 // on the shipped skill files. Needs both installs.
 import { describe, expect, it } from 'vitest'
-import { PLAYER_STOCK, buildPlayerData, classModVersion, playerOverrides, playerPresetById, skillKey, statKey } from '../src/generator/players'
+import { PLAYER_STOCK, addedTiers, buildPlayerData, classModVersion, levelsKey, playerOverrides, playerPresetById, skillKey, statKey } from '../src/generator/players'
+import { chainLevelEdits } from '../src/generator/players/levels'
 import { hw2ClassModId, hw2VariantClassId, hw2VariantsOf } from '../src/generator/custom/hw2/classes/variants'
 import { classModsState, withClassTicked, withHw2Loaded } from '../src/main/custom/classMods/state'
 import { classModFiles } from '../src/main/custom/classMods/files'
@@ -158,6 +159,42 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
       const tier1 = t[skillKey(file.chains[0].key, 1, shift)]
       expect(tier1, kind).toBeGreaterThan(t[statKey(fire, stat)])
     }
+  })
+
+  it('grow the grenade and twin daggers past their ranks in the HW2 presets, not Dark Pact', { timeout: 120_000 }, () => {
+    const snapshots = (['rogue', 'warlock'] as const).map((b) => hw2ClassMod(b, HW2_ROOT, AE_ROOT).read.snapshot!)
+    const data = buildPlayerData(PLAYER_STOCK, snapshots)
+    const t = playerPresetById('hw2-level-50')!.build(data)
+    const chainsOf = (id: string) => data.skills.flatMap((f) => f.chains).filter((c) => c.id === id)
+    for (const [id, binds] of [['rog_grenade_rank', ['grenade-dmg', 'cluster-dmg']], ['rog_twin_daggers_rank', ['dmg-mul', 'dmg-blackjack-mul']]] as const) {
+      const chains = chainsOf(id)
+      expect(chains.length, id).toBeGreaterThan(0)
+      for (const c of chains) {
+        expect(t[levelsKey(c.key)], c.key).toBe(99)
+        const last = c.tiers[c.tiers.length - 1].binds
+        const prev = c.tiers[c.tiers.length - 2].binds
+        const added = addedTiers(c.key, t, undefined, data)
+        for (const b of binds) {
+          // each added tier takes the last rank's step on, as AE's own damage upgrades do
+          const step = last[b].stock - prev[b].stock
+          expect(step, `${c.key} ${b}`).toBeGreaterThan(0)
+          expect(added[0].values[b], `${c.key} ${b}`).toBe(last[b].stock + step)
+          expect(added[9].values[b], `${c.key} ${b}`).toBe(last[b].stock + 10 * step)
+        }
+      }
+    }
+    // the added ranks are named on: Grenade V, VI … (they all read "Grenade IV")
+    const file = data.skills.find((f) => f.path.endsWith('/saboteur/rog_grenade_saboteur.sval'))!
+    const grenade = file.chains.find((c) => c.id === 'rog_grenade_rank')!
+    expect(grenade.tiers.at(-1)!.name?.text).toBe('Grenade IV')
+    const names = chainLevelEdits(file, grenade, t, undefined, data)
+      .flatMap((e) => (e.kind === 'clone' ? e.edits : []))
+      .flatMap((e) => (e.kind === 'value' && e.name === 'name' ? [e.value] : []))
+    expect(names.slice(0, 3)).toEqual(['Grenade V', 'Grenade VI', 'Grenade VII'])
+    // Dark Pact's dmg-mul is a multiplier: its rank stays where HW2's ranks end
+    const pact = chainsOf('war_dark_pact_rank')
+    expect(pact.length).toBeGreaterThan(0)
+    for (const c of pact) expect(t[levelsKey(c.key)], c.key).toBeUndefined()
   })
 
   it('stop an install when HW2 is gone', () => {

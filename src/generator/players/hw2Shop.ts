@@ -1,5 +1,6 @@
 import { STOCK_DATA, holdKey, levelsKey, unlockKey } from './fields'
 import type { PlayerData, PlayerTweaks } from './fields'
+import type { PlayerChain } from './model'
 import { addedFieldSpecs, canAddTiers } from './ladder'
 
 /**
@@ -66,6 +67,22 @@ export const GROWING_NUMBERS: ReadonlySet<string> = new Set([
   'combo-heal-buff',
   'combo-mana-buff'
 ])
+
+/**
+ * HW2 build ranks (custom/hw2/classes) whose damage grows past their ranks like
+ * AE's, by chain id: their numbers aren't AE's names, and `dmg-mul` is also Dark
+ * Pact's multiplier, so only these chains' grow. The user's choice, 2026-12-16:
+ * the Saboteur's grenade and the rogue's twin daggers stopped at 72 and 23.
+ */
+export const HW2_BUILD_GROWING: Readonly<Record<string, readonly string[]>> = {
+  rog_grenade_rank: ['grenade-dmg', 'cluster-dmg'],
+  rog_twin_daggers_rank: ['dmg-mul', 'dmg-blackjack-mul']
+}
+
+/** Whether an added tier of `chain` raises its number `name`. */
+function grows(chain: PlayerChain, name: string): boolean {
+  return GROWING_NUMBERS.has(name) || HW2_BUILD_GROWING[chain.id]?.includes(name) === true
+}
 
 /**
  * The numbers an added tier keeps at the stock top: a chance (100% dodge is
@@ -137,9 +154,9 @@ export function hw2Shop(data: PlayerData = STOCK_DATA): PlayerTweaks {
     for (const chain of file.chains) {
       if (!canAddTiers(chain)) continue
       const numbers = addedFieldSpecs(chain).filter((s) => s.kind !== 'cost')
-      if (!numbers.some((s) => GROWING_NUMBERS.has(s.name))) continue
+      if (!numbers.some((s) => grows(chain, s.name))) continue
       out[levelsKey(chain.key)] = HW2_SHOP_TIERS
-      for (const s of numbers) if (!GROWING_NUMBERS.has(s.name)) out[holdKey(chain.key, s.name)] = 1
+      for (const s of numbers) if (!grows(chain, s.name)) out[holdKey(chain.key, s.name)] = 1
     }
   }
   return out
