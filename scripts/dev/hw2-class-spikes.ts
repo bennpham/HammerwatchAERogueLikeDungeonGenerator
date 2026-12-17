@@ -4,6 +4,7 @@
 // installed with the HW2 copy (hw2/files.ts customFiles).
 //
 //   node scripts/run-ts.mjs scripts/dev/hw2-class-spikes.ts [class…] [--dump <dir>] [--remove]
+//   node scripts/run-ts.mjs scripts/dev/hw2-class-spikes.ts --preset <campaign preset id>
 //
 //   dungeon_11300101  the HW2 wizard's four builds (Fire, Frost, Storm, Arcanist)
 //   dungeon_11300102  the ranger's (Beastmaster, Marksman, Wildwarden, Stalker)
@@ -13,13 +14,17 @@
 //   dungeon_11300106  all five classes' twenty builds at once (--all installs only this one): AE
 //                     lists every script compile error of a scenario together, so one launch
 //                     shows them all
+//   dungeon_11300107  --preset: a campaign preset (e.g. hw2-claude-boss-hunt) with all twenty
+//                     builds, as the app loads it with the HW2 classes ticked: its own gold, and
+//                     its player preset's settings for the builds too (presetModTweaks)
 //
 // Each starts with 100 000 gold, to buy every skill and talent. Name classes to install only
 // those. --dump <dir> writes one class's translated files and the copy's notes there instead
 // of installing. --remove deletes the .h1c files again.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { defaultParameters, generateDungeon } from '../../src/generator'
+import { campaignPresetById, defaultParameters, generateDungeon } from '../../src/generator'
+import { PLAYER_STOCK, buildPlayerData, playerPresetById, presetModTweaks } from '../../src/generator/players'
 import type { DungeonResult } from '../../src/generator'
 import { installScenario } from '../../src/main/packer'
 import { hw2CopyPlan } from '../../src/main/custom/hw2/copy'
@@ -32,9 +37,10 @@ const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/comm
 const HW2 = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
 const SEEDS: Record<Hw2ClassId, number> = { wizard: 11300101, ranger: 11300102, paladin: 11300103, rogue: 11300104, warlock: 11300105 }
 const ALL_SEED = 11300106
+const PRESET_SEED = 11300107
 
 if (process.argv.includes('--remove')) {
-  for (const seed of [...Object.values(SEEDS), ALL_SEED]) {
+  for (const seed of [...Object.values(SEEDS), ALL_SEED, PRESET_SEED]) {
     const p = join(AE, 'scenarios', `dungeon_${seed}.h1c`)
     if (existsSync(p)) {
       rmSync(p)
@@ -46,19 +52,29 @@ if (process.argv.includes('--remove')) {
 const args = process.argv.slice(2)
 const dumpAt = args.indexOf('--dump')
 const DUMP = dumpAt >= 0 ? args[dumpAt + 1] : null
-const asked = args.filter((a, i) => !a.startsWith('--') && (dumpAt < 0 || i !== dumpAt + 1)) as Hw2ClassId[]
+const presetAt = args.indexOf('--preset')
+const PRESET = presetAt >= 0 ? args[presetAt + 1] : null
+const asked = args.filter((a, i) => !a.startsWith('--') && (dumpAt < 0 || i !== dumpAt + 1) && (presetAt < 0 || i !== presetAt + 1)) as Hw2ClassId[]
 const ALL = args.includes('--all')
 const bases = ALL ? [] : asked.length > 0 ? asked : HW2_CLASS_BASE_IDS
 
 /** Generate a campaign carrying these HW2 class mods and install it, the app's way. */
-async function install(seed: number, which: readonly Hw2ClassId[]): Promise<void> {
+async function install(seed: number, which: readonly Hw2ClassId[], presetId?: string): Promise<void> {
   const snapshots = which.map((b) => {
     const m = hw2ClassMod(b, HW2, AE)
     if (m.read.snapshot === null) throw new Error(`${b}: ${m.read.problems.join('; ')}`)
     return m.read.snapshot
   })
-  const p = defaultParameters()
-  for (const l of p.lobbies) l.startingGold = 100_000
+  let p = defaultParameters()
+  if (presetId === undefined) for (const l of p.lobbies) l.startingGold = 100_000
+  else {
+    // as the app's applyPreset: the preset, the ticked mods, and its player preset's settings for them
+    const preset = campaignPresetById(presetId)
+    if (preset === undefined) throw new Error(`no campaign preset ${presetId}`)
+    p = preset.build()
+    const player = preset.playerPreset === undefined ? undefined : playerPresetById(preset.playerPreset)
+    if (player !== undefined) p.playerTweaks = { ...p.playerTweaks, ...presetModTweaks(player, buildPlayerData(PLAYER_STOCK, snapshots)) }
+  }
   p.classMods = which.map(hw2ClassModId)
   const gen = generateDungeon(p, seed, { sources: ['hw2'], classMods: snapshots })
   if (!gen.ok) throw new Error(`${seed}: ${gen.errors.join('; ')}`)
@@ -71,6 +87,10 @@ async function install(seed: number, which: readonly Hw2ClassId[]): Promise<void
   console.log(`${r.campaignName}: ${result.message}${custom.note}`)
 }
 
+if (PRESET !== null) {
+  await install(PRESET_SEED, HW2_CLASS_BASE_IDS, PRESET)
+  process.exit(0)
+}
 for (const base of bases) {
   const mod = hw2ClassMod(base, HW2, AE)
   if (mod.build === null || mod.read.snapshot === null) throw new Error(`${base}: ${mod.read.problems.join('; ')}`)
