@@ -1,7 +1,7 @@
 // Dev tool: install the Hammerwatch 2 spike scenarios (docs/discovery/hammerwatch-2-spikes.md)
 // into the local AE, through the app's own generate → copy → pack → install path.
 //
-//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--lobbies] [--remove]
+//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--lobbies] [--tours] [--pickups] [--remove]
 //
 //   dungeon_11260001  S1 + S3: HW2 themes, monsters and music on floors 1–3 (floor 2 on
 //                     default music, to hear AE's return), an HW2 arena and lobby track.
@@ -41,19 +41,32 @@
 //                     Throne Room before floor 1 and again before the fight (blue, then red
 //                     teleporter), 10 000 gold and one of each upgrade on the floor.
 //   dungeon_11290002  … Hammer Island's village, the same way.
-//                     Both keep their source in <AE>/editor/generated/<id>/, to open the lobby
+//   dungeon_11290003  … a tour of the five indoor rooms, one after another, then one floor
+//                     (--tours installs only these two).
+//   dungeon_11290004  … a tour of the six outdoor rooms, the same way.
+//                     All four keep their source in <AE>/editor/generated/<id>/, to open the lobby
 //                     levels (01_lobby1.lvl, …) in the AE editor.
+//   dungeon_11290005  Overlapping pickups (--pickups installs only this one): three throne rooms
+//                     heaped with gold and upgrades, then one floor. The script prints what the
+//                     gold and the Statistics page's pickups must read after each room.
 //   dungeon_11260003  S4: dungeon_11260001's campaign, but every texture taken compiled from
 //                     HW2's res/assets.bin and packed as is.
 //
 // Each up to 017 starts with the Hammerwatch 2 level-50 player preset, fully upgraded; the
 // preset spikes start on their own tier's player preset, as a player gets it.
 //
-// --remove deletes all twenty-five .h1c files (and description .txt files) again.
+// --remove deletes all twenty-eight .h1c files (and description .txt files) again.
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { applyEverythingFree, applyFullyUpgraded, campaignPresetById, defaultBossFight, shippedOrder, defaultDungeonBoss, defaultParameters, defaultWorld, generateDungeon, playerPresetById } from '../../src/generator'
 import type { DungeonParameters, DungeonResult, GeneratedFile } from '../../src/generator'
+import type { LobbyOptions } from '../../src/generator/config/parameters'
+import { HW2_ROOMS } from '../../src/generator/custom/hw2/lobbies'
+import { DIAMOND_VALUE, MAX_DIAMOND_COUNT, UPGRADE_KINDS, upgradeItemPath } from '../../src/generator/lobby/payout'
+import type { UpgradeCounts } from '../../src/generator/lobby/payout'
+import { LOBBY_TEMPLATES } from '../../src/generator/lobby/templates.generated'
+import { aeAssetsDir } from '../../tests/aeInstall'
+import { closureOf } from '../../tests/closure'
 import { parseSlotLabel } from '../../src/generator/campaign'
 import { installScenario } from '../../src/main/packer'
 import { customFiles } from '../../src/main/custom/hw2/files'
@@ -67,7 +80,7 @@ import { renderLevel } from '../../src/generator/ae/levelWriter'
 
 const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch Anniversary Edition'
 const HW2 = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
-const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023, 11290001, 11290002]
+const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023, 11290001, 11290002, 11290003, 11290004, 11290005]
 
 if (process.argv.includes('--remove')) {
   for (const seed of SEEDS) {
@@ -242,10 +255,11 @@ function compiledFiles(r: DungeonResult): GeneratedFile[] {
   })
 }
 
-async function install(seed: number, params: DungeonParameters, compiled: boolean, keepSource = false): Promise<void> {
+async function install(seed: number, params: DungeonParameters, compiled: boolean, keepSource = false, edit?: (files: GeneratedFile[]) => GeneratedFile[]): Promise<void> {
   const gen = generateDungeon(params, seed, content)
   if (!gen.ok) throw new Error(`${seed}: ${gen.errors.join('; ')}`)
   const r = gen as DungeonResult
+  if (edit !== undefined) r.files = edit(r.files)
   let extra: GeneratedFile[]
   if (compiled) extra = compiledFiles(r)
   else {
@@ -324,8 +338,143 @@ const LOBBY_SPIKES: Array<[room: string, music: string]> = [
   ['hw2_hammer_village', 'hw2_town_day']
 ]
 
-if (process.argv.includes('--lobbies')) {
+/** The rooms added 2026-12-23, by scenario: indoors, then outdoors, each on music that suits it. */
+const TOURS: ReadonlyArray<ReadonlyArray<[room: string, music: string]>> = [
+  [
+    ['hw2_black_tear_altar', 'hw2_crypt'],
+    ['hw2_waynes_hideout', 'hw2_thieves_tower'],
+    ['hw2_thieves_basement', 'hw2_thieves_tower'],
+    ['hw2_petersons_cellar', 'hw2_town_day'],
+    ['hw2_hammer_hideout', 'hw2_thieves_tower']
+  ],
+  [
+    ['hw2_aridara_altar', 'hw2_desert'],
+    ['hw2_bandit_camp', 'hw2_outside_day'],
+    ['hw2_summer_shore', 'hw2_paradise'],
+    ['hw2_mistdeep', 'hw2_fog_town'],
+    ['hw2_aventurine', 'hw2_town_day'],
+    ['hw2_sild', 'hw2_blackbarrow_day']
+  ]
+]
+
+/** One lobby after another (`edit` sets each one's payout), then a single floor with the orb. */
+function lobbiesThenFloor(rooms: ReadonlyArray<[room: string, music: string]>, edit: (i: number) => Partial<LobbyOptions>): DungeonParameters {
+  const p = defaultParameters()
+  p.levels = 1
+  p.boss = { ...p.boss, enabled: false }
+  p.lobbies = rooms.map(([preset, music], i) => ({ ...p.lobbies[0], preset, music, ...edit(i) }))
+  p.levelOrder = [...rooms.map((_, index) => ({ kind: 'lobby' as const, index })), { kind: 'floor' as const, index: 0 }]
+  return p
+}
+
+const each = (n: number): UpgradeCounts => Object.fromEntries(UPGRADE_KINDS.map((k) => [k, n])) as unknown as UpgradeCounts
+const tour = (rooms: (typeof TOURS)[number]): DungeonParameters => lobbiesThenFloor(rooms, () => ({ startingGold: 10_000, upgrades: each(1) }))
+
+//==============================================
+// Overlapping pickups
+//==============================================
+
+/** What each of AE's money pickups gives (`GiveGold` in items/pickups/money/*.unit). */
+const MONEY: Readonly<Record<string, number>> = {
+  coin_copper_small: 1, coin_copper_medium: 5, coin_copper_large: 10,
+  coin_silver_small: 3, coin_silver_medium: 13, coin_silver_large: 25,
+  coin_gold_small: 5, coin_gold_medium: 27, coin_gold_large: 42, coin_bonus_chest: 20,
+  diamond_small: 50, diamond_small_red: 100, diamond_small_gold: 1000,
+  diamond: 250, diamond_red: 500, diamond_gold: 2500
+}
+const RED = 'items/pickups/money/diamond_red.unit'
+
+interface Pile {
+  what: string
+  gold: number
+  /** px */
+  units: Array<{ path: string; x: number; y: number }>
+}
+
+/** `n` of each of `paths`, all on one pixel. */
+const stacked = (paths: readonly string[], n: number, x: number, y: number): Pile['units'] =>
+  paths.flatMap((path) => Array.from({ length: n }, () => ({ path, x, y })))
+
+/** The second room's piles, up the throne hall's carpet from the arrival. */
+function piles(): Pile[] {
+  const upgrades = UPGRADE_KINDS.map(upgradeItemPath)
+  const money = Object.keys(MONEY).map((m) => `items/pickups/money/${m}.unit`)
+  return [
+    { what: '500 red diamonds on one pixel', gold: 500 * 500, units: stacked([RED], 500, 0, -400) },
+    {
+      what: '1000 red diamonds, 40 x 25, 2 px apart',
+      gold: 1000 * 500,
+      units: Array.from({ length: 1000 }, (_, i) => ({ path: RED, x: -39 + 2 * (i % 40), y: -524 + 2 * Math.floor(i / 40) }))
+    },
+    { what: '25 of each of the 12 upgrades on one pixel', gold: 0, units: stacked(upgrades, 25, 0, -590) },
+    { what: '20 of each of the 16 coins and diamonds on one pixel', gold: 20 * Object.values(MONEY).reduce((a, b) => a + b, 0), units: stacked(money, 20, 0, -660) },
+    { what: '200 red diamonds and 5 of each upgrade on one pixel', gold: 200 * 500, units: [...stacked([RED], 200, 0, -730), ...stacked(upgrades, 5, 0, -730)] }
+  ]
+}
+
+/** Lay the piles in the second lobby, checking the party can stand on every one. */
+function layPiles(files: GeneratedFile[]): GeneratedFile[] {
+  const file = files.find((f) => /_lobby2\.lvl$/.test(f.path))
+  const assets = aeAssetsDir()
+  if (file === undefined || assets === null) throw new Error('pickups: no second lobby, or no AE extract to check it against')
+  const { level } = readLevel(file.content)
+  for (const p of piles()) for (const u of p.units) level.addUnit(u.path, u.x, u.y)
+  // the room as authored: a built lobby's arrival carries a StartID
+  const room = readLevel(LOBBY_TEMPLATES.find((t) => t.id === 'hw2_throne_room')!.lvl).level
+  const closure = closureOf(room, HW2_ROOMS.find((r) => r.id === 'hw2_throne_room')!.closedWithin, assets)
+  const out = level.units.filter((u) => u.path.startsWith('items/pickups/') && !closure.reaches(u.x, u.y))
+  if (out.length > 0) throw new Error(`pickups: ${out.length} out of reach, first at ${out[0].x},${out[0].y}`)
+  return files.map((f) => (f === file ? { ...f, content: renderLevel(level) } : f))
+}
+
+async function installPickups(seed: number): Promise<void> {
+  // the app's own payout, the piles, then the most gold the app allows
+  const payouts = [
+    { startingGold: 1_000_000, upgrades: each(10) },
+    { startingGold: 0, upgrades: each(0) },
+    { startingGold: MAX_DIAMOND_COUNT * DIAMOND_VALUE, upgrades: each(0) }
+  ]
+  const rooms = payouts.map((): [string, string] => ['hw2_throne_room', 'hw2_superbia_friendly'])
+  // what's read back from the levels as installed, not what was asked for
+  const counts: Array<{ gold: number; pickups: number }> = []
+  await install(seed, lobbiesThenFloor(rooms, (i) => payouts[i]), false, false, (files) => {
+    const laid = layPiles(files)
+    payouts.forEach((_, i) => {
+      const level = readLevel(laid.find((f) => f.path.endsWith(`_lobby${i + 1}.lvl`))!.content).level
+      const items = level.units.filter((u) => u.path.startsWith('items/pickups/'))
+      counts.push({ pickups: items.length, gold: items.reduce((sum, u) => sum + (MONEY[/money\/(\w+)\.unit$/.exec(u.path)?.[1] ?? ''] ?? 0), 0) })
+    })
+    return laid
+  })
+  for (const p of piles()) console.log(`  room 2: ${p.what}: ${p.units.length} pickups, ${p.gold} gold`)
+  let [gold, pickups] = [0, 0]
+  counts.forEach((c, i) => {
+    gold += c.gold
+    pickups += c.pickups
+    console.log(`  room ${i + 1}: ${c.pickups} pickups, ${c.gold} gold; so far ${pickups} pickups, ${gold} gold`)
+  })
+}
+
+async function installLobbies(): Promise<void> {
   for (const [i, [room, music]] of LOBBY_SPIKES.entries()) await install(SEEDS[23 + i], lobbyCampaign(room, music), false, true)
+}
+
+async function installTours(): Promise<void> {
+  for (const [i, rooms] of TOURS.entries()) await install(SEEDS[25 + i], tour(rooms), false, true)
+}
+
+if (process.argv.includes('--pickups')) {
+  await installPickups(SEEDS[27])
+  process.exit(0)
+}
+
+if (process.argv.includes('--tours')) {
+  await installTours()
+  process.exit(0)
+}
+
+if (process.argv.includes('--lobbies')) {
+  await installLobbies()
   process.exit(0)
 }
 
@@ -354,4 +503,6 @@ await install(SEEDS[14], floorBosses(['hw2_sinkage', 'hw2_shock_widow', 'hw2_dac
 await install(SEEDS[15], worldLineup(['hw2_sinkage', 'hw2_shock_widow', 'hw2_dace_arden', 'hw2_barrington']), false)
 await install(SEEDS[16], hw2ShopCampaign(), false)
 for (const [i, id] of PRESET_SPIKES.entries()) await install(SEEDS[17 + i], campaignPresetById(id)!.build(), false)
-for (const [i, [room, music]] of LOBBY_SPIKES.entries()) await install(SEEDS[23 + i], lobbyCampaign(room, music), false, true)
+await installLobbies()
+await installTours()
+await installPickups(SEEDS[27])
