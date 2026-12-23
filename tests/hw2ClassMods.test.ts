@@ -193,6 +193,14 @@ describe.skipIf(!HAS_HW2 || !HAS_AE)('HW2 class mods in Load custom and the inst
       .flatMap((e) => (e.kind === 'clone' ? e.edits : []))
       .flatMap((e) => (e.kind === 'value' && e.name === 'name' ? [e.value] : []))
     expect(names.slice(0, 3)).toEqual(['Grenade V', 'Grenade VI', 'Grenade VII'])
+    // half physical, half poison: the added ranks' text shows the real total, not the last rank's
+    const dagger = data.skills.find((f) => f.path.endsWith('/reaper/war_dagger_reaper.sval'))!
+    const damageText = (id: string) =>
+      chainLevelEdits(dagger, dagger.chains.find((c) => c.id === id)!, t, undefined, data)
+        .flatMap((e) => (e.kind === 'clone' ? e.edits : []))
+        .flatMap((e) => (e.kind === 'value' && e.name === 'description' ? [e.value.match(/Damage: (\d+)/)?.[1]] : []))
+    expect(damageText('war_dagger_rank').slice(0, 3)).toEqual(['44', '50', '56'])
+    expect(damageText('war_dagger_cleave').slice(0, 3)).toEqual(['17', '20', '23'])
     // Dark Pact's dmg-mul is a multiplier: its rank stays where HW2's ranks end
     const pact = chainsOf('war_dark_pact_rank')
     expect(pact.length).toBeGreaterThan(0)

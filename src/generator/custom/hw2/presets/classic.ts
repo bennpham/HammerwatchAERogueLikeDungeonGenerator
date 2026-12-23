@@ -22,10 +22,10 @@ import {
 } from './common'
 import type { Hw2Tier } from './common'
 
-/** A floor boss: one boss, a squad when the fight starts and another when it dies. */
+/** A floor boss, or a lineup of several by count; a squad when the fight starts and another when it dies. */
 export interface FloorBossDef {
   floor: number
-  boss: string
+  boss: string | Readonly<Record<string, number>>
   start: WaveEntry[]
   death: WaveEntry[]
 }
@@ -45,7 +45,12 @@ export function levelBosses(defs: readonly FloorBossDef[]): DungeonBoss[] | unde
   if (defs.length === 0) return undefined
   const last = Math.max(...defs.map((d) => d.floor))
   const bosses = Array.from({ length: last + 1 }, () => defaultDungeonBoss())
-  for (const d of defs) bosses[d.floor] = floorBoss({ [d.boss]: 1 }, floorTierAndDeathWaves(d.start, d.death))
+  for (const d of defs) {
+    const lineup = typeof d.boss === 'string' ? { [d.boss]: 1 } : { ...d.boss }
+    const total = Object.values(lineup).reduce((a, b) => a + b, 0)
+    // a lineup of several keeps its total as the count, as parameters.txt writes it back
+    bosses[d.floor] = floorBoss(lineup, floorTierAndDeathWaves(d.start, d.death), total === 1 ? {} : { bossCount: total })
+  }
   return bosses
 }
 

@@ -62,4 +62,16 @@ describe('revalueDescription', () => {
     const text = 'Increases bastard sword damage from 48 to 55.'
     expect(revalueDescription(text, [int('sword-dmg', 55, 76, 48, 69)])).toBe('Increases bastard sword damage from 69 to 76.')
   })
+
+  it('shows a number split across elements as its parts’ total, as HW2’s classes write it', () => {
+    // Soul Dagger VI: 19 physical and 19 poison, "Damage: 38"; VII adds 3 to each
+    const text = 'Ranks Soul Dagger up. Damage: 38. Cooldown: 0.15s.'
+    expect(revalueDescription(text, [int('dagger-dmg', 19, 22, 16, 19), int('dagger-dmg__poison', 19, 22, 16, 19)])).toBe(
+      'Ranks Soul Dagger up. Damage: 44. Cooldown: 0.15s.'
+    )
+    // a part's own number is still its own
+    expect(revalueDescription('Deals 19 and poisons for 12.', [int('a-dmg', 19, 22), int('a-dmg__poison', 12, 12)])).toBe('Deals 22 and poisons for 12.')
+    // no parts, no total: an unchanged text stays
+    expect(revalueDescription('Damage: 38.', [int('a-dmg', 19, 22), int('b-dmg', 19, 22)])).toBe('Damage: 38.')
+  })
 })
