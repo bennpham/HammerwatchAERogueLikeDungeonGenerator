@@ -102,3 +102,25 @@ export function dirOf(path: string): string {
   const i = path.lastIndexOf('/')
   return i < 0 ? '' : path.slice(0, i)
 }
+
+/** A `%defblock NAME ARG…` … `%endblock`: a template, its arguments written `%%ARG%%` inside it. */
+export interface BlockDef {
+  name: string
+  args: string[]
+  /** the span of the whole definition in the text */
+  start: number
+  end: number
+}
+
+const DEFBLOCK = /^[ \t]*%defblock[ \t]+(\S+)([^\r\n]*)$[\s\S]*?^[ \t]*%endblock/gm
+const BLOCK_CALL = /^[ \t]*%block[ \t]+(\S+)([^\r\n]*)$/gm
+
+/** The templates a text defines, and what each `%block NAME value…` line in it passes. */
+export function readBlocks(text: string): { defs: BlockDef[]; calls: Array<{ name: string; values: string[] }> } {
+  const live = maskComments(text)
+  const words = (s: string): string[] => (s.match(/"[^"]*"|\S+/g) ?? []).map((w) => w.replace(/"/g, ''))
+  return {
+    defs: [...live.matchAll(DEFBLOCK)].map((m) => ({ name: m[1], args: words(m[2]), start: m.index, end: m.index + m[0].length })),
+    calls: [...live.matchAll(BLOCK_CALL)].map((m) => ({ name: m[1], values: words(m[2]) }))
+  }
+}

@@ -1892,6 +1892,7 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   includes, never to the units it names. `tests/unitLoads.ts` reads a carried unit as the game does and lists what it
   wouldn't find; every HW2 copy test runs it.
 - `[VERIFIED]` play (2026-12-23): the Black Tear Altar lobby works (`dungeon_11290003`).
-- `[EMITTED]` (2026-12-23): the copier doesn't follow a path written with a `%block` argument (`%%SKULLUNIT%%`), so
-  Dace Arden's skull bombs and the thief bandits' throwing knives have never shipped. Not fixed: it would make
-  confirmed fights harder, so the user decides (`KNOWN_MISSING`, tests/hw2Install.ts).
+- `[EMITTED]` (2026-12-23): HW2 names some units through a template argument (`%defblock SkillThrowingKnives TYPE` …
+  `throwing_knife_%%TYPE%%.unit`, used as `%block SkillThrowingKnives poison`, often in another include). The copier
+  didn't follow those, so Dace Arden's skull bombs and the thief bandits' throwing knives never shipped and the attacks
+  did nothing. It does now (`namesOf`, copyPlan.ts), with HW2's damage: the user asked for both. BOOT-CHECKLIST #207.

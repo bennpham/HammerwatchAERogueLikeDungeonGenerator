@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Hammerwatch 2 file with a space in its name is now copied into the scenario.
 - A texture both games share is now copied when a Hammerwatch 2 piece looks for it beside itself. Without it, the level stopped on "Couldn't find texture".
+- Dace Arden's skull bombs and the thief bandits' throwing knives (Hammerwatch 2) now work. Their projectiles were never copied, so those attacks did nothing.
 - Units that share a template but each set their own projectile now all get it (Doombringer's rock shooters).
 
 ## [1.0.0] - 2026-12-01
