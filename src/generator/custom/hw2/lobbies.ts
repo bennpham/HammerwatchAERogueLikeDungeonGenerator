@@ -34,6 +34,8 @@ import {
   stall
 } from './lobbyKit'
 import type { FenceLine, Hw2Room, PrefabReader } from './lobbyKit'
+import { INTERIOR_ROOMS } from './lobbyInteriors'
+import { OUTDOOR_ROOMS } from './lobbyOutdoors'
 
 export { TREE_CLEARANCE } from './lobbyKit'
 export type { Hw2Room, PrefabReader } from './lobbyKit'
@@ -242,7 +244,8 @@ export const HW2_ROOMS: readonly Hw2Room[] = [
       "Castle Superbia's restored throne room from Hammerwatch 2: a red-carpeted hall with three stalls along each wall and the way on through the teleporter before the throne.",
     level: 'levels/fallowfields/superbia/restored_throne_room.lvl',
     clean: cleanThroneRoom,
-    closedWithin: grow(THRONE_ROOM_BOX, 32, 32)
+    closedWithin: grow(THRONE_ROOM_BOX, 32, 32),
+    gated: true
   },
   {
     id: 'hw2_hammer_village',
@@ -252,5 +255,7 @@ export const HW2_ROOMS: readonly Hw2Room[] = [
     level: 'levels/hammer_island/_region.lvl',
     clean: cleanVillage,
     closedWithin: grow(VILLAGE_BOX, 32, 32)
-  }
+  },
+  ...INTERIOR_ROOMS,
+  ...OUTDOOR_ROOMS
 ]

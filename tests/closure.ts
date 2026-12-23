@@ -151,6 +151,16 @@ export function unreached(level: AeLevel, closure: Closure): string[] {
   return out
 }
 
+/**
+ * The level with every door gone. HW2's doors swing open for whoever walks
+ * into them (`Door`, doodads/doors/), so a room must be closed without them.
+ */
+export function withDoorsOpen(level: AeLevel): AeLevel {
+  return Object.assign(Object.create(Object.getPrototypeOf(level)) as AeLevel, level, {
+    units: level.units.filter((u) => !/^(hw2\/)?doodads\/doors\//.test(u.path))
+  })
+}
+
 export function closureOf(level: AeLevel, box: Box, assets: string): Closure {
   const w = Math.ceil((box.x1 - box.x0) / CELL)
   const h = Math.ceil((box.y1 - box.y0) / CELL)

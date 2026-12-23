@@ -15,7 +15,7 @@ import { LOBBY_TEMPLATES } from '../src/generator/lobby/templates.generated'
 import { hw2CopyPlan } from '../src/main/custom/hw2/copy'
 import { AE_ROOT, HAS_AE, aeAssetsDir } from './aeInstall'
 import { HAS_HW2, HW2_CONTENT, HW2_ROOT } from './hw2Install'
-import { closureOf, unreached } from './closure'
+import { closureOf, unreached, withDoorsOpen } from './closure'
 
 /** What a cleaned room's scripts may be: the arrival and the stalls the cleanup adds. */
 const OWN_SCRIPTS = new Set(['LevelStart', 'UseTrigger', 'ShopArea'])
@@ -86,7 +86,8 @@ for (const room of HW2_ROOMS) {
     it('keeps none of HW2’s scripting, people or pickups', () => {
       const l = level()
       expect(l.scripts.filter((s) => !OWN_SCRIPTS.has(s.cls)).map((s) => s.cls)).toEqual([])
-      expect(l.units.filter((u) => /^hw2\/(actors|items|special)\//.test(u.path)).map((u) => u.path)).toEqual([])
+      // a boss arena's set pieces (the Black Tear Altar's bell and lantern stones) are doodads, kept under actors/
+      expect(l.units.filter((u) => /^hw2\/(actors\/(?!bosses\/[^/]+\/level\/)|items|special)\//.test(u.path)).map((u) => u.path)).toEqual([])
       // every HW2 path ships under hw2/; what isn't is AE's own (stalls, portal, pickups, light textures)
       expect(l.tileCells.flatMap((c) => c.datasets.map((d) => d.tileset)).filter((t) => !t.startsWith('hw2/'))).toEqual([])
     })
@@ -97,6 +98,8 @@ for (const room of HW2_ROOMS) {
       expect(closure.leak).toBeNull()
       expect(closure.reachesExit).toBe(true)
       expect(unreached(l, closure)).toEqual([])
+      // HW2's doors open for whoever walks into them
+      if (room.gated !== true) expect(closureOf(withDoorsOpen(l), room.closedWithin, aeAssetsDir() ?? '').leak).toBeNull()
     }, 120_000)
 
     it.skipIf(!HAS_AE || !HAS_HW2)('is carried whole by the install: every HW2 file it uses copies', () => {

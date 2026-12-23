@@ -28,6 +28,8 @@ export interface Hw2Room {
   clean(level: AeLevel, readPrefab: PrefabReader): AeLevel
   /** the box the importer flood-fills from the arrival (tests/closure.ts) */
   closedWithin: Box
+  /** a shut gate closes the room, one that opens only by script: the doors-open check doesn't apply */
+  gated?: boolean
 }
 
 /**
@@ -144,7 +146,8 @@ export function expandPrefabs(level: AeLevel, read: PrefabReader, keep: (path: s
  * props), whose `GiveItem` effect is HW2's item system.
  */
 const DROPPED = [
-  /^actors\//,
+  // its people; a boss arena's own set pieces (`actors/bosses/<boss>/level/`, doodads all) stay
+  /^actors\/(?!bosses\/[^/]+\/level\/)/,
   /^items\//,
   /^special\//,
   /^gui\//,
@@ -275,4 +278,60 @@ export function clearTreesOffFences(level: AeLevel, fences: readonly FenceLine[]
       else u.x = f.at + side * TREE_CLEARANCE
     }
   }
+}
+
+/** Lay `fences` in HW2's palisade. */
+export function layFences(level: AeLevel, fences: readonly FenceLine[]): void {
+  for (const f of fences) {
+    if (f.axis === 'h') fenceH(level, f.from, f.to, f.at)
+    else fenceV(level, f.at, f.from, f.to)
+  }
+}
+
+/** `cols` × `rows` spots from `x0, y0`, `step` px apart. */
+export function grid(x0: number, y0: number, cols: number, rows: number, step = 16): Array<readonly [number, number]> {
+  return Array.from({ length: rows }, (_, i) => row(x0, y0 + i * step, cols, step)).flat()
+}
+
+/** Grass, ferns and flowers: they block nothing, but a pickup among them is hard to see. */
+const PLANT = /^(hw2\/)?doodads\/terrain\/(grass_|clover|fern|flower_)/
+
+/** Keep one plant in `every`, by its place in the level: a region's fields, at a fraction of the units. */
+export function thinPlants(level: AeLevel, every: number): void {
+  let n = 0
+  const kept = (u: { path: string }): boolean => !PLANT.test(u.path) || n++ % every === 0
+  level.units = level.units.filter(kept)
+  level.statics = level.statics.filter(kept)
+}
+
+/** Where a room's own parts go, px. */
+export interface Furnishing {
+  arrival: readonly [number, number]
+  /** the teleporter out */
+  portal: readonly [number, number]
+  stalls: readonly Stall[]
+  diamonds: ReadonlyArray<readonly [number, number]>
+  /** one spot a kind, in `UPGRADE_KINDS` order */
+  upgrades: ReadonlyArray<readonly [number, number]>
+}
+
+/** How far round a stall, a pickup, the arrival and the teleporter plants are cleared, px. */
+const CLEARED = 22
+
+/**
+ * The last step of a cleanup: HW2's paths under `hw2/`, then AE's own parts,
+ * with the plants round each cleared.
+ */
+export function furnish(level: AeLevel, f: Furnishing): AeLevel {
+  hw2ify(level)
+  const spots = [f.arrival, f.portal, ...f.diamonds, ...f.upgrades, ...f.stalls.map((s) => [s.x, s.y] as const)]
+  const clear = (u: { path: string; x: number; y: number }): boolean =>
+    !PLANT.test(u.path) || !spots.some(([x, y]) => Math.hypot(u.x - x, u.y - y) < CLEARED)
+  level.units = level.units.filter(clear)
+  level.statics = level.statics.filter(clear)
+  level.addScript('LevelStart', f.arrival[0], f.arrival[1], [])
+  for (const s of f.stalls) addStall(level, s)
+  level.addUnit(PORTAL, f.portal[0], f.portal[1], { start: { kind: 'string', value: 'open' } })
+  addPayout(level, f.diamonds, f.upgrades)
+  return level
 }

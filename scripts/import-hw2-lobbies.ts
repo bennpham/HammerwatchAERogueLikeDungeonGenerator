@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { AE_ROOT, aeAssetsDir } from '../tests/aeInstall'
 import { HW2_ROOT } from '../tests/hw2Install'
-import { closureOf, unreached } from '../tests/closure'
+import { closureOf, unreached, withDoorsOpen } from '../tests/closure'
 import { binarySvalToText, levelText, readH1c } from '../src/main/h1c/read'
 import { hw2Sources } from '../src/main/custom/hw2/detect'
 import { readLevel } from '../src/generator/ae/levelReader'
@@ -89,10 +89,12 @@ for (const room of HW2_ROOMS.filter((r) => wanted.length === 0 || wanted.include
   const cleaned = readLevel(lvl).level
   const closure = closureOf(cleaned, room.closedWithin, aeAssetsDir() ?? '')
   const missed = unreached(cleaned, closure)
-  if (closure.leak !== null || !closure.reachesExit || missed.length > 0) {
+  // the rooms with a door of their own must hold with it open too; the throne room's gate only opens by script
+  const leak = closure.leak ?? (room.gated === true ? null : closureOf(withDoorsOpen(cleaned), room.closedWithin, aeAssetsDir() ?? '').leak)
+  if (leak !== null || !closure.reachesExit || missed.length > 0) {
     const why =
-      closure.leak !== null
-        ? `the party walks out at ${closure.leak.x},${closure.leak.y}`
+      leak !== null
+        ? `the party walks out at ${leak.x},${leak.y}`
         : !closure.reachesExit
           ? 'the exit is out of reach'
           : `out of reach: ${missed.join('; ')}`
