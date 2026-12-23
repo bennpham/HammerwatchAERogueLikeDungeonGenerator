@@ -14,7 +14,7 @@ finds both.
   bosses as fodder.
 - **Classic:** four tiers, one per HW2 player preset (level 1, 10, 25, 50), each with its own monsters
   and bosses. Plus HW2 twists on the four stock classics, in their own subsection.
-- **Campaign Mode:** a Hammerwatch 2 campaign from the level-1 preset, Hammer Island's village to start and the Restored Throne Room before each fight (2026-11-30; Classic Tiers too), gold enough to
+- **Campaign Mode:** a Hammerwatch 2 campaign from the level-1 preset, Hammer Island's village to start and an HW2 room before each fight (2026-11-30; Classic Tiers too; the rooms since 2026-12-23: "Rooms" below), gold enough to
   build up to HW2's bosses, and longer. Plus throwbacks to the Castle, Shaftlocke and Desert campaigns,
   made longer, with HW2 enemies and bosses on top.
 - **Claude Generated:** 4 dungeon presets (Boss Hunt among them: an Endgame party against a crowd of
@@ -41,6 +41,21 @@ HW2 monsters are sorted by HW2's own health (`actors/_actor_stats.inc`):
 **Gold.** The HW2 shop sells to tier 99, and its prices keep climbing. One class's health, mana, armor
 and main attack cost about 75 000 to tier 6, 200 000 to tier 10, 450 000 to tier 15, 800 000 to tier 20
 and 1 300 000 to tier 25.
+
+## Rooms
+
+Since 2026-12-23 the Classic Tiers and the Hammerwatch 2 Campaign each open and stop in rooms that suit what
+they fight. The twists and throwbacks keep their stock towns, and the Claude Generated presets keep their lobbies.
+
+| Tier | Starts in | Before the fight |
+|---|---|---|
+| 1 (pirates, Sinkage) | Hammer Island's village | the pirates' hideout |
+| 2 (thieves, Dace Arden) | Aventurine | the thieves' basement |
+| 3 (Shock Widow, Dace Arden, Malgar) | the ruins of Sild | the Black Tear Altar |
+| 4 (the rot, Judge Supreme, Blight, Doombringer) | Mistdeep | the Restored Throne Room |
+
+The campaign starts in Hammer Island's village, then stops before each act's fight in the pirates' hideout,
+Wayne's hideout, the thieves' basement, the ruins of Sild and the Restored Throne Room.
 
 Doombringer stays in arenas, and Archibald is offered nowhere: both rules come from the bosses work
 (`docs/plans/hammerwatch-2-bosses.md`).

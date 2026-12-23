@@ -1874,3 +1874,14 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   `warlock_kill_heal.sval` sets it. Enemies aggro at `aggro-range` × the player's `TargetedRangeMul`
   (`CompositeActorBehavior.as:870`; `Modifiers::PlayerTargetedRange` lowers it). Record:
   `docs/discovery/hw2-classes.md` (sixth play); BOOT-CHECKLIST #195.
+- `[EMITTED]` (2026-12-23) Eleven more HW2 rooms as lobbies (`custom/hw2/lobbyInteriors.ts`, `lobbyOutdoors.ts`). HW2's
+  doors (`behavior class="Door"`, `doodads/doors/`) swing open for whoever walks into them, so a room must be closed
+  with every door gone (`withDoorsOpen`, tests/closure.ts). A boss arena's set pieces are doodads kept under
+  `actors/bosses/<x>/level/`. BOOT-CHECKLIST #204, #205.
+- `[VERIFIED]` source (2026-12-23): HW2 and AE both have unit files with a space in their names (`doodads/generic/ruins
+  entrance_ne.unit`, AE's `doodads/doors/demon_barrier_v_cap_u .unit`). A scan for paths must not end one at a space
+  (`customAssetPaths`, generator/index.ts).
+- `[VERIFIED]` source (2026-12-23): a pickup applies on contact, once, then hides and is destroyed on its next update
+  (`Behaviors/Objects/Pickup.as`). `GiveGold` and `GiveUpgrade` always apply, and neither is capped; gold starts a new
+  game at 0. Every pickup adds one to the statistic `pickups-collected`, shown on the player menu's Statistics page.
+  `[UNVERIFIED]`: whether contacts are missed when hundreds overlap. BOOT-CHECKLIST #203.
