@@ -626,12 +626,13 @@ export function generateDungeon(
  * unique. Paths sit in quoted attributes and element text in the SVAL levels,
  * so a scan of the text finds units, tilesets, environments and sound banks
  * alike; a path is the run up to a quote, `<` or a `:` that names a bank entry.
+ * HW2 has file names with a space in them (`ruins entrance_ne.unit`).
  */
 export function customAssetPaths(files: readonly GeneratedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
     if (f.encoding === 'base64') continue
-    for (const m of f.content.matchAll(/(?<![\w/])hw2\/[^"<>:\s]+/g)) found.add(m[0])
+    for (const m of f.content.matchAll(/(?<![\w/])hw2\/[^"<>:\s]+(?: +[^"<>:\s]+)*/g)) found.add(m[0])
   }
   // a generated file is no install's to copy; the HW2 tracks its bank lists are
   for (const f of files) found.delete(f.path)

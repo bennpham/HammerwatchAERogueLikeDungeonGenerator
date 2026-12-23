@@ -6,7 +6,7 @@
  * file they use carried by the install.
  */
 import { describe, expect, it } from 'vitest'
-import { defaultParameters, generateDungeon } from '../src/generator'
+import { customAssetPaths, defaultParameters, generateDungeon } from '../src/generator'
 import type { DungeonResult } from '../src/generator'
 import { readLevel } from '../src/generator/ae/levelReader'
 import { HW2_ROOMS, NO_GROUND, TREE_CLEARANCE, VILLAGE_SCENERY, insideVillage, villageFences } from '../src/generator/custom/hw2/lobbies'
@@ -19,6 +19,14 @@ import { closureOf, unreached } from './closure'
 
 /** What a cleaned room's scripts may be: the arrival and the stalls the cleanup adds. */
 const OWN_SCRIPTS = new Set(['LevelStart', 'UseTrigger', 'ShopArea'])
+
+// Mistdeep, Aventurine and Sild stand on HW2's `ruins entrance_ne.unit`
+describe('the HW2 paths a level names', () => {
+  it('are read whole when a file name has a space in it', () => {
+    const content = '<array name="hw2/doodads/generic/ruins entrance_ne.unit"><string>hw2/tilesets/a.tileset</string></array>'
+    expect(customAssetPaths([{ path: 'levels/a.lvl', content }])).toEqual(['hw2/doodads/generic/ruins entrance_ne.unit', 'hw2/tilesets/a.tileset'])
+  })
+})
 
 describe("Hammer Island's village: the island past the fence", () => {
   const template = LOBBY_TEMPLATES.find((t) => t.id === 'hw2_hammer_village')
