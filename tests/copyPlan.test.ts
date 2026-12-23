@@ -18,6 +18,7 @@ import { AE_ROOT } from './aeInstall'
 import { HAS_HW2, HW2_CONTENT, HW2_ROOT, danglingPaths, hw2AssetsDir } from './hw2Install'
 import { plainParameters } from './params'
 import { layeredTiff } from './tiff'
+import { brokenLoads } from './unitLoads'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -63,6 +64,57 @@ function pngPixels(png: Uint8Array): Uint8Array {
 }
 
 const textOf = (p: ReturnType<typeof plan>, path: string) => dec.decode(p.files.find((f) => f.path === path)!.data)
+
+// HW2's water: the tileset names `doodads/ledges/___water/clear.png` in full, the ledges `./clear.png` ("Couldn't
+// find texture hw2/doodads/ledges/___water/clear.png", Wayne's hideout, 2026-12-23)
+describe('a texture both games have, named two ways', () => {
+  const source = {
+    'tilesets/water.tileset': '<tileset texture="doodads/water/clear.png"/>',
+    'doodads/water/edge.unit': '%replace TEXTURE.png clear.png\n%include "doodads/edge.inc"',
+    'doodads/edge.inc': '<sprite texture="./TEXTURE.png"/>',
+    'doodads/water/clear.png': [1, 2, 3]
+  }
+  const ae = mem({ 'doodads/water/clear.png': [1, 2, 3] })
+
+  it("is carried when a relative path needs it, whichever is read first", () => {
+    for (const roots of [['hw2/tilesets/water.tileset', 'hw2/doodads/water/edge.unit'], ['hw2/doodads/water/edge.unit', 'hw2/tilesets/water.tileset']]) {
+      const p = plan(source, roots, { ae })
+      expect(p.files.map((f) => f.path)).toContain('hw2/doodads/water/clear.png')
+      expect(p.keptAe).toEqual([])
+      expect(textOf(p, 'hw2/tilesets/water.tileset')).toContain('"hw2/doodads/water/clear.png"')
+      expect(brokenLoads(p.files, ae)).toEqual([])
+    }
+  })
+
+  it("stays AE's when only full paths name it", () => {
+    const p = plan(source, ['hw2/tilesets/water.tileset'], { ae })
+    expect(p.files.map((f) => f.path)).toEqual(['hw2/tilesets/water.tileset'])
+    expect(p.keptAe).toEqual(['doodads/water/clear.png'])
+  })
+
+  it('is missed by a unit when only AE has it at its own path', () => {
+    const p = plan(source, ['hw2/doodads/water/edge.unit'], { ae })
+    const without = p.files.filter((f) => !f.path.endsWith('clear.png'))
+    expect(brokenLoads(without, ae)).toEqual(['hw2/doodads/water/edge.unit: hw2/doodads/water/clear.png'])
+  })
+})
+
+// Doombringer's rock shooters: three units, one include, each with its own PROJUNIT
+describe('units one unit names, each with its own macro', () => {
+  it('each ship what their own macro names', () => {
+    const source = {
+      'a/boss.unit': '<string name="unit">a/one.unit</string><string name="unit">a/two.unit</string>',
+      'a/one.unit': '%replace PROJUNIT rock_1\n%include "a/shooter.inc"',
+      'a/two.unit': '%replace PROJUNIT rock_2\n%include "a/shooter.inc"',
+      'a/shooter.inc': '<string name="projectile">a/PROJUNIT.unit</string>',
+      'a/rock_1.unit': '<unit/>',
+      'a/rock_2.unit': '<unit/>'
+    }
+    const p = plan(source, ['hw2/a/boss.unit'])
+    expect(p.files.map((f) => f.path)).toEqual(expect.arrayContaining(['hw2/a/rock_1.unit', 'hw2/a/rock_2.unit']))
+    expect(brokenLoads(p.files, mem({}))).toEqual([])
+  })
+})
 
 describe('finding the paths a file names', () => {
   it('reads attributes, element text, includes and replaces, without their tails', () => {

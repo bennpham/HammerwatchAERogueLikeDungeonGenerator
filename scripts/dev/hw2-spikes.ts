@@ -341,11 +341,12 @@ const LOBBY_SPIKES: Array<[room: string, music: string]> = [
 /** The rooms added 2026-12-23, by scenario: indoors, then outdoors, each on music that suits it. */
 const TOURS: ReadonlyArray<ReadonlyArray<[room: string, music: string]>> = [
   [
-    ['hw2_black_tear_altar', 'hw2_crypt'],
     ['hw2_waynes_hideout', 'hw2_thieves_tower'],
     ['hw2_thieves_basement', 'hw2_thieves_tower'],
     ['hw2_petersons_cellar', 'hw2_town_day'],
-    ['hw2_hammer_hideout', 'hw2_thieves_tower']
+    ['hw2_hammer_hideout', 'hw2_thieves_tower'],
+    // confirmed 2026-12-23, so last
+    ['hw2_black_tear_altar', 'hw2_crypt']
   ],
   [
     ['hw2_aridara_altar', 'hw2_desert'],

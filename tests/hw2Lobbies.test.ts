@@ -12,15 +12,28 @@ import { readLevel } from '../src/generator/ae/levelReader'
 import { HW2_ROOMS, NO_GROUND, TREE_CLEARANCE, VILLAGE_SCENERY, insideVillage, villageFences } from '../src/generator/custom/hw2/lobbies'
 import { CELL, decodeRle, rleLength } from '../src/generator/ae/tiles'
 import { LOBBY_TEMPLATES } from '../src/generator/lobby/templates.generated'
-import { hw2CopyPlan } from '../src/main/custom/hw2/copy'
+import { aeBinSource, hw2CopyPlan } from '../src/main/custom/hw2/copy'
 import { AE_ROOT, HAS_AE, aeAssetsDir } from './aeInstall'
-import { HAS_HW2, HW2_CONTENT, HW2_ROOT } from './hw2Install'
+import { HAS_HW2, HW2_CONTENT, HW2_ROOT, danglingPaths } from './hw2Install'
 import { closureOf, unreached, withDoorsOpen } from './closure'
+import { brokenLoads } from './unitLoads'
 
 /** What a cleaned room's scripts may be: the arrival and the stalls the cleanup adds. */
 const OWN_SCRIPTS = new Set(['LevelStart', 'UseTrigger', 'ShopArea'])
 
 // Mistdeep, Aventurine and Sild stand on HW2's `ruins entrance_ne.unit`
+// asked 2026-12-23: a scenario carries only what its own levels use
+describe('a run with Hammerwatch 2 loaded and no HW2 room picked', () => {
+  it('carries nothing of HW2, and one that picks a room carries only that room', () => {
+    const p = defaultParameters()
+    const assets = (): string[] => (generateDungeon(p, 4242, HW2_CONTENT) as DungeonResult).customAssets
+    expect(assets()).toEqual([])
+    p.lobbies = p.lobbies.map((l) => ({ ...l, preset: 'hw2_petersons_cellar' }))
+    const cellar = LOBBY_TEMPLATES.find((t) => t.id === 'hw2_petersons_cellar')!
+    expect(assets()).toEqual(customAssetPaths([{ path: 'x.lvl', content: cellar.lvl }]))
+  })
+})
+
 describe('the HW2 paths a level names', () => {
   it('are read whole when a file name has a space in it', () => {
     const content = '<array name="hw2/doodads/generic/ruins entrance_ne.unit"><string>hw2/tilesets/a.tileset</string></array>'
@@ -110,6 +123,9 @@ for (const room of HW2_ROOMS) {
       const plan = hw2CopyPlan(HW2_ROOT, AE_ROOT, (r as DungeonResult).customAssets)!
       expect(plan.errors).toEqual([])
       expect(plan.files.length).toBeGreaterThan(0)
+      // nothing the game would stop on with "Couldn't find …"
+      expect(danglingPaths(plan, AE_ROOT)).toEqual([])
+      expect(brokenLoads(plan.files, aeBinSource(AE_ROOT)!)).toEqual([])
       // no HW2 script rides along: one that didn't compile in AE would stop every script of the run
       expect(plan.files.filter((f) => f.path.startsWith('scripts/')).map((f) => f.path)).toEqual([])
     }, 120_000)

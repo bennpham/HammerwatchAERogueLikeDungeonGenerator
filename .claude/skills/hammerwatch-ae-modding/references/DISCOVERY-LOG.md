@@ -1885,3 +1885,13 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   (`Behaviors/Objects/Pickup.as`). `GiveGold` and `GiveUpgrade` always apply, and neither is capped; gold starts a new
   game at 0. Every pickup adds one to the statistic `pickups-collected`, shown on the player menu's Statistics page.
   `[UNVERIFIED]`: whether contacts are missed when hundreds overlap. BOOT-CHECKLIST #203.
+- `[VERIFIED]` play + log (2026-12-23): a relative path in a carried unit (`./clear.png`) is looked for only under the
+  scenario's prefix, even when AE has the same file at its own path: "Couldn't find texture hw2/doodads/ledges/___water/
+  clear.png", an error box and no level (Wayne's hideout). So a texture both games share can stay AE's only while every
+  carried file names it in full (copyPlan.ts `sameInAe`). `%replace` macros belong to the unit being loaded and its
+  includes, never to the units it names. `tests/unitLoads.ts` reads a carried unit as the game does and lists what it
+  wouldn't find; every HW2 copy test runs it.
+- `[VERIFIED]` play (2026-12-23): the Black Tear Altar lobby works (`dungeon_11290003`).
+- `[EMITTED]` (2026-12-23): the copier doesn't follow a path written with a `%block` argument (`%%SKULLUNIT%%`), so
+  Dace Arden's skull bombs and the thief bandits' throwing knives have never shipped. Not fixed: it would make
+  confirmed fights harder, so the user decides (`KNOWN_MISSING`, tests/hw2Install.ts).
