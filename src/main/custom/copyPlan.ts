@@ -21,7 +21,7 @@
  * behaviour names a script class AE doesn't have can't run, which is an error.
  */
 
-import { dirOf, extractRefs, isTextAsset, maskComments, resolveRelative } from './refs'
+import { dirOf, extractRefs, isTextAsset, maskComments, readBlocks, resolveRelative } from './refs'
 import { binarySvalToText } from '../h1c/read'
 import type { Ref } from './refs'
 import { bakeTintSheet, compileRawTif, encodePng, parseColorize, readTintSheet } from './layeredTif'
@@ -360,11 +360,13 @@ export function planCopy(input: CopyInput): CopyPlan {
   const macroKey = (unit: string): string =>
     [...(macrosOf.get(unit) ?? new Map<string, string>())].map(([k, v]) => `${k}=${v}`).join(';')
   /**
-   * `file\nrefStart` of each absolute reference written with a macro whose
+   * `file\nrefStart` of each absolute reference written with a macro or a block argument whose
    * substituted path ships (`actors/…/PROJUNIT.unit` → `rock_splinter_1.unit`):
    * written under the prefix, so AE's substitution lands on the shipped file.
    */
   const macroTargets = new Map<string, Set<string>>()
+  /** what each unit's own text and includes pass to each `%block` template (`blockCallsOf`) */
+  const blockCalls = new Map<string, Map<string, string[][]>>()
   const layered = new Map<string, TintSheet | null>()
   // from the source itself (the pack, when the install has one), never the extract, so
   // a scenario's bytes don't depend on whether its maker unpacked HW2
@@ -452,6 +454,41 @@ export function planCopy(input: CopyInput): CopyPlan {
     return entry
   }
 
+  /**
+   * Every `%block` line of a unit and its includes, by template name. The line may sit in
+   * another file than the template (`thief_bandit.inc` calls `_thief_skills_bandit.inc`'s
+   * SkillThrowingKnives), so the closure is read before any path in it is resolved.
+   */
+  const blockCallsOf = (unit: string): Map<string, string[][]> => {
+    const known = blockCalls.get(unit)
+    if (known !== undefined) return known
+    const calls = new Map<string, string[][]>()
+    blockCalls.set(unit, calls)
+    const seen = new Set([unit])
+    for (const path of seen) {
+      const t = readText(path)
+      if (t === null) continue
+      for (const c of readBlocks(t.content).calls) calls.set(c.name, [...(calls.get(c.name) ?? []), c.values])
+      for (const r of t.refs) if (r.path.endsWith('.inc') && !r.relative) seen.add(r.path)
+    }
+    return calls
+  }
+  /**
+   * What a reference names once loaded: its `%replace` macros substituted, and, inside a
+   * `%defblock`, one path for each `%block` line that uses it (Dace Arden's
+   * `%%SKULLUNIT%%.unit` is `skull_bomb.unit` and `skull_bomb_upgraded.unit`).
+   */
+  const namesOf = (ref: Ref, content: string, unit: string): string[] => {
+    let named = ref.path
+    for (const [k, v] of macrosOf.get(unit) ?? []) named = named.split(k).join(v)
+    if (!named.includes('%%')) return [named]
+    const def = readBlocks(content).defs.find((d) => d.start <= ref.start && ref.end <= d.end)
+    const calls = def === undefined ? [] : (blockCallsOf(unit).get(def.name) ?? [])
+    const paths = calls.map((values) => def!.args.reduce((p, arg, i) => p.split(`%%${arg}%%`).join(values[i] ?? ''), named))
+    // an argument a template passes on to another isn't followed: the path stays as written
+    return paths.length === 0 ? [named] : [...new Set(paths)]
+  }
+
   // phase 1: walk, deciding each file's fate. A text file is read once, but
   // its RELATIVE references depend on the unit including it, so a file is
   // visited once per base folder.
@@ -503,10 +540,7 @@ export function planCopy(input: CopyInput): CopyPlan {
       if (found === undefined) macrosOf.set(unit, (found = new Map()))
       found.set(m[1] ?? m[2], m[3] ?? m[4] ?? '')
     }
-    const macros = macrosOf.get(unit)
-    for (const ref of t.refs) {
-      let named = ref.path
-      if (macros !== undefined) for (const [k, v] of macros) named = named.split(k).join(v)
+    for (const [ref, named] of t.refs.flatMap((r) => namesOf(r, t.content, unit).map((n) => [r, n] as const))) {
       let target = ref.relative ? resolveRelative(base, named) : named
       if (!ref.relative && named !== ref.path) {
         // a shared include may be reached under several macros: any of its targets shipping prefixes it

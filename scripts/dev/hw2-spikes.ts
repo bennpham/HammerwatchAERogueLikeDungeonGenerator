@@ -1,7 +1,7 @@
 // Dev tool: install the Hammerwatch 2 spike scenarios (docs/discovery/hammerwatch-2-spikes.md)
 // into the local AE, through the app's own generate → copy → pack → install path.
 //
-//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--lobbies] [--tours] [--pickups] [--remove]
+//   node scripts/run-ts.mjs scripts/dev/hw2-spikes.ts [--presets] [--lobbies] [--tours] [--pickups] [--projectiles] [--remove]
 //
 //   dungeon_11260001  S1 + S3: HW2 themes, monsters and music on floors 1–3 (floor 2 on
 //                     default music, to hear AE's return), an HW2 arena and lobby track.
@@ -50,13 +50,15 @@
 //                     rooms fixed after the tours (Wayne's hideout, Aventurine), then three throne rooms
 //                     heaped with gold and upgrades, then one floor. The script prints what the
 //                     gold and the Statistics page's pickups must read after each room.
+//   dungeon_11290006  Dace Arden's arena right after the first lobby, then a floor of thief bandits, for
+//                     her skull bombs and their throwing knives (--projectiles installs only this one).
 //   dungeon_11260003  S4: dungeon_11260001's campaign, but every texture taken compiled from
 //                     HW2's res/assets.bin and packed as is.
 //
 // Each up to 017 starts with the Hammerwatch 2 level-50 player preset, fully upgraded; the
 // preset spikes start on their own tier's player preset, as a player gets it.
 //
-// --remove deletes all twenty-eight .h1c files (and description .txt files) again.
+// --remove deletes all twenty-nine .h1c files (and description .txt files) again.
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { applyEverythingFree, applyFullyUpgraded, campaignPresetById, defaultBossFight, shippedOrder, defaultDungeonBoss, defaultParameters, defaultWorld, generateDungeon, playerPresetById } from '../../src/generator'
@@ -81,7 +83,7 @@ import { renderLevel } from '../../src/generator/ae/levelWriter'
 
 const AE = process.env.HWAE_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch Anniversary Edition'
 const HW2 = process.env.HW2_ROOT ?? 'D:/Program Files (x86)/Steam/steamapps/common/Hammerwatch 2'
-const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023, 11290001, 11290002, 11290003, 11290004, 11290005]
+const SEEDS = [11260001, 11260002, 11260003, 11260004, 11260005, 11260006, 11260007, 11260008, 11260009, 11260010, 11260011, 11260012, 11260013, 11260014, 11260015, 11260016, 11260017, 11260018, 11260019, 11260020, 11260021, 11260022, 11260023, 11290001, 11290002, 11290003, 11290004, 11290005, 11290006]
 
 if (process.argv.includes('--remove')) {
   for (const seed of SEEDS) {
@@ -472,6 +474,18 @@ async function installTours(): Promise<void> {
   for (const [i, rooms] of TOURS.entries()) await install(SEEDS[25 + i], tour(rooms), false, true)
 }
 
+/** Dace Arden first, then floors of nothing but thief bandits. */
+function projectiles(): DungeonParameters {
+  const p = arenaFor('hw2_dace_arden')
+  p.levelMonsters = p.levelMonsters.map(() => ['hw2_thief_bandit'])
+  return p
+}
+
+if (process.argv.includes('--projectiles')) {
+  await install(SEEDS[28], projectiles(), false)
+  process.exit(0)
+}
+
 if (process.argv.includes('--pickups')) {
   await installPickups(SEEDS[27])
   process.exit(0)
@@ -515,3 +529,4 @@ for (const [i, id] of PRESET_SPIKES.entries()) await install(SEEDS[17 + i], camp
 await installLobbies()
 await installTours()
 await installPickups(SEEDS[27])
+await install(SEEDS[28], projectiles(), false)

@@ -116,6 +116,37 @@ describe('units one unit names, each with its own macro', () => {
   })
 })
 
+// the thief bandit: `throwing_knife_%%TYPE%%.unit` in one include's template, `%block SkillThrowingKnives poison` in another
+describe('a path written with a template argument', () => {
+  const source = {
+    'a/bandit.unit': '%include "a/skills.inc"\n%include "a/body.inc"',
+    'a/skills.inc': [
+      '%defblock Throw CD TYPE',
+      '<string name="projectile">a/knife_%%TYPE%%.unit</string>',
+      '%endblock',
+      '%defblock Unused TYPE',
+      '<string name="projectile">a/axe_%%TYPE%%.unit</string>',
+      '%endblock'
+    ].join('\n'),
+    'a/body.inc': '%if ELITE\n%block Throw "100 200" poison\n%else\n%block Throw "300 400" normal\n%endif\n<!-- %block Throw 1 fire -->',
+    'a/knife_poison.unit': '<sprite texture="./knife.png"/>',
+    'a/knife_normal.unit': '<sprite texture="./knife.png"/>',
+    'a/knife_fire.unit': '<unit/>',
+    'a/axe_normal.unit': '<unit/>',
+    'a/knife.png': [1]
+  }
+
+  it('ships what each use of the template names, and writes the template under the prefix', () => {
+    const p = plan(source, ['hw2/a/bandit.unit'])
+    expect(p.files.map((f) => f.path)).toEqual(['a/bandit.unit', 'a/body.inc', 'a/knife.png', 'a/knife_normal.unit', 'a/knife_poison.unit', 'a/skills.inc'].map((f) => `hw2/${f}`))
+    const skills = textOf(p, 'hw2/a/skills.inc')
+    expect(skills).toContain('>hw2/a/knife_%%TYPE%%.unit<')
+    // a template nothing uses is left as it was
+    expect(skills).toContain('>a/axe_%%TYPE%%.unit<')
+    expect(brokenLoads(p.files, mem({}))).toEqual([])
+  })
+})
+
 describe('finding the paths a file names', () => {
   it('reads attributes, element text, includes and replaces, without their tails', () => {
     const t = [

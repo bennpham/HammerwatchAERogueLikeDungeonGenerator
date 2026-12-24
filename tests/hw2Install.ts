@@ -28,18 +28,6 @@ export const HW2_CONTENT = { sources: ['hw2' as const] }
 
 /** Anything path-shaped, found without the copier's own reader (refs.ts), so a form it misses shows here. */
 const PATHLIKE = /[\w./-]+\.(?:unit|inc|png|effect|sval|tileset|env|mats|pfb|tif|sbnk|ogg)\b(?::([\w&-]+))?/g
-/**
- * Projectiles HW2 names through a `%block` argument (`…/%%SKULLUNIT%%.unit`), which the copier doesn't
- * follow, so they have never shipped: the attack does nothing. Shipping them makes confirmed fights
- * harder, so it waits on the user (found 2026-12-23).
- */
-const KNOWN_MISSING: ReadonlySet<string> = new Set([
-  'actors/bosses/dace_arden/projectiles/skull_bomb.unit',
-  'actors/bosses/dace_arden/projectiles/skull_bomb_upgraded.unit',
-  'actors/humans/thieves/thief_bandit/throwing_knife_normal.unit',
-  'actors/humans/thieves/thief_bandit/throwing_knife_poison.unit'
-])
-
 const MATERIAL_NAME = /<material name="([^"]+)"/g
 
 /**
@@ -103,7 +91,7 @@ export function danglingPaths(copy: CopyPlan, aeRoot: string): string[] {
     }
   }
   // what HW2 itself lacks is let through here too
-  const absent = new Set([...KNOWN_MISSING, ...copy.notes.flatMap((n) => /^not in the source: (.*)$/.exec(n)?.[1] ?? [])])
+  const absent = new Set(copy.notes.flatMap((n) => /^not in the source: (.*)$/.exec(n)?.[1] ?? []))
   if (ae !== null) for (const b of brokenLoads(copy.files, ae)) if (!absent.has(b.slice(b.indexOf(': ') + 2).replace(/^hw2\//, ''))) out.add(`${b} (at load)`)
   return [...out].sort()
 }
