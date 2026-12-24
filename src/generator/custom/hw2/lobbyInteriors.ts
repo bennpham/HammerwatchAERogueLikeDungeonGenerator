@@ -60,7 +60,7 @@ function cleanAltar(level: AeLevel): AeLevel {
  * - **arrival:** in the entrance cave;
  * - **stalls:** in the field, whose crops go (HW2's items), three a row;
  * - **way out:** in the nook east of the pond;
- * - **payout:** the diamonds in the entrance cave, the upgrades before the hut.
+ * - **payout:** the diamonds in the entrance cave, clear of its rocks, the upgrades before the hut.
  */
 function cleanWaynes(level: AeLevel, readPrefab: PrefabReader): AeLevel {
   expandPrefabs(level, readPrefab, (p) => p.startsWith('prefabs/houses/'))
@@ -76,7 +76,7 @@ function cleanWaynes(level: AeLevel, readPrefab: PrefabReader): AeLevel {
       stall('power', -130, 46),
       stall('item', -80, 46)
     ],
-    diamonds: grid(184, 292, 6, 2, 14),
+    diamonds: grid(150, 318, 6, 2, 14),
     upgrades: grid(0, -124, 6, 2, 14)
   })
 }
