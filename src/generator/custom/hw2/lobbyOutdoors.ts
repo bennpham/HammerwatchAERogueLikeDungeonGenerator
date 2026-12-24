@@ -180,7 +180,7 @@ const TOWN_PREFABS = /^prefabs\/(houses\/|misc\/(tree|log)|__levels\/(theme|regi
  * Aventurine's plaza: a fountain ringed by the town's shops and its tavern.
  *
  * - **arrival:** south of the fountain;
- * - **stalls:** three a side of the fountain;
+ * - **stalls:** three a side of the fountain, south of its two oaks, whose crowns hid them (played 2026-12-23);
  * - **way out:** before the tavern's door;
  * - **payout:** below the stalls, the diamonds west and the upgrades east.
  */
@@ -196,15 +196,15 @@ function cleanAventurine(level: AeLevel, readPrefab: PrefabReader): AeLevel {
     arrival: [-1057, -204],
     portal: [-930, -396],
     stalls: [
-      stall('combo', -1256, -306),
-      stall('offense', -1212, -306),
-      stall('defense', -1168, -306),
-      stall('misc', -948, -306),
-      stall('power', -904, -306),
-      stall('item', -860, -306)
+      stall('combo', -1256, -250),
+      stall('offense', -1212, -250),
+      stall('defense', -1168, -250),
+      stall('misc', -948, -250),
+      stall('power', -904, -250),
+      stall('item', -860, -250)
     ],
-    diamonds: grid(-1252, -236, 6, 2),
-    upgrades: grid(-944, -236, 6, 2)
+    diamonds: grid(-1252, -204, 6, 2),
+    upgrades: grid(-944, -204, 6, 2)
   })
 }
 

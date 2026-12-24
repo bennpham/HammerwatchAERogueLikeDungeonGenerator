@@ -46,7 +46,8 @@
 //   dungeon_11290004  … a tour of the six outdoor rooms, the same way.
 //                     All four keep their source in <AE>/editor/generated/<id>/, to open the lobby
 //                     levels (01_lobby1.lvl, …) in the AE editor.
-//   dungeon_11290005  Overlapping pickups (--pickups installs only this one): three throne rooms
+//   dungeon_11290005  What's left to play of the lobbies (--pickups installs only this one): the two
+//                     rooms fixed after the tours (Wayne's hideout, Aventurine), then three throne rooms
 //                     heaped with gold and upgrades, then one floor. The script prints what the
 //                     gold and the Statistics page's pickups must read after each room.
 //   dungeon_11290006  Dace Arden's arena right after the first lobby, then a floor of thief bandits, for
@@ -415,11 +416,17 @@ function piles(): Pile[] {
   ]
 }
 
-/** Lay the piles in the second lobby, checking the party can stand on every one. */
+/** The rooms changed after the tours were played, to see again before the pickups. */
+const RETEST: ReadonlyArray<[room: string, music: string]> = [
+  ['hw2_waynes_hideout', 'hw2_thieves_tower'],
+  ['hw2_aventurine', 'hw2_town_day']
+]
+
+/** Lay the piles in the second throne room, checking the party can stand on every one. */
 function layPiles(files: GeneratedFile[]): GeneratedFile[] {
-  const file = files.find((f) => /_lobby2\.lvl$/.test(f.path))
+  const file = files.find((f) => f.path.endsWith(`_lobby${RETEST.length + 2}.lvl`))
   const assets = aeAssetsDir()
-  if (file === undefined || assets === null) throw new Error('pickups: no second lobby, or no AE extract to check it against')
+  if (file === undefined || assets === null) throw new Error('pickups: no second throne room, or no AE extract to check it against')
   const { level } = readLevel(file.content)
   for (const p of piles()) for (const u of p.units) level.addUnit(u.path, u.x, u.y)
   // the room as authored: a built lobby's arrival carries a StartID
@@ -431,13 +438,14 @@ function layPiles(files: GeneratedFile[]): GeneratedFile[] {
 }
 
 async function installPickups(seed: number): Promise<void> {
-  // the app's own payout, the piles, then the most gold the app allows
+  // the rooms to see again, then the app's own payout, the piles, and the most gold the app allows
   const payouts = [
+    ...RETEST.map(() => ({ startingGold: 10_000, upgrades: each(1) })),
     { startingGold: 1_000_000, upgrades: each(10) },
     { startingGold: 0, upgrades: each(0) },
     { startingGold: MAX_DIAMOND_COUNT * DIAMOND_VALUE, upgrades: each(0) }
   ]
-  const rooms = payouts.map((): [string, string] => ['hw2_throne_room', 'hw2_superbia_friendly'])
+  const rooms = payouts.map((_, i): [string, string] => RETEST[i] ?? ['hw2_throne_room', 'hw2_superbia_friendly'])
   // what's read back from the levels as installed, not what was asked for
   const counts: Array<{ gold: number; pickups: number }> = []
   await install(seed, lobbiesThenFloor(rooms, (i) => payouts[i]), false, false, (files) => {
@@ -449,7 +457,7 @@ async function installPickups(seed: number): Promise<void> {
     })
     return laid
   })
-  for (const p of piles()) console.log(`  room 2: ${p.what}: ${p.units.length} pickups, ${p.gold} gold`)
+  for (const p of piles()) console.log(`  room ${RETEST.length + 2}: ${p.what}: ${p.units.length} pickups, ${p.gold} gold`)
   let [gold, pickups] = [0, 0]
   counts.forEach((c, i) => {
     gold += c.gold

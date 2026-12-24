@@ -143,7 +143,9 @@ export function loadUnit(assets, unitPath, scene) {
   const byName = new Map(all.map((s) => [s.name, s]))
   const scenesTag = /<scenes\b([^>]*)>/.exec(xml)
   const sa = scenesTag ? attrs(scenesTag[1]) : {}
-  let pick = (scene !== undefined ? byName.get(scene) : undefined) ?? all.find((s) => s.name === '') ?? byName.get(sa.on ?? '') ?? byName.get('default') ?? byName.get('default-1') ?? all.find((s) => s.name !== 'shared') ?? all[0]
+  // `<scenes default="1 2 3">` lists the looks a unit takes one of at random: the first stands for all
+  const first = (names) => (names ?? '').split(/\s+/).map((n) => byName.get(n)).find((s) => s !== undefined)
+  let pick = (scene !== undefined ? byName.get(scene) : undefined) ?? all.find((s) => s.name === '') ?? first(sa.default) ?? first(sa.start) ?? first(sa.on) ?? byName.get('default') ?? byName.get('default-1') ?? all.find((s) => s.name !== 'shared') ?? all[0]
   const expand = (body, depth = 0) => {
     if (depth > 4) return body
     return body.replace(/<scene\s+src="([^":]+)"\s*\/>/g, (_, n) => (byName.has(n) ? expand(byName.get(n).body, depth + 1) : ''))

@@ -1884,7 +1884,8 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
 - `[VERIFIED]` source (2026-12-23): a pickup applies on contact, once, then hides and is destroyed on its next update
   (`Behaviors/Objects/Pickup.as`). `GiveGold` and `GiveUpgrade` always apply, and neither is capped; gold starts a new
   game at 0. Every pickup adds one to the statistic `pickups-collected`, shown on the player menu's Statistics page.
-  `[UNVERIFIED]`: whether contacts are missed when hundreds overlap. BOOT-CHECKLIST #203.
+  `[VERIFIED]` play (2026-12-23): heaps on one pixel are all picked up. 10 000 diamonds in one room (the app's most)
+  crashed the game partway, with no dump and no log line; the user keeps the limit. BOOT-CHECKLIST #203.
 - `[VERIFIED]` play + log (2026-12-23): a relative path in a carried unit (`./clear.png`) is looked for only under the
   scenario's prefix, even when AE has the same file at its own path: "Couldn't find texture hw2/doodads/ledges/___water/
   clear.png", an error box and no level (Wayne's hideout). So a texture both games share can stay AE's only while every
@@ -1896,3 +1897,15 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   `throwing_knife_%%TYPE%%.unit`, used as `%block SkillThrowingKnives poison`, often in another include). The copier
   didn't follow those, so Dace Arden's skull bombs and the thief bandits' throwing knives never shipped and the attacks
   did nothing. It does now (`namesOf`, copyPlan.ts), with HW2's damage: the user asked for both. BOOT-CHECKLIST #207.
+- `[VERIFIED]` play (2026-12-23): nine of the eleven new HW2 rooms passed as built (`dungeon_11290003`,
+  `dungeon_11290004`). The other two had to change. In Wayne's hideout a diamond lay in a rock: a unit's `<scenes default="1 2 3">`
+  lists looks taken at random, and `scripts/lib/aeunit.mjs` read the rock as its shadow scene, with no collider, so the
+  closure check called it open ground. It now reads the first look listed. In Aventurine two oaks hid five vendors: a unit
+  standing lower on the screen draws over what's behind it, so no stall goes behind a tree (tests/hw2Lobbies.test.ts).
+- `[VERIFIED]` log + source (2026-12-23): Dace Arden's three log warnings (`dungeon_11290006`) don't touch her fight.
+  (1) "'cooldown' needs to be int" (BlinkStrikeSkill.as:62): AE wants one number where HW2's `SkillEtherealBlinkStrike`
+  gives a range. She uses it only in `state_ethereal`, which needs a flag her HW2 arena sets, so never in ours.
+  (2) "Null pointer access" (ConstantSoundSkill.as:77): her charge loop (`dace_charge_loop`) gets no sound instance. Each
+  failure still counts in `g_numConstSoundsPlaying`, so it stops after five, and with that count at 5 no other
+  `ConstantSoundSkill` starts a loop. (3) "Couldn't find class 'Projectile::AttachedLoopingSound'": an HW2-only projectile
+  part, so her skulls fly without their hum. Not fixed.

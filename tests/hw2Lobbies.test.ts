@@ -16,6 +16,8 @@ import { aeBinSource, hw2CopyPlan } from '../src/main/custom/hw2/copy'
 import { AE_ROOT, HAS_AE, aeAssetsDir } from './aeInstall'
 import { HAS_HW2, HW2_CONTENT, HW2_ROOT, danglingPaths } from './hw2Install'
 import { closureOf, unreached, withDoorsOpen } from './closure'
+// @ts-expect-error untyped dev helper shared with scripts/render-level.mjs
+import { loadUnit } from '../scripts/lib/aeunit.mjs'
 import { brokenLoads } from './unitLoads'
 
 /** What a cleaned room's scripts may be: the arrival and the stalls the cleanup adds. */
@@ -85,6 +87,16 @@ describe("Hammer Island's village: the island past the fence", () => {
   })
 })
 
+// The closure check reads a unit's colliders from its look. A unit with several
+// (`<scenes default="1 2 3">`) once read as its shadow alone, so a rock on one of
+// Wayne's hideout's diamonds passed for open ground (played 2026-12-23).
+describe('the closure check', () => {
+  it.skipIf(!HAS_AE || !HAS_HW2)('reads the collider of a unit that picks its look at random', () => {
+    const rock = loadUnit(aeAssetsDir(), 'hw2/doodads/terrain/rock_cave_dark_small.unit') as { shapes: { circles: number[][] } }
+    expect(rock.shapes.circles).toEqual([[0, 0, 13]])
+  })
+})
+
 for (const room of HW2_ROOMS) {
   const template = LOBBY_TEMPLATES.find((t) => t.id === room.id)
   const level = () => readLevel(template!.lvl).level
@@ -114,6 +126,32 @@ for (const room of HW2_ROOMS) {
       // HW2's doors open for whoever walks into them
       if (room.gated !== true) expect(closureOf(withDoorsOpen(l), room.closedWithin, aeAssetsDir() ?? '').leak).toBeNull()
     }, 120_000)
+
+    // a tree standing lower on the screen is drawn over what's behind it (Aventurine's oaks hid five vendors, played 2026-12-23)
+    it.skipIf(!HAS_AE || !HAS_HW2)('hides no vendor behind a tree', () => {
+      const l = level()
+      const boxOf = (u: { path: string; x: number; y: number }): [number, number, number, number] => {
+        const { sprites } = loadUnit(aeAssetsDir(), u.path) as { sprites: Array<{ ox: number; oy: number; frame: number[] }> }
+        const xs = sprites.flatMap((s) => [u.x - s.ox, u.x - s.ox + s.frame[2]])
+        const ys = sprites.flatMap((s) => [u.y - s.oy, u.y - s.oy + s.frame[3]])
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      }
+      const trees = [...l.units, ...l.statics].filter((u) => /doodads\/terrain\/tree_/.test(u.path))
+      const vendors = l.units.filter((u) => u.path.startsWith('doodads/generic/shop_'))
+      expect(vendors).toHaveLength(6)
+      const hidden = vendors.flatMap((v) => {
+        const [x0, y0, x1, y1] = boxOf(v)
+        return trees
+          .filter((t) => t.y > v.y)
+          .filter((t) => {
+            const [a0, b0, a1, b1] = boxOf(t)
+            const over = Math.max(0, Math.min(x1, a1) - Math.max(x0, a0)) * Math.max(0, Math.min(y1, b1) - Math.max(y0, b0))
+            return over > 0.1 * (x1 - x0) * (y1 - y0)
+          })
+          .map((t) => `${v.path} at ${v.x},${v.y} behind ${t.path} at ${t.x},${t.y}`)
+      })
+      expect(hidden).toEqual([])
+    })
 
     it.skipIf(!HAS_AE || !HAS_HW2)('is carried whole by the install: every HW2 file it uses copies', () => {
       const p = defaultParameters()
