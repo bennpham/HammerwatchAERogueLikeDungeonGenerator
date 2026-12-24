@@ -1874,3 +1874,36 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
   `warlock_kill_heal.sval` sets it. Enemies aggro at `aggro-range` × the player's `TargetedRangeMul`
   (`CompositeActorBehavior.as:870`; `Modifiers::PlayerTargetedRange` lowers it). Record:
   `docs/discovery/hw2-classes.md` (sixth play); BOOT-CHECKLIST #195.
+- `[EMITTED]` (2026-12-23) Eleven more HW2 rooms as lobbies (`custom/hw2/lobbyInteriors.ts`, `lobbyOutdoors.ts`). HW2's
+  doors (`behavior class="Door"`, `doodads/doors/`) swing open for whoever walks into them, so a room must be closed
+  with every door gone (`withDoorsOpen`, tests/closure.ts). A boss arena's set pieces are doodads kept under
+  `actors/bosses/<x>/level/`. BOOT-CHECKLIST #204, #205.
+- `[VERIFIED]` source (2026-12-23): HW2 and AE both have unit files with a space in their names (`doodads/generic/ruins
+  entrance_ne.unit`, AE's `doodads/doors/demon_barrier_v_cap_u .unit`). A scan for paths must not end one at a space
+  (`customAssetPaths`, generator/index.ts).
+- `[VERIFIED]` source (2026-12-23): a pickup applies on contact, once, then hides and is destroyed on its next update
+  (`Behaviors/Objects/Pickup.as`). `GiveGold` and `GiveUpgrade` always apply, and neither is capped; gold starts a new
+  game at 0. Every pickup adds one to the statistic `pickups-collected`, shown on the player menu's Statistics page.
+  `[UNVERIFIED]`: whether contacts are missed when hundreds overlap. BOOT-CHECKLIST #203.
+- `[VERIFIED]` play + log (2026-12-23): a relative path in a carried unit (`./clear.png`) is looked for only under the
+  scenario's prefix, even when AE has the same file at its own path: "Couldn't find texture hw2/doodads/ledges/___water/
+  clear.png", an error box and no level (Wayne's hideout). So a texture both games share can stay AE's only while every
+  carried file names it in full (copyPlan.ts `sameInAe`). `%replace` macros belong to the unit being loaded and its
+  includes, never to the units it names. `tests/unitLoads.ts` reads a carried unit as the game does and lists what it
+  wouldn't find; every HW2 copy test runs it.
+- `[VERIFIED]` play (2026-12-23): the Black Tear Altar lobby works (`dungeon_11290003`).
+- `[EMITTED]` (2026-12-23): the copier doesn't follow a path written with a `%block` argument (`%%SKULLUNIT%%`), so
+  Dace Arden's skull bombs and the thief bandits' throwing knives have never shipped. Not fixed: it would make
+  confirmed fights harder, so the user decides (`KNOWN_MISSING`, tests/hw2Install.ts).
+- `[VERIFIED]` play (2026-12-23): nine of the eleven new HW2 rooms passed as built (`dungeon_11290003`,
+  `dungeon_11290004`). The other two had to change. In Wayne's hideout a diamond lay in a rock: a unit's `<scenes default="1 2 3">`
+  lists looks taken at random, and `scripts/lib/aeunit.mjs` read the rock as its shadow scene, with no collider, so the
+  closure check called it open ground. It now reads the first look listed. In Aventurine two oaks hid five vendors: a unit
+  standing lower on the screen draws over what's behind it, so no stall goes behind a tree (tests/hw2Lobbies.test.ts).
+- `[VERIFIED]` log + source (2026-12-23): Dace Arden's three log warnings (`dungeon_11290006`) don't touch her fight.
+  (1) "'cooldown' needs to be int" (BlinkStrikeSkill.as:62): AE wants one number where HW2's `SkillEtherealBlinkStrike`
+  gives a range. She uses it only in `state_ethereal`, which needs a flag her HW2 arena sets, so never in ours.
+  (2) "Null pointer access" (ConstantSoundSkill.as:77): her charge loop (`dace_charge_loop`) gets no sound instance. Each
+  failure still counts in `g_numConstSoundsPlaying`, so it stops after five, and with that count at 5 no other
+  `ConstantSoundSkill` starts a loop. (3) "Couldn't find class 'Projectile::AttachedLoopingSound'": an HW2-only projectile
+  part, so her skulls fly without their hum. Not fixed.

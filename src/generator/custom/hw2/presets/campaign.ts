@@ -13,11 +13,27 @@ import { acts, castleDef, desertDef, shaftlockeDef } from '../../../config/campa
 import type { Act, CampaignModeDef } from '../../../config/campaignModePresets'
 import type { DungeonParameters } from '../../../config/parameters'
 import type { MysteryPicks } from '../../../config/presetMystery'
-import { HW2_BOSS_PREP, HW2_TOWN, hw2MysteryKit, tierArenaWaves, tierPlayerTweaks } from './common'
+import { hw2MysteryKit, tierArenaWaves, tierPlayerTweaks } from './common'
 import type { Hw2Tier } from './common'
 
 /** The towns' gold, first town to last. */
 export const HW2_TOWN_GOLD: readonly number[] = [75000, 130000, 150000, 200000, 260000, 480000]
+
+/**
+ * The Hammerwatch 2 Campaign's rooms (custom/hw2/lobbies.ts): Hammer Island's
+ * village to start, then before each act's fight a room from its own country:
+ * the pirates' hideout (Sinkage), Wayne's grotto (Barrington, in the caves), the
+ * thieves' basement (their tower), Sild under the Obsidian Spire, and Castle
+ * Superbia's restored throne room.
+ */
+export const HW2_CAMPAIGN_ROOMS: readonly string[] = [
+  'hw2_hammer_village',
+  'hw2_hammer_hideout',
+  'hw2_waynes_hideout',
+  'hw2_thieves_basement',
+  'hw2_sild',
+  'hw2_throne_room'
+]
 
 /** What every HW2 campaign shares: the level-1 party, the gold, HW2's plates and arena waves by tier. */
 function hw2Campaign(def: CampaignModeDef, tiers: readonly Hw2Tier[]): DungeonParameters {
@@ -35,9 +51,8 @@ function hammerwatch2(): DungeonParameters {
   const act = (a: Omit<Act, 'arenaMusic'>): Act => ({ ...a, arenaMusic: 'hw2_boss' })
   return hw2Campaign(
     {
-      // Hammer Island's village to start, Castle Superbia's restored throne room before each fight
-      town: HW2_TOWN,
-      bossPrepTown: HW2_BOSS_PREP,
+      town: HW2_CAMPAIGN_ROOMS[0],
+      bossPrepTowns: HW2_CAMPAIGN_ROOMS.slice(1),
       townMusic: 'hw2_town_day',
       bossPrepMusic: 'hw2_at_the_gates',
       waves: () => tierArenaWaves(1),
@@ -210,7 +225,7 @@ export const HW2_CAMPAIGN_MODE: readonly CampaignPresetDef[] = [
     id: 'hw2-campaign',
     label: 'Hammerwatch 2 Campaign',
     description:
-      'Hammerwatch 2’s dungeon in five acts of four floors, starting in Hammer Island’s village and back to Castle Superbia’s restored throne room before each fight, where the shops sell one more tier and the gold grows with the HW2 shop’s prices. Pirates and beetles, then the horde, wolves and thieves, the empire and spiders, archons and trolls, and the rot. Sinkage, Barrington, Dace Arden or Shock Widow, Malgar or Judge Supreme, then Blight or Doombringer. Starts on the HW2 level-1 player preset. About 5 hours.',
+      'Hammerwatch 2’s dungeon in five acts of four floors, starting in Hammer Island’s village and stopping in a new Hammerwatch 2 room before each fight (the pirates’ hideout, Wayne’s grotto, the thieves’ basement, the ruins of Sild, the restored throne room), where the shops sell one more tier and the gold grows with the HW2 shop’s prices. Pirates and beetles, then the horde, wolves and thieves, the empire and spiders, archons and trolls, and the rot. Sinkage, Barrington, Dace Arden or Shock Widow, Malgar or Judge Supreme, then Blight or Doombringer. Starts on the HW2 level-1 player preset. About 5 hours.',
     build: hammerwatch2
   },
   {

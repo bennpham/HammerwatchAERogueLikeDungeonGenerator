@@ -1,6 +1,6 @@
 # Lobby candidates: AE and Hammerwatch 2 rooms for later
 
-Surveyed on 2026-11-30 for future lobbies. Nothing here is built yet. "Cost" is the relative work to add a room, measured against the two HW2 rooms already built: the Throne Room was **low**, and Hammer Island's village was **high**.
+Surveyed on 2026-11-30 for future lobbies. The eleven Hammerwatch 2 rooms were built on 2026-12-23 (to play: BOOT-CHECKLIST #204, #205); the Anniversary Edition ones aren't built. "Cost" is the relative work to add a room, measured against the two HW2 rooms already built: the Throne Room was **low**, and Hammer Island's village was **high**.
 
 ## What we have
 
@@ -36,16 +36,16 @@ These are in HW2's campaign pack, `scenarios/hammerwatch2.hsc`: an `HW2S` pack i
 
 | Pick | Level | What it is | Cost | Notes |
 |---|---|---|---|---|
-| ★ | `levels/fallowfields/crypt/black_tear_altar.lvl` | An ornate octagonal crypt shrine reached by a long bridge | low | The most striking room. A pre-boss room for Blight or Judge. Seal the bridge's far end. |
-| ★ | `levels/fallowfields/caves/waynes_hideout.lvl` | A grassy cave grotto with trees and a pond | low–medium | Plants leave less clear floor, so stalls are harder to place. |
-| ★ | `levels/fallowfields/thievestower/floor_-2.lvl` | The Thieves' Tower basement: a round hall with four corridors | low | Close off the corridors and set the stalls around the circle. |
-| | `levels/fallowfields/caves/cellar_petersons.lvl` | A storage cellar with a blue tiled floor, crates and barrels | low | Medium-sized, plain. |
-| | `levels/hammer_island/hideout_-2.lvl` | A sandy smugglers' cave with wooden scaffolds | medium | Open and rough; parts need fencing. |
-| | `levels/aridara/altar.lvl` | A small round sun platform in the desert | low–medium | Check that six stalls fit. |
-| | `levels/fallowfields/_region.lvl` (3.7 MB) | Fallowfields, HW2's main hub town | high | The village treatment: crop, palisade, scenery. Cheaper than the village, since that code exists. |
-| | `levels/blackbarrow/_region.lvl` (1.8 MB) | Blackbarrow, the second town | high | As Fallowfields. |
-| | `levels/lockdey/bandcamp.lvl` (116 KB) | A bandit camp behind its own palisade | medium | Already partly fenced. |
-| | `levels/summer_shore/_region.lvl`, `levels/mistdeep/_region.lvl` | A beach region; a foggy region | medium–high | Outdoor. |
+| ★ | `levels/fallowfields/crypt/black_tear_altar.lvl` | An ornate octagonal crypt shrine reached by a long bridge | low | **built 2026-12-23** as `hw2_black_tear_altar`. The most striking room. |
+| ★ | `levels/fallowfields/caves/waynes_hideout.lvl` | A grassy cave grotto with trees and a pond | low–medium | **built 2026-12-23** as `hw2_waynes_hideout`. |
+| ★ | `levels/fallowfields/thievestower/floor_-2.lvl` | The Thieves' Tower basement: a round hall with four corridors | low | **built 2026-12-23** as `hw2_thieves_basement`. |
+| | `levels/fallowfields/caves/cellar_petersons.lvl` | A storage cellar with a blue tiled floor, crates and barrels | low | **built 2026-12-23** as `hw2_petersons_cellar`. |
+| | `levels/hammer_island/hideout_-2.lvl` | A sandy smugglers' cave with wooden scaffolds | medium | **built 2026-12-23** as `hw2_hammer_hideout`. |
+| | `levels/aridara/altar.lvl` | A small round sun platform in the desert | low–medium | **built 2026-12-23** as `hw2_aridara_altar`. |
+| | `levels/fallowfields/_region.lvl` (3.7 MB) | Fallowfields, HW2's main hub town | high | **built 2026-12-23** as `hw2_aventurine`: the plaza of Aventurine, its town. |
+| | `levels/blackbarrow/_region.lvl` (1.8 MB) | Blackbarrow, the second town | high | **built 2026-12-23** as `hw2_sild`: its town Sild, in ruins. |
+| | `levels/lockdey/bandcamp.lvl` (116 KB) | A bandit camp behind its own palisade | medium | **built 2026-12-23** as `hw2_bandit_camp`. |
+| | `levels/summer_shore/_region.lvl`, `levels/mistdeep/_region.lvl` | A beach region; a foggy region | medium–high | **built 2026-12-23** as `hw2_summer_shore` and `hw2_mistdeep`. |
 | ✗ | `cellar_jyn`, `hammer_island/cellar`, `superbia/superbia_-1`, `astral_heights/cave`, `aridara/prelude` | A tiny bedroom, cellars, corridors of cells, winding caves | none | Too small, or no central space. |
 | ✗ | `astral_heights/observatory.lvl` | A tiny platform over a painted snowy backdrop | none | Beautiful but cramped. |
 
@@ -56,7 +56,7 @@ These are in HW2's campaign pack, `scenarios/hammerwatch2.hsc`: an `HW2S` pack i
    - For an HW2 level, extract it first. The scratchpad scripts did this with `levelText` from `src/main/h1c/read.ts`; see `scripts/import-hw2-lobbies.ts`.
 2. **Write the cleanup.**
    - An AE room is a `StockTown` in `src/generator/lobby/stockTown.ts`, imported with `scripts/import-stock-towns.ts`.
-   - An HW2 room is an `Hw2Room` in `src/generator/custom/hw2/lobbies.ts`, imported with `scripts/import-hw2-lobbies.ts`.
+   - An HW2 room is an `Hw2Room` in `src/generator/custom/hw2/lobbyInteriors.ts` or `lobbyOutdoors.ts` (shared steps in `lobbyKit.ts`), imported with `scripts/import-hw2-lobbies.ts`.
    - Both get:
      - a crop box;
      - the arrival (`LevelStart`);
@@ -81,5 +81,9 @@ These are in HW2's campaign pack, `scenarios/hammerwatch2.hsc`: an `HW2S` pack i
 
 ## Open questions for the user
 
-- Which rooms, and should HW2 rooms replace the house in the Hammerwatch 2 presets?
+- Which Anniversary Edition rooms, if any?
 - Should the challenge rooms be one lobby or four, one per act's tiles?
+
+## Decided
+
+- 2026-12-23: every Hammerwatch 2 room gets built. The Classic Tiers and the Hammerwatch 2 Campaign each use rooms that suit what they fight (`docs/plans/hammerwatch-2-presets.md`, "Rooms"). The Claude Generated presets keep theirs.

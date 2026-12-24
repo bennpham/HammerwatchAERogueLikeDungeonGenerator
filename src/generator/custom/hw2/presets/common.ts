@@ -90,16 +90,29 @@ export function tierLobbies(tier: Hw2Tier): LobbyOptions[] {
   ]
 }
 
-/** Hammerwatch 2's own rooms (custom/hw2/lobbies.ts): the run starts in the village, and the Throne Room comes before a fight. */
-export const HW2_TOWN = 'hw2_hammer_village'
-export const HW2_BOSS_PREP = 'hw2_throne_room'
+/**
+ * Each tier's two rooms of Hammerwatch 2's own (custom/hw2/lobbies.ts), after
+ * what the tier fights: its start, then the room before its fight.
+ *
+ * 1. pirates, Commodore Sinkage: Hammer Island's village, then its pirates' hideout;
+ * 2. thieves, Dace Arden: Aventurine, then the thieves' basement;
+ * 3. Shock Widow, Dace Arden, Malgar: Sild in ruins, then Dace Arden's own altar;
+ * 4. the rot, Judge Supreme, Blight, Doombringer: Mistdeep, then the Restored Throne Room.
+ */
+export const TIER_ROOMS: Readonly<Record<Hw2Tier, readonly [string, string]>> = {
+  1: ['hw2_hammer_village', 'hw2_hammer_hideout'],
+  2: ['hw2_aventurine', 'hw2_thieves_basement'],
+  3: ['hw2_sild', 'hw2_black_tear_altar'],
+  4: ['hw2_mistdeep', 'hw2_throne_room']
+}
 
-/** `tierLobbies` in Hammerwatch 2's own rooms: Hammer Island's village, then the Restored Throne Room before the fight. */
+/** `tierLobbies` in Hammerwatch 2's own rooms (`TIER_ROOMS`). */
 export function hw2TierLobbies(tier: Hw2Tier): LobbyOptions[] {
   const [first, second] = TIER_GOLD[tier]
+  const [start, bossPrep] = TIER_ROOMS[tier]
   return [
-    lobby(HW2_TOWN, { startingGold: first, music: 'hw2_town_day' }),
-    lobby(HW2_BOSS_PREP, { startingGold: second, music: 'hw2_at_the_gates' })
+    lobby(start, { startingGold: first, music: 'hw2_town_day' }),
+    lobby(bossPrep, { startingGold: second, music: 'hw2_at_the_gates' })
   ]
 }
 

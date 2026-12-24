@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Eleven more Hammerwatch 2 lobbies**, offered while Hammerwatch 2 is loaded: the Black Tear Altar, Wayne's hideout, the thieves' basement, Petersons' cellar, the pirates' hideout, Aridara's altar, the bandit camp, Summer Shore, Mistdeep, Aventurine and the ruins of Sild.
+
+### Changed
+
+- **Hammerwatch 2 presets:** each of the **Classic: Tiers** and each act of the **Hammerwatch 2 Campaign** now has lobbies that suit what it fights, in place of the same two rooms throughout.
+
+### Fixed
+
+- A Hammerwatch 2 file with a space in its name is now copied into the scenario.
+- A texture both games share is now copied when a Hammerwatch 2 piece looks for it beside itself. Without it, the level stopped on "Couldn't find texture".
+- Units that share a template but each set their own projectile now all get it (Doombringer's rock shooters).
+
 ## [1.0.0] - 2026-12-01
 
 The 1.0 release. A campaign can now leave the dungeon for open islands (the new **World** tab), the stock campaigns can be played in acts, the Players tab can add upgrade tiers past stock, and the app packs its own `.h1c`, so installing needs neither `PACKAGER.exe` nor Steam. **Load custom** adds content the game doesn't ship with: Steam workshop class mods, and **Hammerwatch 2's** themes, monsters, bosses, music, biomes, lobbies and presets. The Hammerwatch 2 content is **experimental** (see Notes).

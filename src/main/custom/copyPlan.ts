@@ -338,6 +338,8 @@ export function planCopy(input: CopyInput): CopyPlan {
   const text = new Map<string, { content: string; refs: Ref[] }>()
   const shipped = new Set<string>()
   const keptAe = new Set<string>()
+  /** the ones of `keptAe` kept only because both games' files are the same */
+  const sameInAe = new Set<string>()
   const missing = new Set<string>()
   const visited = new Set<string>()
   /** `file\nrefStart` of each `.tif` reference that keeps its `.tif` (no `.png` beside it) */
@@ -349,14 +351,14 @@ export function planCopy(input: CopyInput): CopyPlan {
   /** each root unit's `colorize` slots, from the first text of its closure that has them */
   const colorizeOf = new Map<string, Map<number, number[][]>>()
   /**
-   * each root unit's `%replace` macros, from every text of its closure: a shared
+   * each loaded file's `%replace` macros, from its own text and its includes': a shared
    * include names its texture by macro (`./CARPETTYPE.png`, the carpet unit
    * setting `%replace CARPETTYPE carpet_plush_red`), which AE's preprocessor
    * substitutes at load. The walk must follow the substituted path.
    */
   const macrosOf = new Map<string, Map<string, string>>()
-  const macroKey = (root: string): string =>
-    [...(macrosOf.get(root) ?? new Map<string, string>())].map(([k, v]) => `${k}=${v}`).join(';')
+  const macroKey = (unit: string): string =>
+    [...(macrosOf.get(unit) ?? new Map<string, string>())].map(([k, v]) => `${k}=${v}`).join(';')
   /**
    * `file\nrefStart` of each absolute reference written with a macro whose
    * substituted path ships (`actors/…/PROJUNIT.unit` → `rock_splinter_1.unit`):
@@ -453,7 +455,10 @@ export function planCopy(input: CopyInput): CopyPlan {
   // phase 1: walk, deciding each file's fate. A text file is read once, but
   // its RELATIVE references depend on the unit including it, so a file is
   // visited once per base folder.
-  const queue: Array<[path: string, base: string, root: string]> = []
+  // `unit` is the file the game loads it for: an include shares its includer's macros,
+  // and a unit it names starts its own (Doombringer's three shooters each set PROJUNIT)
+  const queue: Array<[path: string, base: string, root: string, unit: string]> = []
+  const unitFor = (path: string, unit: string): string => (path.endsWith('.inc') ? unit : path)
   for (const root of [...input.roots].sort()) {
     if (!root.startsWith(prefix)) {
       errors.push(`${root} is not under ${prefix}`)
@@ -465,12 +470,12 @@ export function planCopy(input: CopyInput): CopyPlan {
       continue
     }
     shipped.add(path)
-    queue.push([path, baseDirFor(path, dirOf(path)), path])
+    queue.push([path, baseDirFor(path, dirOf(path)), path, path])
   }
   while (queue.length > 0) {
-    const [path, base, root] = queue.shift()!
+    const [path, base, root, unit] = queue.shift()!
     // an include reached under other macros names other files, so it's visited again
-    const key = `${path}\n${base}\n${macroKey(root)}`
+    const key = `${path}\n${base}\n${macroKey(unit)}`
     if (visited.has(key)) continue
     visited.add(key)
     if (visited.size > MAX_COPY_FILES) {
@@ -494,11 +499,11 @@ export function planCopy(input: CopyInput): CopyPlan {
       if (slots.size > 0) colorizeOf.set(root, slots)
     }
     for (const m of maskComments(t.content).matchAll(REPLACE_MACRO)) {
-      let found = macrosOf.get(root)
-      if (found === undefined) macrosOf.set(root, (found = new Map()))
+      let found = macrosOf.get(unit)
+      if (found === undefined) macrosOf.set(unit, (found = new Map()))
       found.set(m[1] ?? m[2], m[3] ?? m[4] ?? '')
     }
-    const macros = macrosOf.get(root)
+    const macros = macrosOf.get(unit)
     for (const ref of t.refs) {
       let named = ref.path
       if (macros !== undefined) for (const [k, v] of macros) named = named.split(k).join(v)
@@ -528,8 +533,14 @@ export function planCopy(input: CopyInput): CopyPlan {
       if (pinnedToAe(target) && target.endsWith('.mats') && ref.entry !== undefined && !ref.relative) {
         checkMaterial(path, target, ref.entry)
       }
+      // AE's copy serves a path written in full, but `./clear.png` in a carried file is looked for
+      // under the prefix: Wayne's hideout's water tileset kept AE's, and its water edges had none
+      if (ref.relative && sameInAe.delete(target)) {
+        keptAe.delete(target)
+        shipped.add(target)
+      }
       if (shipped.has(target) || keptAe.has(target) || missing.has(target)) {
-        if (shipped.has(target)) queue.push([target, baseDirFor(target, base), root])
+        if (shipped.has(target)) queue.push([target, baseDirFor(target, base), root, unitFor(target, unit)])
         continue
       }
       if (pinnedToAe(target)) {
@@ -552,11 +563,12 @@ export function planCopy(input: CopyInput): CopyPlan {
         const theirs = ae.read(target)
         if (mine !== null && theirs !== null && mine.flag === theirs.flag && sameBytes(mine.data, theirs.data)) {
           keptAe.add(target)
+          sameInAe.add(target)
           continue
         }
       }
       shipped.add(target)
-      queue.push([target, baseDirFor(target, base), root])
+      queue.push([target, baseDirFor(target, base), root, unitFor(target, unit)])
     }
   }
   for (const m of [...missing].sort()) notes.push(`not in the source: ${m}`)
