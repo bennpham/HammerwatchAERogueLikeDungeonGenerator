@@ -1895,3 +1895,15 @@ Record: `docs/discovery/hw2-classes.md`; the twin table: `docs/plans/hw2-classes
 - `[EMITTED]` (2026-12-23): the copier doesn't follow a path written with a `%block` argument (`%%SKULLUNIT%%`), so
   Dace Arden's skull bombs and the thief bandits' throwing knives have never shipped. Not fixed: it would make
   confirmed fights harder, so the user decides (`KNOWN_MISSING`, tests/hw2Install.ts).
+- `[VERIFIED]` play (2026-12-23): nine of the eleven new HW2 rooms passed as built (`dungeon_11290003`,
+  `dungeon_11290004`). The other two had to change. In Wayne's hideout a diamond lay in a rock: a unit's `<scenes default="1 2 3">`
+  lists looks taken at random, and `scripts/lib/aeunit.mjs` read the rock as its shadow scene, with no collider, so the
+  closure check called it open ground. It now reads the first look listed. In Aventurine two oaks hid five vendors: a unit
+  standing lower on the screen draws over what's behind it, so no stall goes behind a tree (tests/hw2Lobbies.test.ts).
+- `[VERIFIED]` log + source (2026-12-23): Dace Arden's three log warnings (`dungeon_11290006`) don't touch her fight.
+  (1) "'cooldown' needs to be int" (BlinkStrikeSkill.as:62): AE wants one number where HW2's `SkillEtherealBlinkStrike`
+  gives a range. She uses it only in `state_ethereal`, which needs a flag her HW2 arena sets, so never in ours.
+  (2) "Null pointer access" (ConstantSoundSkill.as:77): her charge loop (`dace_charge_loop`) gets no sound instance. Each
+  failure still counts in `g_numConstSoundsPlaying`, so it stops after five, and with that count at 5 no other
+  `ConstantSoundSkill` starts a loop. (3) "Couldn't find class 'Projectile::AttachedLoopingSound'": an HW2-only projectile
+  part, so her skulls fly without their hum. Not fixed.
